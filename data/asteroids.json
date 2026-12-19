@@ -1,0 +1,8 @@
+[
+  { "id": "iron", "name": "Iron", "nests": 3,
+    "thresholds": [60, 140, 240, 360, 500],
+    "veins": { "iron": 10, "cobalt": 6, "lumen": 4 },
+    "caverns": 3, "gasPockets": 5, "hardBias": 0,
+    "oreValueRange": [200, 560],
+    "palette": { "rock": "#3d2b31", "rockAlt": "#463236", "hard": "#2b2233", "regolith": "#6a4b40", "rim": "#94664f", "tunnel": "#8a5830", "glow": "#ffc170" } }
+]

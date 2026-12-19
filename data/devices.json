@@ -1,0 +1,17 @@
+[
+  { "id": "sentry", "name": "Sentry turret", "power": 2, "health": 60, "buildSeconds": 2,
+    "kind": "lane", "range": 10, "damage": 6, "fireSeconds": 0.4,
+    "hint": "Fires down straight tunnels" },
+  { "id": "coil", "name": "Arc coil", "power": 2, "health": 50, "buildSeconds": 2,
+    "kind": "area", "range": 2, "damage": 5, "fireSeconds": 0.5,
+    "hint": "Zaps everything within 2 tiles" },
+  { "id": "door", "name": "Blast door", "power": 1, "health": 150, "buildSeconds": 1,
+    "kind": "door",
+    "hint": "Blocks a tile until chewed through" },
+  { "id": "foam", "name": "Foam emitter", "power": 1, "health": 40, "buildSeconds": 2,
+    "kind": "slow", "range": 3, "slowPercent": 50,
+    "hint": "Halves speed within 3 tiles" },
+  { "id": "charge", "name": "Seismic charge", "power": 1, "health": 20, "buildSeconds": 2,
+    "kind": "charge", "collapse": 3, "singleUse": true,
+    "hint": "Collapses 3 tiles. Burns its power for good" }
+]
