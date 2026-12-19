@@ -30,6 +30,8 @@ export interface EnemyDef {
   range: number;
   healPerOre: number;
   frontArmor: number;
+  /** Percent of sentry shots a fast enemy slips past. */
+  evadeLane: number;
   tremorPerSecond: number;
   onDeath: { spawn: string; count: number } | null;
   spawner: { spawn: string; everyTicks: number } | null;
@@ -119,6 +121,7 @@ export const ENEMIES: EnemyDef[] = (enemiesJson as Raw[]).map((e) => ({
   range: e.range ?? 0,
   healPerOre: e.healPerOre ?? 0,
   frontArmor: e.frontArmor ?? 0,
+  evadeLane: e.evadeLane ?? 0,
   tremorPerSecond: e.tremorPerSecond ?? 0,
   onDeath: e.onDeath ?? null,
   spawner: e.spawner ? { spawn: e.spawner.spawn, everyTicks: secs(e.spawner.everySeconds) } : null,

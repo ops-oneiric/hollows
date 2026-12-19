@@ -2,7 +2,7 @@
   { "id": "crawler", "name": "Crawler", "health": 30, "speed": 1.2, "damage": 4, "attackSeconds": 1.0,
     "target": "rig", "firstDepth": 1, "cost": 2, "group": 1,
     "look": { "body": "#3fe0a0", "accent": "#bfffe4", "segments": 4, "size": 0.62 } },
-  { "id": "sprinter", "name": "Sprinter", "health": 12, "speed": 3.0, "damage": 3, "attackSeconds": 0.8,
+  { "id": "sprinter", "name": "Sprinter", "health": 14, "speed": 3.0, "evadeLane": 60, "damage": 3, "attackSeconds": 0.8,
     "target": "rig", "firstDepth": 1, "cost": 2, "group": 1,
     "look": { "body": "#5ff0ff", "accent": "#e2fdff", "segments": 3, "size": 0.46 } },
   { "id": "swarmling", "name": "Swarmling", "health": 5, "speed": 1.8, "damage": 1, "attackSeconds": 1.0,

@@ -3,7 +3,7 @@
     "kind": "lane", "range": 10, "damage": 6, "fireSeconds": 0.4,
     "hint": "Fires down straight tunnels" },
   { "id": "coil", "name": "Arc coil", "power": 2, "health": 50, "buildSeconds": 2,
-    "kind": "area", "range": 2, "damage": 5, "fireSeconds": 0.5,
+    "kind": "area", "range": 2, "damage": 6, "fireSeconds": 0.5,
     "hint": "Zaps everything within 2 tiles" },
   { "id": "door", "name": "Blast door", "power": 1, "health": 150, "buildSeconds": 1,
     "kind": "door",

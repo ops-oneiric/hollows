@@ -253,7 +253,6 @@ class Game {
   private updateHud(now: number): void {
     const w = this.world;
     this.width('hullFill', w.hull / w.hullMax);
-    this.cls('hullFill', 'x', false);
     $('hullFill').parentElement?.classList.toggle('low', w.hull < w.hullMax * 0.3);
     this.set('oreTxt', String(w.holdValue()));
     this.set('amberTxt', String(w.amber));

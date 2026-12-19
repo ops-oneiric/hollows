@@ -180,6 +180,13 @@ function defaultMods() {
 }
 export type Mods = ReturnType<typeof defaultMods>;
 
+// Wave strength budget. Each enemy has a cost; a nest spends its budget on
+// enemies its depth allows. These are the main difficulty dials.
+const WAVE_BASE = 10;
+const WAVE_PER_DEPTH = 8;
+const WAVE_PER_WAVE = 5;
+const WAVE_CORE_BONUS = 10;
+
 const SCAN_RADIUS = 9;
 const SCAN_TICKS = secs(20);
 const GAS_DAMAGE = 40;
@@ -780,8 +787,8 @@ export class World {
 
   /** Spends a strength budget on enemies the nest's depth allows. */
   private composeWave(nest: Nest): string[] {
-    let budget = 3 + nest.depth * 5 + (this.wavesWoken) * 2;
-    if (nest.core) budget += 6;
+    let budget = WAVE_BASE + nest.depth * WAVE_PER_DEPTH + this.wavesWoken * WAVE_PER_WAVE;
+    if (nest.core) budget += WAVE_CORE_BONUS;
     if (nest.breached) budget = ((budget * 150) / 100) | 0;
     const pool = ENEMIES.filter((e) => !e.boss && e.cost > 0 && e.firstDepth <= nest.depth);
     const out: string[] = [];
@@ -817,7 +824,7 @@ export class World {
             const id = nest.queue.shift() as string;
             const def = enemyDef(id);
             this.spawn(def, nest.tiles[this.rng.int(nest.tiles.length)], nest.id);
-            nest.spawnCd = def.group > 1 ? 5 : 24;
+            nest.spawnCd = def.group > 1 ? 5 : 15;
           }
         } else if (nest.alive <= 0) {
           this.clearNest(nest);
@@ -1331,7 +1338,9 @@ export class World {
       if (def.kind === 'lane') {
         const target = this.laneTarget(dev);
         if (target) {
-          this.damageEnemy(target, ((def.damage * this.mods.damagePct) / 100) | 0, dev.tile);
+          // Fast sleepers outrun a sentry lane: some shots land behind them.
+          const miss = target.def.evadeLane > 0 && this.rng.chance(target.def.evadeLane);
+          if (!miss) this.damageEnemy(target, ((def.damage * this.mods.damagePct) / 100) | 0, dev.tile);
           dev.cd = def.fireTicks;
           dev.aimX = this.posX(target);
           dev.aimY = this.posY(target);
@@ -1516,7 +1525,10 @@ export class World {
   }
 }
 
-/** Rebuilds a run from its config and command log. */
+/**
+ * Rebuilds a run from its config and command log. With no tick given the run
+ * plays to its end; with one, it stops there (used to resume a saved run).
+ */
 export function replay(cfg: RunConfig, log: LogEntry[], untilTick = Infinity): World {
   const w = new World(cfg);
   w.emit = false;
@@ -1524,7 +1536,6 @@ export function replay(cfg: RunConfig, log: LogEntry[], untilTick = Infinity): W
   for (;;) {
     while (i < log.length && log[i].t === w.tick) w.apply(log[i++].c);
     if (w.phase === 'over' || w.tick >= untilTick) break;
-    if (i >= log.length && untilTick === Infinity) break;
     if (w.phase === 'pick') break; // Waiting for a pick that the log does not hold.
     w.tickOnce();
   }

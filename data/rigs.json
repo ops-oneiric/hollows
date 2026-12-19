@@ -1,6 +1,24 @@
 [
-  { "id": "prospector", "name": "Prospector", "hull": 100, "power": 6, "drillBots": 1, "haulers": 1,
-    "gun": { "range": 3, "damage": 5, "fireSeconds": 0.33 },
-    "drill": { "health": 40, "speed": 3.0 },
-    "hauler": { "health": 25, "speed": 2.2, "capacity": 4 } }
+  {
+    "id": "prospector",
+    "name": "Prospector",
+    "hull": 100,
+    "power": 6,
+    "drillBots": 1,
+    "haulers": 1,
+    "gun": {
+      "range": 3,
+      "damage": 5,
+      "fireSeconds": 0.5
+    },
+    "drill": {
+      "health": 40,
+      "speed": 3.0
+    },
+    "hauler": {
+      "health": 25,
+      "speed": 2.5,
+      "capacity": 5
+    }
+  }
 ]

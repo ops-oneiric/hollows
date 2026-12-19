@@ -12,7 +12,11 @@ export class Sound {
 
   /** Must be called from a tap: browsers only start audio on a gesture. */
   unlock(): void {
-    if (this.ctx || !this.on) return;
+    if (!this.on) return;
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
+      return;
+    }
     try {
       this.ctx = new AudioContext();
     } catch {
