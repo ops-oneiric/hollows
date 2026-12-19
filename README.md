@@ -122,3 +122,5 @@ In Godot, add an iOS preset under Project, Export. Two settings matter for this 
 - The project already asks for portrait orientation and the Compatibility renderer.
 
 `game.gd` keeps the interface inside the device's safe area and in a centered column on wide screens, so the same layout serves iPad. That has only been checked at phone proportions on a desktop.
+
+`export_presets.cfg` holds an iOS preset that exports an Xcode project to `build/ios/`. Its App Store Team ID is a placeholder (`0000000000`): that is enough for a simulator build, which is not signed. Put your own ten-character Team ID there (Apple Developer account, Membership details) before building for a real device or TestFlight.
