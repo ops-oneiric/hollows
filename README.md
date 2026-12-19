@@ -111,16 +111,24 @@ One bot run takes about 1.6 seconds of processor time in GDScript. Under a third
 
 ## Building for iPhone and iPad
 
-Not done yet, and it cannot be done from Linux. It needs:
+This needs a Mac with Xcode, Godot 4.8 and Godot's 4.8 export templates (in the editor: Editor, Manage Export Templates; or unzip the `templates/` folder of the `.tpz` from the Godot download page into `~/Library/Application Support/Godot/export_templates/4.8.stable/`).
 
-- A Mac with Xcode and the Godot editor, plus Godot's export templates (Editor, Manage Export Templates).
-- An Apple Developer Program membership for signing and TestFlight.
+From the project folder on the Mac:
 
-In Godot, add an iOS preset under Project, Export. Two settings matter for this project:
+```bash
+GODOT=/Applications/Godot.app/Contents/MacOS/Godot tools/ios.sh sim
+```
 
-- Under Resources, set the filter to export non-resource files to `*.json`. The content in `data/` is read as plain JSON and is left out of the build otherwise.
-- The project already asks for portrait orientation and the Compatibility renderer.
+```bash
+GODOT=/Applications/Godot.app/Contents/MacOS/Godot tools/ios.sh device
+```
 
-`game.gd` keeps the interface inside the device's safe area and in a centered column on wide screens, so the same layout serves iPad. That has only been checked at phone proportions on a desktop.
+`sim` exports the Xcode project to `build/ios/`, builds it, and installs and launches it in a simulator. `device` builds an unsigned app for real iPhones and iPads, to check that it compiles.
 
-`export_presets.cfg` holds an iOS preset that exports an Xcode project to `build/ios/`. Its App Store Team ID is a placeholder (`0000000000`): that is enough for a simulator build, which is not signed. Put your own ten-character Team ID there (Apple Developer account, Membership details) before building for a real device or TestFlight.
+The iOS preset is in `export_presets.cfg`. It packs the JSON in `data/` (Godot leaves plain JSON out otherwise) and leaves out `tools/` and `tests/`.
+
+**The simulator build is an Intel build.** Godot 4.8's official simulator library contains only x86_64 code, so the simulator app is built for x86_64 and runs under Rosetta on Apple silicon. The AccessKit library that ships beside it has no x86_64 simulator code at all, so for the simulator only, the script links do-nothing stand-ins for the AccessKit functions. Screen-reader support is missing in the simulator and nowhere else. Device builds use the matching arm64 libraries and need none of this.
+
+**To run on your own iPhone or iPad, or upload to TestFlight,** put your ten-character Team ID (Apple Developer account, Membership details) in place of the placeholder `0000000000` in `export_presets.cfg`, run `tools/ios.sh device` once to export, then open `build/ios/Hollows.xcodeproj` in Xcode, pick your phone and press Run. Use Product, Archive for TestFlight.
+
+`game.gd` keeps the interface inside the device's safe area and in a centered column on wide screens. That has been seen on the iPhone 16 Pro simulator (iOS 18.6), not yet on an iPad.
