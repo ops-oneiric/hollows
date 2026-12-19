@@ -547,7 +547,9 @@ func tick_once() -> void:
 	if window_left <= 0 and liftoff < 0:
 		_end("stranded")
 		return
-	if pending_offers > 0 and phase == "play":
+	# A cleared nest earns a pick, but the pick waits until the fighting is
+	# over: no nest awake or digging out, and no sleeper left in the tunnels.
+	if pending_offers > 0 and phase == "play" and enemies.is_empty() and not wave_active():
 		_open_offer()
 
 

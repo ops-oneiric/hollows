@@ -100,6 +100,7 @@ These are decisions the document left open. Each is a starting point and easy to
 - **When the window closes without a lift-off, the rig makes an emergency launch and keeps 25%**, the same as ejecting.
 - **Enemies do not block each other in a one-tile tunnel yet.** They overlap. Queuing matters for wide bore and is not built.
 - **Hauler stats.** One hauler carrying 5 ore at 2.5 tiles a second. The document gives no numbers.
+- **The upgrade pick waits for quiet tunnels.** Each cleared nest earns a pick, but the card opens only when no nest is awake or digging out and every sleeper is dead. Two nests cleared in one fight give two picks in a row.
 - **A long straight is a fast road, literally.** After three steps without turning, sleepers move 50% faster until the next bend. The document calls a long straight "a long firing lane and also a fast road"; this is the fast-road half.
 - **Arc coils ignore a shellback's front armor.** An arc hits from every side at once. Sentries and the rig gun firing at its face still do a quarter damage, so the document's counter (catch it at a junction) is a coil.
 - **The flame vent picks its lane.** It sees up to 4 tiles each way along straight tunnel and bursts down whichever lane holds the most sleepers, burning all of them (14 damage every 1.2 seconds). A door stops the flame.

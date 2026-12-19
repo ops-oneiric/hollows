@@ -434,6 +434,22 @@ func test_an_upgrade_pick_changes_the_run_and_is_logged() -> void:
 	eq(w.history[w.history.size() - 1].c.k, "pick", "the pick is in the log")
 
 
+func test_the_upgrade_pick_waits_until_every_sleeper_is_dead() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 8)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 20 * TPS)
+	w._spawn(Content.enemy("shellback"), plan[7], -1)
+	w._clear_nest(w.nests[0])
+	w.tick_once()
+	eq(w.phase, "play", "no pick while a sleeper is still in the tunnels")
+	eq(w.pending_offers, 1, "but the pick is owed")
+	w.enemies[0].hp = 0
+	w.tick_once()
+	w.tick_once()
+	eq(w.phase, "pick", "the pick opens once the tunnels are quiet")
+
+
 func test_every_upgrade_names_a_real_mod() -> void:
 	var mods := World.Mods.new()
 	for u in Content.upgrades:
