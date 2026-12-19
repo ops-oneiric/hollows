@@ -167,6 +167,10 @@ class Mods:
 var seed_value: int
 var asteroid_id: String
 var rig_id: String
+## The player's loadout as given to _init (see there).
+var loadout: Dictionary = {}
+## Devices this run may place. Empty: all of them.
+var allowed: Array[String] = []
 var asteroid: Content.AsteroidDef
 var rig: Content.RigDef
 var rng: Rng
@@ -262,11 +266,20 @@ var stat_waves: int = 0
 var stat_ore_dropped: int = 0
 
 
-func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector") -> void:
+## `p_loadout` is what the player brings from the workshop and unlocks:
+## {devices = [ids], hull = percent, power = n, amber = n}. Empty means every
+## device and no bonuses, as the bots and the golden runs use.
+func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector", p_loadout: Dictionary = {}) -> void:
 	Content.ensure()
 	seed_value = p_seed
 	asteroid_id = p_asteroid
 	rig_id = p_rig
+	loadout = p_loadout.duplicate(true)
+	for id: Variant in loadout.get("devices", []):
+		allowed.append(String(id))
+	mods.hull_pct += int(loadout.get("hull", 0))
+	mods.power += int(loadout.get("power", 0))
+	amber = int(loadout.get("amber", 0))
 	asteroid = Content.asteroid(p_asteroid)
 	rig = Content.rig(p_rig)
 	var rock := Gen.generate(p_seed, asteroid)
@@ -302,8 +315,8 @@ func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector
 		for t in nest.tiles:
 			nest_at[t] = i
 		nests.append(nest)
-	hull = rig.hull
-	hull_max = rig.hull
+	hull = (rig.hull * mods.hull_pct) / 100
+	hull_max = hull
 	window_left = mods.window_ticks
 	for i in rig.drill_bots:
 		bots.append(_make_bot(true))
@@ -334,7 +347,15 @@ func drill() -> Bot:
 
 
 func config() -> Dictionary:
-	return {"seed": seed_value, "asteroid": asteroid_id, "rig": rig_id}
+	var cfg := {"seed": seed_value, "asteroid": asteroid_id, "rig": rig_id}
+	if not loadout.is_empty():
+		cfg["loadout"] = loadout.duplicate(true)
+	return cfg
+
+
+## Whether this run may place a device: the player has unlocked it.
+func can_use(dev_id: String) -> bool:
+	return allowed.is_empty() or allowed.has(dev_id)
 
 
 func power_total() -> int:
@@ -388,6 +409,8 @@ func place_error(tile: int, dev_id: String) -> String:
 	var def := Content.device(dev_id)
 	if phase != "play":
 		return "Not now"
+	if not can_use(dev_id):
+		return "Not unlocked"
 	if tile < 0 or tile >= N or tiles[tile] != OPEN:
 		return "Needs an open tunnel"
 	if not is_connected_tile(tile):
@@ -1771,7 +1794,7 @@ func _update_gun() -> void:
 func _roll_offer() -> Array[String]:
 	var pool: Array[Content.UpgradeDef] = []
 	for u in Content.upgrades:
-		if not owned.has(u.id) and (u.needs == "" or owned.has(u.needs)):
+		if not owned.has(u.id) and (u.needs == "" or owned.has(u.needs)) and (u.device == "" or can_use(u.device)):
 			pool.append(u)
 	var out: Array[String] = []
 	while out.size() < 3 and not pool.is_empty():
@@ -1897,7 +1920,7 @@ func state_hash() -> int:
 ## Rebuilds a run from its config and command log. With no tick given the run
 ## plays to its end; with one, it stops there (used to resume a saved run).
 static func replay(cfg: Dictionary, entries: Array, until_tick: int = -1) -> RefCounted:
-	var w := new(int(cfg.seed), String(cfg.asteroid), String(cfg.rig))
+	var w := new(int(cfg.seed), String(cfg.asteroid), String(cfg.rig), cfg.get("loadout", {}))
 	w.emit = false
 	var i := 0
 	while true:

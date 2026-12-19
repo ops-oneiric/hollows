@@ -29,6 +29,8 @@ func play(ev: Dictionary) -> void:
 			_tap(60, 1.0)
 		"hull":
 			_tap(30, 0.8)
+		"buy":
+			_tap(20, 0.6)
 		"devhit":
 			if _now - _last_devhit >= 1.5:
 				_last_devhit = _now

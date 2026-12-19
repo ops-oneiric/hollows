@@ -1,0 +1,17 @@
+{
+  "startDevices": ["sentry", "door", "charge"],
+  "startAsteroids": ["iron"],
+  "devices": { "coil": 150, "foam": 250, "decoy": 400, "repair": 550, "flame": 700 },
+  "workshop": [
+    { "id": "hull", "name": "Hull plating", "icon": "hull", "tiers": [
+      { "value": 7, "price": 300, "text": "Hull +7%" },
+      { "value": 14, "price": 600, "text": "Hull +14%" },
+      { "value": 20, "price": 1000, "text": "Hull +20%" } ] },
+    { "id": "power", "name": "Spare cell", "icon": "power", "tiers": [
+      { "value": 1, "price": 1200, "text": "1 more power" } ] },
+    { "id": "amber", "name": "Amber stash", "icon": "amber", "tiers": [
+      { "value": 1, "price": 200, "text": "Start with 1 amber" },
+      { "value": 2, "price": 450, "text": "Start with 2 amber" },
+      { "value": 3, "price": 800, "text": "Start with 3 amber" } ] }
+  ]
+}

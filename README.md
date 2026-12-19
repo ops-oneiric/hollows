@@ -39,13 +39,14 @@ godot --headless --path . --import
 ```
 project.godot  Portrait, 390 x 844 base, Compatibility renderer
 main.tscn      One node. The interface is built in code
-data/          Content as JSON: enemies, devices, upgrades, asteroid types, rigs
+data/          Content as JSON: enemies, devices, upgrades, asteroid types, rigs, unlock prices
 sim/           The simulation. Integer math, seeded, no nodes, no rendering
   world.gd       Run state, tick, commands, flow fields, replay
   gen.gd         Asteroid generation and validation
   bots.gd        Scripted players for the balance simulation
 game/          The client
-  game.gd        Input, HUD, game loop, saving
+  game.gd        Input, HUD, game loop, saving, the workshop card
+  progress.gd    What the player keeps between runs: ore, unlocks, workshop
   board.gd       Draws the rock, tunnels, actors and the magnifier
   sprites.gd     Every character and device, drawn by code
   pen.gd, fx.gd  Drawing helper and particles
@@ -78,10 +79,10 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Hauling | Haulers, loose ore, ore counts only in the hold | Conveyor, magnet, priority haul |
 | Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests | Seismograph, lullaby |
 | Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, Matriarch | Borer, brood guard, bore worm, rime queen |
-| Devices | All eight: sentry, arc coil, blast door, foam emitter, seismic charge, flame vent, decoy beacon, repair station | The unlock track (all eight are open for now) |
+| Devices | All eight: sentry, arc coil, blast door, foam emitter, seismic charge, flame vent, decoy beacon, repair station. A new player has the sentry, door and charge; the other five are bought with ore | |
 | Run | Drop choice of three asteroids, lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick | Contracts, choice of rig |
 | Upgrades | 27 of 40 | The relics and a few that need unbuilt systems |
-| Meta | Banked total and best haul | Unlock tracks, hazard levels, daily asteroid |
+| Meta | Ore to spend, the device and asteroid unlock tracks, the workshop (hull, power, starting amber), banked total and best haul | Rig and upgrade-pool tracks, hazard levels, contracts, daily asteroid, the $4.99 unlock and the looks store |
 | Audio and touch | A dozen synthesized cues, each with a visual twin; haptics for drilling, a nest waking, a device under attack, hull damage and the last minute | Real sound, music |
 | First run | The five guided prompts | |
 | Playtesting | Every run recorded for replay; the Gate 1 report | Sending runs from inside the game |
@@ -108,6 +109,26 @@ These are decisions the document left open. Each is a starting point and easy to
 - **The flame vent picks its lane.** It sees up to 4 tiles each way along straight tunnel and bursts down whichever lane holds the most sleepers, burning all of them (14 damage every 1.2 seconds). A door stops the flame.
 - **A decoy waits, then lights.** It does nothing until a sleeper comes within 8 steps by tunnel; then it pulls in every sleeper within 8 steps for 10 seconds and burns out, and its power comes back. Bosses ignore it.
 - **The repair station mends, not the hull.** Every second it gives 4 health to each device and drill bot within 4 tiles, but not to itself or the rig.
+
+- **Spending ore.** Ore banked from a run goes both to the lifetime total and to a purse the player spends in the workshop, from the title or the results card. Saves from before the workshop turn their whole banked total into ore to spend, and players who have already flown keep the Ice asteroid. Ore is never sold.
+- **Unlock prices** are in `data/unlocks.json` and are a first guess, aimed at the document's pacing (everything in 15 to 20 hours). A human run banks roughly 60 to 110 ore, so the first device costs about two runs.
+
+  | Unlock | Ore |
+  | --- | --- |
+  | Arc coil | 150 |
+  | Foam emitter | 250 |
+  | Decoy beacon | 400 |
+  | Repair station | 550 |
+  | Flame vent | 700 |
+  | Hull plating: +7%, +14%, +20% | 300, 600, 1,000 |
+  | Spare cell: 1 more power | 1,200 |
+  | Amber stash: start with 1, 2, 3 amber | 200, 450, 800 |
+  | All of the above | 6,600 |
+
+- **The workshop's 20% cap is per stat.** Hull stops at +20%. Power is whole units, so one tier (6 to 7 power, +17%) is all that fits under the cap; the document's three tiers each would break it. Amber has no base to take a percentage of, so its tiers are 1, 2 and 3 amber at the start of a run, which pays for one reroll or one second pick.
+- **Ice opens after the first lift-off**, as the document says. Until then every drop offers three Iron rocks.
+- **Upgrades follow the unlocks.** Wide arc and Sticky foam are offered only once the player owns the coil and the foam emitter. The bots and the golden runs play with every device and no workshop bonus, so their numbers are unchanged.
+- **A run carries its loadout.** The devices and bonuses a run started with are saved with its seed and log, so a saved run resumes, and a recorded run replays, with the loadout it had even after the player buys more.
 
 ## Balance, as it stands
 

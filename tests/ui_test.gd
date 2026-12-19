@@ -8,6 +8,7 @@ extends SceneTree
 
 const C = preload("res://sim/consts.gd")
 const Storage = preload("res://game/storage.gd")
+const Progress = preload("res://game/progress.gd")
 
 var _game: Control
 var _checks := 0
@@ -107,6 +108,26 @@ func _offers(node: Node, out: Array[Button]) -> void:
 		_offers(child, out)
 
 
+func _find_meta(node: Node, key: String, value: Variant = true) -> Button:
+	for child in node.get_children():
+		if child is Button and child.has_meta(key) and child.get_meta(key) == value:
+			return child
+		var deeper := _find_meta(child, key, value)
+		if deeper != null:
+			return deeper
+	return null
+
+
+func _find_label(node: Node, start: String) -> Label:
+	for child in node.get_children():
+		if child is Label and child.text.begins_with(start):
+			return child
+		var deeper := _find_label(child, start)
+		if deeper != null:
+			return deeper
+	return null
+
+
 func _find(node: Node, text: String) -> Button:
 	for child in node.get_children():
 		if child is Button and child.text == text:
@@ -149,6 +170,8 @@ func _run() -> void:
 	await _press(drop)
 	ok(_game.screen == "play" and not _game._overlay.visible, "tapping Drop starts a run")
 	var w = _game.world
+	ok(_game.tray_ids() == ["sentry", "door", "charge"] and _game._device_buttons.sentry.visible
+		and not _game._device_buttons.coil.visible, "a new player's tray has the three starting devices")
 	var e: int = w.entrance
 	await _frames(3)
 
@@ -201,10 +224,10 @@ func _run() -> void:
 	ok(_game.board.selected == -1, "and clears the selection")
 
 	var b := e + 5 * C.W
-	await _press(_game._device_buttons.coil)
-	ok(_game.board.armed == "coil", "tapping Coil first arms it")
+	await _press(_game._device_buttons.door)
+	ok(_game.board.armed == "door", "tapping Door first arms it")
 	await _click(_tile(b))
-	ok(w.device_at[b] >= 0 and w.devices[w.device_at[b]].def.id == "coil", "then tapping a tile places it")
+	ok(w.device_at[b] >= 0 and w.devices[w.device_at[b]].def.id == "door", "then tapping a tile places it")
 	ok(_game.board.armed == "", "and disarms")
 
 	await _click(_tile(a))
@@ -305,6 +328,29 @@ func _run() -> void:
 	ok(again != null, "the results card appears")
 	ok(int(_game.meta.runs) == _runs_before + 1 and int(_game.meta.bank) == _bank_before + w.banked,
 		"the haul is banked (%d ore)" % w.banked)
+	ok(_game.meta.asteroids.has("ice") and _find_label(_game._card, "New in range: Ice") != null,
+		"the first lift-off brings Ice asteroids in range")
+
+	print("workshop")
+	_game.meta.ore = int(_game.meta.ore) + 1000
+	var ore_before := int(_game.meta.ore)
+	var shop := _find_meta(_game._card, "workshop")
+	ok(shop != null, "the results card has a Workshop button")
+	if shop != null:
+		await _press(shop)
+	ok(_game._overlay_kind == "workshop", "it opens the workshop")
+	var coil := _find_meta(_game._card, "buy", "device/coil")
+	var flame := _find_meta(_game._card, "buy", "device/flame")
+	ok(coil != null and not coil.disabled and flame != null, "the coil is for sale")
+	if coil != null:
+		await _press(coil)
+	ok(_game.meta.devices.has("coil") and int(_game.meta.ore) == ore_before - Progress.device_price("coil"),
+		"buying the coil spends its price")
+	ok(_find_meta(_game._card, "buy", "device/coil") == null, "and it shows as owned")
+	ok(Progress.read(Storage.read_save().get("meta")).devices.has("coil"), "the purchase is saved")
+	await _press(_find(_game._card, "Back"))
+	again = _find(_game._card, "Drop again")
+	ok(_game._overlay_kind == "over" and again != null, "Back returns to the results")
 	if again != null:
 		await _press(again)
 		var offers: Array[Button] = []
@@ -321,6 +367,7 @@ func _run() -> void:
 			await _press(ice)
 		ok(_game.screen == "play" and _game.world != w and _game.world.tick < 30 and _game.world.asteroid_id == "ice",
 			"picking the Ice rock drops on it")
+		ok(_game._device_buttons.coil.visible and _game.world.can_use("coil"), "the bought coil is in the next run's tray")
 
 	print("\n%d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)

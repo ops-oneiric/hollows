@@ -10,6 +10,7 @@ extends SceneTree
 
 const C = preload("res://sim/consts.gd")
 const Bots = preload("res://sim/bots.gd")
+const Content = preload("res://sim/content.gd")
 
 var _game: Control
 var _time := 0.0
@@ -63,6 +64,11 @@ func _process(dt: float) -> bool:
 	match _step:
 		1:
 			_shot("1-title")
+			# Every device unlocked, so all of them show up in the shots.
+			for def in Content.devices:
+				if not _game.meta.devices.has(def.id):
+					_game.meta.devices.append(def.id)
+			_game.meta.asteroids = ["iron", "ice"]
 			_game.new_run(_seed, _asteroid)
 		2:
 			w.apply({"k": "scan"})
@@ -125,5 +131,15 @@ func _process(dt: float) -> bool:
 			_game._show_drop()
 		14:
 			_shot("9-drop")
+			# A player part way along the tracks.
+			_game.meta.devices = ["sentry", "door", "charge", "coil"]
+			_game.meta.workshop = {"hull": 1}
+			_game.meta.ore = 640
+			_game._show_workshop(_game._show_title)
+		15:
+			_shot("10-workshop")
+			_game._show_title()
+		16:
+			_shot("11-title-later")
 			return true
 	return false

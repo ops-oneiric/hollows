@@ -16,6 +16,7 @@ const Widgets = preload("res://game/widgets.gd")
 const Haptics = preload("res://game/haptics.gd")
 const RunLog = preload("res://game/runlog.gd")
 const Storage = preload("res://game/storage.gd")
+const Progress = preload("res://game/progress.gd")
 
 const INK := Color("#170d12")
 const PANEL := Color("#1d1a36")
@@ -39,7 +40,7 @@ var board: Board
 var sound: Sound
 var voice := Voice.new()
 var haptics := Haptics.new()
-var meta := {"bank": 0, "runs": 0, "best": 0}
+var meta := Progress.fresh()
 var settings := {"sound": true, "haptics": true, "loupe": true, "sticky": false}
 
 ## "title", "play" or "over".
@@ -51,6 +52,8 @@ var _now := 0.0
 var _acc := 0.0
 var _over_at := -1.0
 var _overlay_kind := ""
+## What the last run opened up, for the results card.
+var _news: Array[String] = []
 var _pick_two := false
 var _save_at := 0.0
 var _lift_hold := -1.0
@@ -126,22 +129,34 @@ func _notification(what: int) -> void:
 # ------------------------------------------------------------------ run state
 
 func new_run(seed_value: int = -1, asteroid: String = "iron") -> void:
-	world = World.new(randi() if seed_value < 0 else seed_value, asteroid)
+	world = World.new(randi() if seed_value < 0 else seed_value, asteroid, "prospector", Progress.loadout(meta))
 	_begin(int(meta.runs) == 0)
 
 
-## Asteroid types the player can drop on. All free types for now; the unlock
-## track comes with progression.
+## Asteroid types that exist in this build, in drop order.
 const DROP_TYPES: Array[String] = ["iron", "ice"]
 
 
-## Three rocks in range, each a type and a seed. Not all of one type.
+## Types the player has unlocked.
+func drop_types() -> Array[String]:
+	var out: Array[String] = []
+	for id in DROP_TYPES:
+		if meta.asteroids.has(id):
+			out.append(id)
+	if out.is_empty():
+		out.append("iron")
+	return out
+
+
+## Three rocks in range, each a type and a seed. Not all of one type once
+## there is more than one type to pick from.
 func drop_offers() -> Array[Dictionary]:
+	var types := drop_types()
 	var out: Array[Dictionary] = []
 	for i in 3:
-		out.append({"asteroid": DROP_TYPES[randi() % DROP_TYPES.size()], "seed": randi()})
-	if out[0].asteroid == out[1].asteroid and out[1].asteroid == out[2].asteroid:
-		out[randi() % 3].asteroid = DROP_TYPES[(DROP_TYPES.find(out[0].asteroid) + 1) % DROP_TYPES.size()]
+		out.append({"asteroid": types[randi() % types.size()], "seed": randi()})
+	if types.size() > 1 and out[0].asteroid == out[1].asteroid and out[1].asteroid == out[2].asteroid:
+		out[randi() % 3].asteroid = types[(types.find(out[0].asteroid) + 1) % types.size()]
 	return out
 
 
@@ -227,6 +242,7 @@ func _begin(guided: bool) -> void:
 	for m in marks:
 		spots.append(m / top)
 	_tremor_bar.marks = spots
+	_fit_tray()
 	voice.reset(guided, world.asteroid_id)
 	haptics.reset()
 
@@ -252,8 +268,7 @@ func _load() -> void:
 	if data.get("rejected", false):
 		_save_rejected = true
 		return
-	for k: String in meta:
-		meta[k] = int(data.get("meta", {}).get(k, meta[k]))
+	meta = Progress.read(data.get("meta"))
 	for k: String in settings:
 		settings[k] = bool(data.get("settings", {}).get(k, settings[k]))
 	var run: Variant = data.get("run")
@@ -339,9 +354,7 @@ func _finish() -> void:
 	screen = "over"
 	paused = false
 	voice.stop()
-	meta.bank = int(meta.bank) + w.banked
-	meta.runs = int(meta.runs) + 1
-	meta.best = maxi(int(meta.best), w.banked)
+	_news = Progress.bank_run(meta, w.banked, w.result)
 	_saved_run = null
 	_save()
 	if not _fresh:
@@ -741,6 +754,21 @@ func _device_button(def: Content.DeviceDef) -> Button:
 	return b
 
 
+## Devices the current run can place, in tray order.
+func tray_ids() -> Array[String]:
+	var out: Array[String] = []
+	for def in Content.devices:
+		if world.can_use(def.id):
+			out.append(def.id)
+	return out
+
+
+## Shows only the devices the player has unlocked.
+func _fit_tray() -> void:
+	for id: String in _device_buttons:
+		_device_buttons[id].visible = world.can_use(id)
+
+
 func _action(parent: Control, id: String, bg: Color, fill_color: Color) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size.y = 44
@@ -853,8 +881,8 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		return
 	if key == KEY_SPACE:
 		paused = not paused
-	elif key >= KEY_1 and key < KEY_1 + Content.devices.size():
-		_pick_device(Content.devices[key - KEY_1].id)
+	elif key >= KEY_1 and key < KEY_1 + tray_ids().size():
+		_pick_device(tray_ids()[key - KEY_1])
 	elif key == KEY_S:
 		_cmd({"k": "scan"})
 	elif key == KEY_R:
@@ -1062,7 +1090,7 @@ func _show_title() -> void:
 	for line: String in [
 		"[color=#ffd23f]Drag[/color] from the shaft to draw tunnels. The drill follows.",
 		"Digging shakes the rock. [color=#ffd23f]Nests wake[/color] and use your tunnels to reach the rig.",
-		"[color=#ffd23f]Tap a tunnel tile[/color], then a device. Sentries need straight lanes; coils like junctions.",
+		"[color=#ffd23f]Tap a tunnel tile[/color], then a device. Sentries need straight lanes; doors buy time.",
 		"[color=#ffd23f]Hold Lift off[/color] to leave with the ore. Stay longer for richer rock.",
 	]:
 		var item := _row(8)
@@ -1093,9 +1121,11 @@ func _show_title() -> void:
 		sound.cue("beep")
 		_show_drop())
 	_card.add_child(drop)
+	if int(meta.runs) > 0:
+		_card.add_child(_workshop_button())
 	_settings(_show_title)
 	var runs := int(meta.runs)
-	var fine := "Prototype build. Iron and Ice asteroids, Prospector rig."
+	var fine := "Prototype build. Prospector rig."
 	if runs > 0:
 		fine = "Banked %d ore over %d %s. Best haul %d." % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
 	elif _save_rejected:
@@ -1249,6 +1279,8 @@ func _show_results() -> void:
 	score.add_theme_constant_override("shadow_offset_y", 4)
 	_card.add_child(score)
 	_card.add_child(_centered("ore banked", 14, DIM))
+	if _news.has("ice"):
+		_card.add_child(_centered("New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut.", 13, CYAN))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 6)
@@ -1272,4 +1304,112 @@ func _show_results() -> void:
 		sound.cue("beep")
 		_show_drop())
 	_card.add_child(again)
+	_card.add_child(_workshop_button())
 	_card.add_child(_centered("Total banked %d. Best haul %d. Seed %d." % [meta.bank, meta.best, w.seed_value], 12, DIM))
+
+
+# ------------------------------------------------------------------- workshop
+
+func _workshop_button() -> Button:
+	var sale := Progress.for_sale(meta)
+	var text := "Workshop  ·  %d ore" % int(meta.ore)
+	var b := _big_button(text, true)
+	b.set_meta("workshop", true)
+	if sale.y > 0:
+		# Something is affordable: a brighter label, not a second orange button.
+		b.add_theme_color_override("font_color", YELLOW)
+		b.add_theme_color_override("font_hover_color", YELLOW)
+		b.add_theme_color_override("font_pressed_color", YELLOW)
+	var back := _show_results if screen == "over" else _show_title
+	b.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_workshop(back))
+	return b
+
+
+## Spend banked ore: new devices, and small rig bonuses. `back` redraws the
+## card the player came from.
+func _show_workshop(back: Callable) -> void:
+	_open_overlay("workshop")
+	_card.add_child(_centered("Workshop", 26, YELLOW))
+	var purse := _row(6)
+	purse.alignment = BoxContainer.ALIGNMENT_CENTER
+	purse.add_child(Widgets.Icon.new("ore", 18.0))
+	purse.add_child(_label("%d ore to spend" % int(meta.ore), 15, TEXT))
+	_card.add_child(purse)
+
+	_card.add_child(_label("Devices", 13, DIM))
+	for def in Content.devices:
+		if Progress.device_price(def.id) <= 0:
+			continue
+		_card.add_child(_shop_row(Widgets.DeviceIcon.new(def.id, 30.0), def.name, def.hint, "device/" + def.id, back))
+
+	_card.add_child(_label("Rig", 13, DIM))
+	for item: Dictionary in Progress.data().workshop:
+		var lv := Progress.level(meta, item.id)
+		var tiers: Array = item.tiers
+		var next := Progress.next_tier(meta, item.id)
+		var text := ""
+		if lv == 0:
+			text = String(next.text)
+		elif next.is_empty():
+			text = "%s. Fully fitted" % tiers[lv - 1].text
+		else:
+			text = "%s now. Next: %s" % [tiers[lv - 1].text, next.text]
+		var name := "%s  %d/%d" % [item.name, lv, tiers.size()] if tiers.size() > 1 else String(item.name)
+		_card.add_child(_shop_row(Widgets.Icon.new(String(item.icon), 26.0), name, text, "workshop/" + String(item.id), back))
+
+	var done := _big_button("Back", true)
+	done.pressed.connect(func() -> void:
+		sound.cue("beep")
+		back.call())
+	_card.add_child(done)
+
+
+func _shop_row(icon: Control, title: String, text: String, key: String, back: Callable) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := _box(PANEL_2, 2, 12, false)
+	style.content_margin_left = 10
+	style.content_margin_right = 8
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	panel.add_theme_stylebox_override("panel", style)
+	var row := _row(10)
+	panel.add_child(row)
+	var holder := CenterContainer.new()
+	holder.custom_minimum_size.x = 34
+	holder.add_child(icon)
+	row.add_child(holder)
+	var words := _stack(0)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_child(_label(title, 14, YELLOW))
+	var line := _label(text, 11, DIM)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(line)
+	row.add_child(words)
+	var cost := Progress.price(meta, key)
+	if cost <= 0:
+		var owned := _label("Owned", 13, CYAN)
+		owned.custom_minimum_size.x = 76
+		owned.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		owned.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(owned)
+		return panel
+	var afford := cost <= int(meta.ore)
+	var b := Button.new()
+	b.text = "%d ore" % cost
+	b.custom_minimum_size = Vector2(76, 36)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 13)
+	_style_button(b, ORANGE if afford else PANEL, INK if afford else DIM, 2, 10)
+	b.disabled = not afford
+	b.set_meta("buy", key)
+	b.pressed.connect(func() -> void:
+		if Progress.buy(meta, key):
+			sound.cue("upgrade")
+			haptics.play({"e": "buy"})
+			_save()
+			_show_workshop(back))
+	row.add_child(b)
+	return panel

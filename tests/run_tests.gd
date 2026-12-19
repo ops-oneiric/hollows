@@ -16,6 +16,7 @@ const Hashes = preload("res://tools/hashes.gd")
 const Gate1 = preload("res://tools/gate1.gd")
 const RunLog = preload("res://game/runlog.gd")
 const Storage = preload("res://game/storage.gd")
+const Progress = preload("res://game/progress.gd")
 
 const W := C.W
 const TPS := C.TPS
@@ -557,6 +558,79 @@ func test_the_save_is_signed_and_edits_are_caught() -> void:
 	for name in DirAccess.get_files_at(root):
 		DirAccess.remove_absolute(root.path_join(name))
 	Storage._root = ""
+
+
+func test_a_loadout_limits_devices_and_adds_the_workshop_bonuses() -> void:
+	var plain := World.new(5)
+	var lo := {"devices": ["sentry", "door", "charge"], "hull": 14, "power": 1, "amber": 2}
+	var w := World.new(5, "iron", "prospector", lo)
+	eq(w.hull_max, (plain.hull_max * 114) / 100, "hull +14%")
+	eq(w.hull, w.hull_max, "starts at full hull")
+	eq(w.power_total(), plain.power_total() + 1, "one more power")
+	eq(w.amber, 2, "starting amber")
+	var plan := shaft(w, 8)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 25 * TPS)
+	eq(w.place_error(plan[4], "coil"), "Not unlocked", "a locked device cannot be placed")
+	eq(w.place_error(plan[4], "sentry"), "", "an owned one can")
+	w.apply({"k": "place", "tile": plan[4], "dev": "coil"})
+	eq(w.devices.size(), 0, "a logged place of a locked device does nothing")
+	ok(plain.can_use("flame") and plain.allowed.is_empty(), "no loadout means every device")
+	# The loadout travels with the run and its replay.
+	eq(w.config().loadout, lo, "config carries the loadout")
+	ok(not plain.config().has("loadout"), "and only when there is one")
+	var cfg: Dictionary = JSON.parse_string(JSON.stringify(w.config()))
+	var log: Array = JSON.parse_string(JSON.stringify(w.history))
+	var again: World = World.replay(cfg, log, w.tick)
+	eq(again.state_hash(), w.state_hash(), "a run with a loadout replays to the same state")
+	# Upgrades about locked devices are never offered. Rolling uses the run's dice, so last.
+	for i in 40:
+		for id in w._roll_offer():
+			ok(id != "wide_arc" and id != "sticky_foam", "no coil or foam upgrade offered (%s)" % id)
+
+
+func test_banked_ore_buys_unlocks_and_workshop_tiers() -> void:
+	var m := Progress.fresh()
+	eq(m.devices, ["sentry", "door", "charge"], "starts with the three devices")
+	eq(m.asteroids, ["iron"], "and the Iron asteroid")
+	var news := Progress.bank_run(m, 90, "ejected")
+	eq([int(m.ore), int(m.bank), int(m.runs), int(m.best)], [90, 90, 1, 90], "a run banks its ore")
+	ok(news.is_empty() and not m.asteroids.has("ice"), "an ejection does not open Ice")
+	news = Progress.bank_run(m, 70, "lifted")
+	ok(news == ["ice"] and m.asteroids.has("ice"), "the first lift-off opens Ice")
+	eq(Progress.bank_run(m, 0, "lifted"), [], "only once")
+	eq(int(m.ore), 160, "ore adds up")
+	ok(not Progress.buy(m, "device/foam"), "foam costs more than 160")
+	ok(Progress.buy(m, "device/coil"), "the coil is affordable")
+	eq(int(m.ore), 160 - Progress.device_price("coil"), "and costs its price")
+	ok(not Progress.buy(m, "device/coil"), "it cannot be bought twice")
+	ok(not Progress.buy(m, "device/sentry") and not Progress.buy(m, "device/nothing"), "starting and unknown devices are not for sale")
+	m.ore = 100000
+	for i in 5:
+		Progress.buy(m, "workshop/hull")
+	eq(Progress.level(m, "hull"), 3, "hull stops at its last tier")
+	ok(Progress.buy(m, "workshop/power") and not Progress.buy(m, "workshop/power"), "one power tier")
+	var lo := Progress.loadout(m)
+	eq(int(lo.hull), 20, "hull bonus tops out at 20%")
+	eq(int(lo.power), 1, "power bonus")
+	ok(not lo.has("amber"), "no amber bonus not bought")
+	ok(lo.devices.has("coil"), "bought devices are in the loadout")
+	var w := World.new(3, "iron", "prospector", lo)
+	ok(w.hull_max * 100 <= World.new(3).hull_max * 120 and w.power_total() * 100 <= World.new(3).power_total() * 120,
+		"the workshop adds at most 20% to hull and power")
+
+	# An older save: totals only. Banked ore becomes spendable, flyers keep Ice.
+	var old := Progress.read({"bank": 412, "runs": 9, "best": 88})
+	eq([int(old.ore), int(old.bank), int(old.runs)], [412, 412, 9], "old bank becomes ore to spend")
+	ok(old.asteroids.has("ice"), "a player who has flown keeps Ice")
+	eq(old.devices, ["sentry", "door", "charge"], "and starts with the three devices")
+	var odd := Progress.read({"ore": -5, "devices": ["coil", "coil", 7, "laser"], "workshop": {"hull": 99}, "asteroids": ["iron"]})
+	eq(int(odd.ore), 0, "negative ore is clamped")
+	eq(odd.devices, ["sentry", "door", "charge", "coil"], "devices are deduplicated and checked")
+	eq(Progress.level(odd, "hull"), 3, "tiers are clamped")
+	ok(not odd.asteroids.has("ice"), "a save that lists asteroids is taken as it is")
+	var roundtrip := Progress.read(JSON.parse_string(JSON.stringify(m)))
+	eq(roundtrip, Progress.read(m), "meta survives the save file")
 
 
 func test_runs_still_match_the_recorded_hashes() -> void:

@@ -80,6 +80,8 @@ class UpgradeDef:
 	var name: String
 	var text: String
 	var needs: String
+	## A device the upgrade is about; offered only when the run can use it.
+	var device: String
 	## Mod name to amount.
 	var add: Dictionary
 	var put: Dictionary
@@ -200,6 +202,7 @@ static func ensure() -> void:
 		d.name = e.name
 		d.text = e.text
 		d.needs = e.get("needs", "")
+		d.device = e.get("device", "")
 		d.add = _mods(e.get("add", {}))
 		d.put = _mods(e.get("set", {}))
 		upgrades.append(d)
