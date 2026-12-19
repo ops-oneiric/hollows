@@ -2,10 +2,10 @@ extends RefCounted
 ## Keeps every run as its seed and input log, which is enough to replay it
 ## exactly. tools/gate1.gd reads these to see how players dig.
 ##
-## On iPhone and iPad the folder shows in the Files app, under On My iPhone,
-## Hollows, runs, so a tester can send their runs with the Share button.
+## The folder is private to the app (see storage.gd). On a test device,
+## copy it off with Xcode's device tools, as the README describes.
 
-const DIR := "user://runs"
+const Storage = preload("res://game/storage.gd")
 const KEEP := 300
 const FORMAT := 1
 
@@ -29,7 +29,9 @@ static func abandoned(saved: Dictionary) -> Dictionary:
 
 ## Writes a run to the folder and trims the oldest beyond KEEP. Returns the
 ## file's path, or "" if it could not be written.
-static func save(rec: Dictionary, dir: String = DIR) -> String:
+static func save(rec: Dictionary, dir: String = "") -> String:
+	if dir == "":
+		dir = Storage.runs_dir()
 	DirAccess.make_dir_recursive_absolute(dir)
 	var stamp := String(rec.ended).replace(":", "-").replace("T", "_")
 	var path := dir.path_join("%s_seed%d.json" % [stamp, int(rec.cfg.seed)])
@@ -45,7 +47,9 @@ static func save(rec: Dictionary, dir: String = DIR) -> String:
 
 
 ## Run files in a folder, oldest first.
-static func list(dir: String = DIR) -> PackedStringArray:
+static func list(dir: String = "") -> PackedStringArray:
+	if dir == "":
+		dir = Storage.runs_dir()
 	var out := PackedStringArray()
 	if not DirAccess.dir_exists_absolute(dir):
 		return out

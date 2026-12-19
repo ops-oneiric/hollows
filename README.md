@@ -1,4 +1,6 @@
-# Hollows
+# DrillBot
+
+The game was called Hollows while it was being started; the repository and its folder keep that name.
 
 A one-finger roguelite: draw tunnels to mine an asteroid, and the creatures that wake inside it use those same tunnels to reach your rig. The mine layout is the defense layout.
 
@@ -120,7 +122,13 @@ One bot run takes about 1.6 seconds of processor time in GDScript. Under a third
 
 The design document's first gate asks whether testers dig differently once they have seen a wave. The game records every run, finished or abandoned, as its seed and input log in a `runs` folder, which replays it exactly.
 
-**Getting the runs.** On an iPhone or iPad the folder is in the Files app under On My iPhone (or On My iPad), Hollows, runs. A tester can select the files there and send them with the Share button. On a desktop it is in Godot's data folder for the project (Project, Open User Data Folder in the editor).
+**Getting the runs.** The folder is private to the app (see Where the game keeps its files, below). From a phone connected to a Mac with Xcode:
+
+```bash
+xcrun devicectl device copy from --device <device id> --domain-type appDataContainer --domain-identifier com.opsoneiric.hollows --source "Library/Application Support/DrillBot/runs" --destination runs
+```
+
+`xcrun devicectl list devices` gives the device id. This works for builds installed from Xcode; testers on TestFlight will need a way to send runs from inside the game, which is not built yet. On a desktop the runs are in Godot's data folder for the project (Project, Open User Data Folder in the editor).
 
 **Reading them.** Put the files in one folder and run:
 
@@ -150,10 +158,20 @@ GODOT=/Applications/Godot.app/Contents/MacOS/Godot tools/ios.sh device
 
 `sim` exports the Xcode project to `build/ios/`, builds it, and installs and launches it in a simulator. `device` builds an unsigned app for real iPhones and iPads, to check that it compiles.
 
-The iOS preset is in `export_presets.cfg`. It packs the JSON in `data/` (Godot leaves plain JSON out otherwise), leaves out `tools/` and `tests/`, and shows the game's data folder in the Files app so recorded runs can be shared.
+The iOS preset is in `export_presets.cfg`. It packs the JSON in `data/` (Godot leaves plain JSON out otherwise), leaves out `tools/` and `tests/`, and keeps the app's files out of the Files app.
 
 **The simulator build is an Intel build.** Godot 4.8's official simulator library contains only x86_64 code, so the simulator app is built for x86_64 and runs under Rosetta on Apple silicon. The AccessKit library that ships beside it has no x86_64 simulator code at all, so for the simulator only, the script links do-nothing stand-ins for the AccessKit functions. Screen-reader support is missing in the simulator and nowhere else. Device builds use the matching arm64 libraries and need none of this.
 
-**To run on your own iPhone or iPad, or upload to TestFlight,** put your ten-character Team ID (Apple Developer account, Membership details) in place of the placeholder `0000000000` in `export_presets.cfg`, run `tools/ios.sh device` once to export, then open `build/ios/Hollows.xcodeproj` in Xcode, pick your phone and press Run. Use Product, Archive for TestFlight.
+**To run on your own iPhone or iPad, or upload to TestFlight,** put your ten-character Team ID (Apple Developer account, Membership details) in place of the placeholder `0000000000` in `export_presets.cfg`, run `tools/ios.sh device` once to export, then open `build/ios/DrillBot.xcodeproj` in Xcode, pick your phone and press Run. Use Product, Archive for TestFlight.
 
 `game.gd` keeps the interface inside the device's safe area and in a centered column on wide screens; the starfield behind it fills the whole screen. Try other insets on a desktop with `-- --safe-area top,right,bottom,left` (in points). This layout has been checked with an iPhone 16 Pro's insets faked on a desktop; the earlier one ran on an iPhone 17 Pro Max and the iPhone 16 Pro simulator. Not yet seen on an iPad.
+
+The bundle identifier is still `com.opsoneiric.hollows`. Players never see it, and changing it would make a test phone treat DrillBot as a second app with none of the first one's progress. Change it before the app is registered in App Store Connect if a matching identifier matters to you.
+
+## Where the game keeps its files
+
+On iPhone and iPad the save and the recorded runs live in the app's private `Library/Application Support/DrillBot` folder. It is backed up with the device but does not appear in the Files app. Godot's own `user://` folder is the app's `Documents` folder, which the Files app can show, so the game does not use it for anything that matters. Builds before this one used `Documents`; the game moves those files on first launch. On a desktop everything is in `user://`.
+
+The save file is signed. A save edited outside the game, or replaced with an unsigned one, is set aside as `save.json.rejected` and progress starts again, with a line on the title card saying so.
+
+This keeps players from editing their progress with the Files app or a text editor. It does not stop a determined one: the signing key ships inside the app, and anything stored on the device can be changed on a jailbroken phone or through a backup tool. Nothing in the game yet depends on the save being honest. When Game Center leaderboards and achievements arrive, the defence is the deterministic replay the design already plans: a score or unlock comes with the seed and input log of the run that earned it, and can be checked by replaying it.

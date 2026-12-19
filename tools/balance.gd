@@ -107,7 +107,7 @@ func _init() -> void:
 	if jobs <= 0:
 		jobs = OS.get_processor_count()
 	jobs = clampi(jobs, 1, maxi(1, seeds * policies.size()))
-	print("Hollows balance run: %d seeds x %d policies (iron asteroid, prospector rig), %d at a time\n" % [
+	print("DrillBot balance run: %d seeds x %d policies (iron asteroid, prospector rig), %d at a time\n" % [
 		seeds, policies.size(), jobs])
 	var started := Time.get_ticks_msec()
 	var by_policy := {}

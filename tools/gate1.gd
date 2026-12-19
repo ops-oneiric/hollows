@@ -5,9 +5,9 @@ extends SceneTree
 ##
 ##   godot --headless --path . --script res://tools/gate1.gd -- [runs folder] [--out folder]
 ##
-## The runs folder defaults to the game's own (user://runs). Runs from a
-## tester's phone are in the Files app under Hollows, runs: copy that folder
-## over and name it here. The report and one picture per run go to --out
+## The runs folder defaults to this machine's own (the game's data folder,
+## runs). Runs from a test phone are copied off with Xcode's device tools,
+## as the README describes; name that folder here. The report and one picture per run go to --out
 ## (default user://gate1).
 ##
 ## Shape changes as any run goes on: an opening layout gives way to mining
@@ -234,7 +234,7 @@ func _flag(args: PackedStringArray, name: String, fallback: String) -> String:
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	var dir := RunLog.DIR
+	var dir := RunLog.Storage.runs_dir()
 	for k in args.size():
 		if not args[k].begins_with("--") and (k == 0 or args[k - 1] != "--out"):
 			dir = args[k]

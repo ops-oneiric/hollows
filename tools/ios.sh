@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Hollows for iOS on a Mac. Run from the project folder.
+# Builds DrillBot for iOS on a Mac. Run from the project folder.
 #
 #   tools/ios.sh sim       Export, build for the simulator, install and launch
 #   tools/ios.sh device    Export and build an unsigned app for iPhone and iPad
@@ -25,18 +25,18 @@ touch build/.gdignore  # Keep Godot from importing build output.
 
 echo "== Exporting the Xcode project"
 "$godot" --headless --path . --import >/dev/null 2>&1 || true
-"$godot" --headless --path . --export-debug "iOS" "$out/Hollows.ipa" 2>&1 | grep -E "ERROR|error" || true
-[ -d "$out/Hollows.xcodeproj" ] || { echo "Export failed: no $out/Hollows.xcodeproj"; exit 1; }
+"$godot" --headless --path . --export-debug "iOS" "$out/DrillBot.ipa" 2>&1 | grep -E "ERROR|error" || true
+[ -d "$out/DrillBot.xcodeproj" ] || { echo "Export failed: no $out/DrillBot.xcodeproj"; exit 1; }
 
 quiet() { grep -vE "ignoring file .*found architecture" | grep -E "error:|Undefined symbols|BUILD (SUCCEEDED|FAILED)" || true; }
 
 if [ "$mode" = "device" ]; then
 	echo "== Building for devices (unsigned)"
-	xcodebuild -project "$out/Hollows.xcodeproj" -scheme Hollows -configuration Release \
+	xcodebuild -project "$out/DrillBot.xcodeproj" -scheme DrillBot -configuration Release \
 		-sdk iphoneos -destination "generic/platform=iOS" -derivedDataPath "$data" \
 		CODE_SIGNING_ALLOWED=NO build 2>&1 | quiet
-	echo "App: $data/Build/Products/Release-iphoneos/Hollows.app"
-	echo "To install on a phone, open $out/Hollows.xcodeproj in Xcode, set your team under"
+	echo "App: $data/Build/Products/Release-iphoneos/DrillBot.app"
+	echo "To install on a phone, open $out/DrillBot.xcodeproj in Xcode, set your team under"
 	echo "Signing & Capabilities, and run. Archive from there for TestFlight."
 	exit 0
 fi
@@ -44,7 +44,7 @@ fi
 echo "== Building for the simulator"
 stub=build/sim-stub
 mkdir -p "$stub"
-lib="$out/Hollows.xcframework/ios-arm64_x86_64-simulator/libgodot.a"
+lib="$out/DrillBot.xcframework/ios-arm64_x86_64-simulator/libgodot.a"
 member=$(ar -t "$lib" | grep accessibility_server_accesskit || true)
 if [ -n "$member" ]; then
 	(cd "$stub" && ar -x "../../$lib" "$member")
@@ -57,10 +57,10 @@ if [ -n "$member" ]; then
 else
 	extra=""
 fi
-xcodebuild -project "$out/Hollows.xcodeproj" -scheme Hollows -configuration Debug \
+xcodebuild -project "$out/DrillBot.xcodeproj" -scheme DrillBot -configuration Debug \
 	-sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath "$data" \
 	CODE_SIGNING_ALLOWED=NO ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO "OTHER_LDFLAGS=\$(inherited) $extra" build 2>&1 | quiet
-app="$data/Build/Products/Debug-iphonesimulator/Hollows.app"
+app="$data/Build/Products/Debug-iphonesimulator/DrillBot.app"
 [ -d "$app" ] || { echo "Simulator build failed"; exit 1; }
 
 sim="${SIM:-}"

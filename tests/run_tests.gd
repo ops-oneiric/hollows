@@ -15,6 +15,7 @@ const Bots = preload("res://sim/bots.gd")
 const Hashes = preload("res://tools/hashes.gd")
 const Gate1 = preload("res://tools/gate1.gd")
 const RunLog = preload("res://game/runlog.gd")
+const Storage = preload("res://game/storage.gd")
 
 const W := C.W
 const TPS := C.TPS
@@ -391,6 +392,36 @@ func test_recorded_runs_replay_for_the_gate_1_tool() -> void:
 	eq(b.dug_before + b.dug_after, w2.stat_dug, "abandoned run counts its digging")
 	for name in RunLog.list(dir):
 		DirAccess.remove_absolute(dir.path_join(name))
+
+
+func test_the_save_is_signed_and_edits_are_caught() -> void:
+	var root := "user://test_storage"
+	DirAccess.make_dir_recursive_absolute(root)
+	Storage._root = root
+	for name in DirAccess.get_files_at(root):
+		DirAccess.remove_absolute(root.path_join(name))
+	eq(Storage.read_save(), {}, "no save yet")
+	var data := {"meta": {"bank": 120, "runs": 3, "best": 80}, "settings": {"sound": false}, "run": null}
+	ok(Storage.write_save(data), "save written")
+	ok(not FileAccess.file_exists(Storage.save_path() + ".tmp"), "no temporary file left behind")
+	var back := Storage.read_save()
+	eq(int(back.meta.bank), 120, "save reads back")
+	# Raise the banked ore by hand.
+	var text := FileAccess.get_file_as_string(Storage.save_path())
+	var edited := FileAccess.open(Storage.save_path(), FileAccess.WRITE)
+	edited.store_string(text.replace("120", "99999"))
+	edited.close()
+	eq(Storage.read_save(), {"rejected": true}, "an edited save is rejected")
+	ok(not FileAccess.file_exists(Storage.save_path()), "and moved aside")
+	ok(FileAccess.file_exists(Storage.save_path() + ".rejected"), "kept as .rejected")
+	# A plain JSON save with no signature is rejected too.
+	var plain := FileAccess.open(Storage.save_path(), FileAccess.WRITE)
+	plain.store_string(JSON.stringify(data))
+	plain.close()
+	eq(Storage.read_save(), {"rejected": true}, "an unsigned save is rejected")
+	for name in DirAccess.get_files_at(root):
+		DirAccess.remove_absolute(root.path_join(name))
+	Storage._root = ""
 
 
 func test_runs_still_match_the_recorded_hashes() -> void:

@@ -14,6 +14,7 @@ const Voice = preload("res://game/voice.gd")
 const Widgets = preload("res://game/widgets.gd")
 const Haptics = preload("res://game/haptics.gd")
 const RunLog = preload("res://game/runlog.gd")
+const Storage = preload("res://game/storage.gd")
 
 const INK := Color("#170d12")
 const PANEL := Color("#1d1a36")
@@ -28,7 +29,6 @@ const FAMILY_COLORS := {
 	"drill": ORANGE, "haul": YELLOW, "defense": RED, "rig": Color("#9fb4ff"), "relic": Color("#d59cff"),
 }
 
-const SAVE_PATH := "user://hollows.json"
 const MAX_WIDTH := 640.0
 const LIFT_HOLD := 0.65
 const LONG_PRESS := 0.45
@@ -56,6 +56,8 @@ var _lift_hold := -1.0
 var _toast_until := -1.0
 var _hit_flash := 0.0
 var _saved_run: Variant = null
+## Set when the save file was changed outside the game and was not loaded.
+var _save_rejected := false
 ## With "-- --fresh" on the command line the save file is neither read nor
 ## written (used by the screenshot tool).
 var _fresh := OS.get_cmdline_user_args().has("--fresh")
@@ -167,10 +169,12 @@ func _cmd(c: Dictionary) -> void:
 
 
 func _load() -> void:
-	if _fresh or not FileAccess.file_exists(SAVE_PATH):
+	if _fresh:
 		return
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if not data is Dictionary:
+	Storage.migrate()
+	var data := Storage.read_save()
+	if data.get("rejected", false):
+		_save_rejected = true
 		return
 	for k: String in meta:
 		meta[k] = int(data.get("meta", {}).get(k, meta[k]))
@@ -184,10 +188,8 @@ func _load() -> void:
 func _save() -> void:
 	if _fresh:
 		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file == null:
-		return  # Play on without saving.
-	file.store_string(JSON.stringify({"meta": meta, "settings": settings, "run": current_run()}))
+	# If it cannot be written, play on without saving.
+	Storage.write_save({"meta": meta, "settings": settings, "run": current_run()})
 
 
 # ----------------------------------------------------------------------- loop
@@ -969,7 +971,7 @@ func _option(text: String, lit: bool, enabled: bool = true) -> Button:
 
 func _show_title() -> void:
 	_open_overlay("title")
-	var logo := _centered("HOLLOWS", 46, YELLOW)
+	var logo := _centered("DRILLBOT", 46, YELLOW)
 	logo.add_theme_color_override("font_outline_color", INK)
 	logo.add_theme_constant_override("outline_size", 10)
 	logo.add_theme_color_override("font_shadow_color", ORANGE)
@@ -1022,6 +1024,8 @@ func _show_title() -> void:
 	var fine := "Prototype build. Iron asteroid, Prospector rig."
 	if runs > 0:
 		fine = "Banked %d ore over %d %s. Best haul %d." % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
+	elif _save_rejected:
+		fine = "The save file was changed outside the game, so progress starts again."
 	_card.add_child(_centered(fine, 12, DIM))
 
 
