@@ -19,7 +19,10 @@ const KIND_AREA := 1
 const KIND_DOOR := 2
 const KIND_SLOW := 3
 const KIND_CHARGE := 4
-const KINDS: Array[String] = ["lane", "area", "door", "slow", "charge"]
+const KIND_FLAME := 5
+const KIND_DECOY := 6
+const KIND_REPAIR := 7
+const KINDS: Array[String] = ["lane", "area", "door", "slow", "charge", "flame", "decoy", "repair"]
 
 
 class EnemyDef:
@@ -64,6 +67,10 @@ class DeviceDef:
 	var slow_percent: int
 	var collapse: int
 	var single_use: bool
+	## Ticks a decoy stays lit once a sleeper comes near.
+	var lure_ticks: int
+	## Health a repair station restores to each thing in reach, per pulse.
+	var heal: int
 	var hint: String
 
 
@@ -171,6 +178,8 @@ static func ensure() -> void:
 		d.slow_percent = int(e.get("slowPercent", 0))
 		d.collapse = int(e.get("collapse", 0))
 		d.single_use = bool(e.get("singleUse", false))
+		d.lure_ticks = C.secs(e.get("lureSeconds", 0))
+		d.heal = int(e.get("heal", 0))
 		d.hint = e.get("hint", "")
 		assert(d.kind >= 0, "Unknown kind for device %s" % d.id)
 		devices.append(d)

@@ -27,7 +27,7 @@ godot --headless --path . --import
 | `godot --path .` | Runs the game |
 | `godot --headless --path . --script res://tests/run_tests.gd` | Simulation tests: generation, digging, pathing, devices, determinism, save and resume (about 30 seconds) |
 | `godot --headless --path . --script res://tests/ui_test.gd -- --fresh` | Plays the real game with synthetic pointer events: draw, cancel, place, remove, plan pause, pause menu, save, lift off |
-| `godot --headless --path . --script res://tools/balance.gd` | Balance run: four tunnel policies over 200 seeds |
+| `godot --headless --path . --script res://tools/balance.gd` | Balance run: five tunnel policies over 200 seeds |
 | `godot --headless --path . --script res://tools/balance.gd -- --seeds 1000` | The full 1,000-seed run from the design document |
 | `godot --headless --path . --script res://tools/gate1.gd -- <runs folder>` | Gate 1 report on recorded runs: did players dig differently after the first wave? See below |
 | `godot --path . --resolution 786x1704 --script res://tools/shots.gd -- --fresh --safe-area 62,0,34,0 shots` | Plays a scripted run and saves screenshots to `shots/`, here with an iPhone 16 Pro's Dynamic Island and home indicator faked |
@@ -61,7 +61,7 @@ fonts/         Nunito ExtraBold (SIL Open Font License, see fonts/OFL.txt)
 
 The simulation runs at a fixed 30 ticks per second, separate from drawing. Every player action is a command logged with its tick, so a run rebuilds exactly from its seed and log. Saving a run in progress, resuming it, and the balance simulation all rest on that.
 
-`tests/golden.txt` records the outcome and state hash of 80 bot runs. Any change to the rules changes those hashes, so regenerate the file on purpose when you retune:
+`tests/golden.txt` records the outcome and state hash of 100 bot runs (20 asteroids, five policies). Any change to the rules changes those hashes, so regenerate the file on purpose when you retune:
 
 ```bash
 godot --headless --no-header --path . --script res://tools/hashes.gd -- --seeds 20 > tests/golden.txt
@@ -78,7 +78,7 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Hauling | Haulers, loose ore, ore counts only in the hold | Conveyor, magnet, priority haul |
 | Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests | Seismograph, lullaby |
 | Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, Matriarch | Borer, brood guard, bore worm, rime queen |
-| Devices | Sentry, arc coil, blast door, foam emitter, seismic charge | Flame vent, decoy beacon, repair station |
+| Devices | All eight: sentry, arc coil, blast door, foam emitter, seismic charge, flame vent, decoy beacon, repair station | The unlock track (all eight are open for now) |
 | Run | Lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick | Contracts, drop choice of three asteroids |
 | Upgrades | 27 of 40 | The relics and a few that need unbuilt systems |
 | Meta | Banked total and best haul | Unlock tracks, hazard levels, daily asteroid |
@@ -100,6 +100,11 @@ These are decisions the document left open. Each is a starting point and easy to
 - **When the window closes without a lift-off, the rig makes an emergency launch and keeps 25%**, the same as ejecting.
 - **Enemies do not block each other in a one-tile tunnel yet.** They overlap. Queuing matters for wide bore and is not built.
 - **Hauler stats.** One hauler carrying 5 ore at 2.5 tiles a second. The document gives no numbers.
+- **A long straight is a fast road, literally.** After three steps without turning, sleepers move 50% faster until the next bend. The document calls a long straight "a long firing lane and also a fast road"; this is the fast-road half.
+- **Arc coils ignore a shellback's front armor.** An arc hits from every side at once. Sentries and the rig gun firing at its face still do a quarter damage, so the document's counter (catch it at a junction) is a coil.
+- **The flame vent picks its lane.** It sees up to 4 tiles each way along straight tunnel and bursts down whichever lane holds the most sleepers, burning all of them (14 damage every 1.2 seconds). A door stops the flame.
+- **A decoy waits, then lights.** It does nothing until a sleeper comes within 8 steps by tunnel; then it pulls in every sleeper within 8 steps for 10 seconds and burns out, and its power comes back. Bosses ignore it.
+- **The repair station mends, not the hull.** Every second it gives 4 health to each device and drill bot within 4 tiles, but not to itself or the rig.
 
 ## Balance, as it stands
 
@@ -107,18 +112,27 @@ The balance run on 200 seeds, hazard 1, Iron asteroid, Prospector rig:
 
 | Policy | Lifted off | Ore banked (mean) | Waves cleared | Hull at end |
 | --- | --- | --- | --- | --- |
-| Straight shaft | 84% | 109 | 2.0 | 76 |
-| Comb | 79% | 102 | 2.0 | 78 |
-| Spiral | 62% | 69 | 1.7 | 52 |
-| Wide loop | 76% | 68 | 1.4 | 63 |
+| Straight shaft | 79% | 106 | 1.9 | 69 |
+| Comb | 81% | 102 | 2.1 | 78 |
+| Spiral | 63% | 66 | 1.7 | 47 |
+| Wide loop | 69% | 60 | 1.4 | 52 |
+| Combination | 66% | 67 | 1.3 | 44 |
 
-The straight shaft leads on both survival and ore, by a small margin over the comb. Spiral and loop trail clearly. This is first-pass tuning, not a balanced game: the enemies meant to punish long lanes (sprinters, swarmlings, shellbacks) do not yet punish them enough, and winding layouts are not yet rewarded. The bots also dig only about 200 tiles a run and see two waves; a person drawing long paths will dig more and see more.
+No policy leads both columns: the comb survives most and the shaft banks most. Layouts built on a straight trunk still beat winding ones in the simulation.
+
+That disagrees with Gate 1, where winding play beat straight and a mix did best. The likely reason is the bots, not the rules. A bot places three devices when the run starts and never moves them, and never reacts to a wave. Winding layouts pay off through reaction: moving devices to where a brood breaks in, shutting a door, sending sleepers the long way round. So these numbers are a floor for winding layouts, not a verdict. Retuning until static bots prefer winding would probably make winding too strong for a person who plays reactively.
+
+The combination bot is the closest to how a person plays. It runs a straight haul road under a sentry with a blast door on it, and a winding detour beside it with a coil where the detour leaves the road. Haulers pass the door and sleepers cannot, so sleepers take the long way round. The bot shuts the door only once the detour is dug, and only if a way round exists.
+
+Changes in this round: sleepers speed up on long straights, arc coils get past a shellback's front armor, and the bots gained the combination policy. The straight shaft's lead on survival is gone (it was 84% against the comb's 79%), but the trunk layouts remain ahead.
 
 Wave strength is set by four constants at the top of `sim/world.gd` (`WAVE_BASE` and its neighbors) and by each enemy's `cost` in `data/enemies.json`.
 
-One bot run takes about 1.6 seconds of processor time in GDScript. Under a third of that is the simulation itself (about 40 microseconds a tick); most of the rest is the bot working out where to dig next (`dig_toward` in `sim/bots.gd`), which is the first place to look if the tool feels slow. The tool splits the work across one process per core: the 800 runs above took six minutes on a 4-core machine, so the 1,000-seed run is about half an hour there.
+One bot run takes about 1.6 seconds of processor time in GDScript. Under a third of that is the simulation itself (about 40 microseconds a tick); most of the rest is the bot working out where to dig next (`dig_toward` in `sim/bots.gd`), which is the first place to look if the tool feels slow. The tool splits the work across one process per core: the 1,000 runs above took eight minutes on a 4-core machine, so the 1,000-seed run is about 40 minutes there.
 
 ## Gate 1: does tunnel shape matter?
+
+**Passed, December 2026,** on the developer's own play on iPhone: winding tunnels did better than straight ones, and a mix of the two did best. The tools below are for checking the same thing with other testers.
 
 The design document's first gate asks whether testers dig differently once they have seen a wave. The game records every run, finished or abandoned, as its seed and input log in a `runs` folder, which replays it exactly.
 
@@ -138,7 +152,7 @@ godot --headless --path . --script res://tools/gate1.gd -- path/to/runs --out ga
 
 It prints a table and writes `gate1/report.md` with a map of each run: tunnels dug before the first nest woke in orange, after it in cyan, devices as white (before) and pink (after) squares.
 
-**How it judges.** Every run's shape changes as it goes on, from the opening layout to mining branches, wave or no wave. So the tool compares only the last 30 tiles dug before the first wave with the first 30 after it, and measures the share at junctions, bends, straights and dead ends, and the average straight-lane length. It replays the four scripted bots on the same asteroid for reference: they never react to waves, so their shift is the change that happens anyway. A player whose shift is larger than every bot's dug differently after the wave. The bots' range is wide (on test seeds, from about 55 to 210), so only a clear change registers. Treat the verdict as a pointer to the maps, and watch testers play.
+**How it judges.** Every run's shape changes as it goes on, from the opening layout to mining branches, wave or no wave. So the tool compares only the last 30 tiles dug before the first wave with the first 30 after it, and measures the share at junctions, bends, straights and dead ends, and the average straight-lane length. It replays the five scripted bots on the same asteroid for reference: they never react to waves, so their shift is the change that happens anyway. A player whose shift is larger than every bot's dug differently after the wave. The bots' range is wide (on test seeds, from about 55 to 210), so only a clear change registers. Treat the verdict as a pointer to the maps, and watch testers play.
 
 The baseline costs about four seconds per asteroid; `--no-baseline` skips it and gives the measurements without a verdict. A run recorded under different rules replays differently, and the report says so.
 

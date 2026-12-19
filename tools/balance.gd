@@ -36,7 +36,7 @@ func _work(path: String, policies: Array[String], first: int, seeds: int, stride
 ## GDScript threads share one interpreter's locks and gain almost nothing here,
 ## so the runs are split across child processes instead.
 func _farm(policies: Array[String], first: int, seeds: int, jobs: int) -> Dictionary:
-	var stem := OS.get_cache_dir().path_join("hollows-balance-%d" % OS.get_process_id())
+	var stem := OS.get_cache_dir().path_join("drillbot-balance-%d" % OS.get_process_id())
 	var paths: Array[String] = []
 	var pids: Array[int] = []
 	for k in jobs:

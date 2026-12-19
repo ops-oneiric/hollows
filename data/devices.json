@@ -13,5 +13,14 @@
     "hint": "Halves speed within 3 tiles" },
   { "id": "charge", "name": "Seismic charge", "power": 1, "health": 20, "buildSeconds": 2,
     "kind": "charge", "collapse": 3, "singleUse": true,
-    "hint": "Collapses 3 tiles. Burns its power for good" }
+    "hint": "Collapses 3 tiles. Burns its power for good" },
+  { "id": "flame", "name": "Flame vent", "power": 3, "health": 70, "buildSeconds": 3,
+    "kind": "flame", "range": 4, "damage": 14, "fireSeconds": 1.2,
+    "hint": "Burns everything in a 4-tile line" },
+  { "id": "decoy", "name": "Decoy beacon", "power": 1, "health": 40, "buildSeconds": 1,
+    "kind": "decoy", "range": 8, "lureSeconds": 10,
+    "hint": "Draws sleepers within 8 tiles for 10 s, then burns out" },
+  { "id": "repair", "name": "Repair station", "power": 2, "health": 50, "buildSeconds": 2,
+    "kind": "repair", "range": 4, "heal": 4, "fireSeconds": 1,
+    "hint": "Mends devices and the drill within 4 tiles" }
 ]

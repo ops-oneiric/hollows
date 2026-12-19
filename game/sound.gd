@@ -10,7 +10,7 @@ const VOICES := 10
 ## Overall loudness of the placeholder cues.
 const GAIN := 3.0
 ## Least time between two plays of the same cue, in milliseconds.
-const GAPS := {"dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150}
+const GAPS := {"dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900}
 
 var on := true
 var _cues := {}
@@ -38,6 +38,9 @@ func _ready() -> void:
 	_cue("shot_gun", [[500, 0.05, "square", 0.025, 200]])
 	_cue("shot", [[720, 0.05, "square", 0.025, 200]])
 	_cue("zap", [[1200, 0.1, "sawtooth", 0.03, 300]])
+	_cue("flame", [[110, 0.3, "noise", 0.06, 70]])
+	_cue("lure", [[990, 0.08, "square", 0.04], [990, 0.08, "square", 0.04, 0, 0.16], [990, 0.08, "square", 0.04, 0, 0.32]])
+	_cue("mend", [[700, 0.12, "sine", 0.03, 900]])
 	_cue("die", [[400, 0.09, "sine", 0.05, 90]])
 	_cue("hull", [[180, 0.18, "square", 0.07, 120]])
 	_cue("boom", [[80, 0.5, "sawtooth", 0.12, 30]])
@@ -75,6 +78,9 @@ func _cue(id: String, tones: Array) -> void:
 					v = 2.0 * phase - 1.0
 				"triangle":
 					v = 4.0 * absf(phase - 0.5) - 1.0
+				"noise":
+					# A roar: noise shaped by a low tone.
+					v = (randf() * 2.0 - 1.0) * (0.6 + 0.4 * sin(phase * TAU))
 				_:
 					v = sin(phase * TAU)
 			# Volume falls away like a plucked string.
@@ -127,6 +133,12 @@ func play(ev: Dictionary) -> void:
 			cue("shot_gun" if ev.gun else "shot", "shot")
 		"zap":
 			cue("zap", "zap")
+		"flame":
+			cue("flame", "flame")
+		"lure":
+			cue("lure")
+		"mend":
+			cue("mend", "mend")
 		"die":
 			cue("die", "die")
 		"hull":

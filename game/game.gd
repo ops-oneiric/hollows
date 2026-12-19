@@ -554,7 +554,8 @@ func _build() -> void:
 	_column.add_child(tray)
 	var trays := _stack(8)
 	tray.add_child(trays)
-	_device_row = _row(6)
+	# Eight devices share one row, so each button is narrow: icon, name, cost.
+	_device_row = _row(3)
 	trays.add_child(_device_row)
 	for def in Content.devices:
 		_device_row.add_child(_device_button(def))
@@ -643,9 +644,9 @@ func _device_button(def: Content.DeviceDef) -> Button:
 	inside.alignment = BoxContainer.ALIGNMENT_CENTER
 	inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(inside)
-	inside.add_child(Widgets.DeviceIcon.new(def.id))
+	inside.add_child(Widgets.DeviceIcon.new(def.id, 28.0))
 	var short := def.name
-	for cut: String in [" turret", "Seismic ", " emitter", "Blast ", "Arc "]:
+	for cut: String in [" turret", "Seismic ", " emitter", "Blast ", "Arc ", " vent", " beacon", " station"]:
 		short = short.replace(cut, "")
 	var name_label := _label(short.capitalize(), 10)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

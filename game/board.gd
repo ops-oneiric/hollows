@@ -419,6 +419,25 @@ func handle(ev: Dictionary) -> void:
 			for j in 4:
 				var a := randf() * TAU
 				fx.bolt(cx, cy, cx + cos(a) * reach, cy + sin(a) * reach, Color("#fff8c4"))
+		"flame":
+			var from: int = ev.from
+			var fx0 := from % W + 0.5
+			var fy0 := from / W + 0.5
+			var dir: int = ev.dir
+			var length: int = ev.len
+			for j in range(1, length + 1):
+				var bx := fx0 + C.DX[dir] * j
+				var by := fy0 + C.DY[dir] * j
+				fx.burst(bx, by, 4, Color("#ff7a2e") if j % 2 == 0 else Color("#ffd23f"), 1.4, 0.2, 0.45)
+			fx.tracer(fx0, fy0, fx0 + C.DX[dir] * length, fy0 + C.DY[dir] * length, Color("#ffb347"), 0.5, 0.3)
+		"lure":
+			fx.ring(cx, cy, 0.4, 8.5, Color(1.0, 0.85, 0.3, 0.8), 0.9, 0.12)
+			fx.label(cx, cy - 1.0, "Lit!", S.YELLOW, 0.9)
+		"burnout":
+			fx.burst(cx, cy, 8, Color("#8d7f9c"), 1.8, 0.12, 0.7)
+		"mend":
+			var reach: float = ev.range
+			fx.ring(cx, cy, 0.3, reach + 0.5, Color("#b8ffb0"), 0.4, 0.07)
 		"spit":
 			var to: int = ev.to
 			var green := Color("#b6ff7a")
@@ -752,6 +771,20 @@ func _paint_device(p: Pen, d: World.Device, t: float) -> void:
 			S.door(p, x, y, float(d.hp) / d.hp_max)
 		Content.KIND_SLOW:
 			S.foam(p, x, y, t)
+		Content.KIND_FLAME:
+			var best := 0
+			if w.tick - d.fired < C.TPS * 2:
+				best = d.aim_x
+			else:
+				for j in range(1, 4):
+					if d.lanes[j] > d.lanes[best]:
+						best = j
+			var heat := clampf(1.0 - float(w.tick - d.fired) / (C.TPS * 0.6), 0.0, 1.0)
+			S.flame(p, x, y, atan2(C.DY[best], C.DX[best]), heat)
+		Content.KIND_DECOY:
+			S.decoy(p, x, y, t, 1.0 if d.live > 0 else 0.0)
+		Content.KIND_REPAIR:
+			S.repair(p, x, y, 1.0 if w.tick - d.fired < 6 else 0.0)
 		_:
 			S.charge(p, x, y, t, 1.0 - float(d.build) / total)
 	p.alpha = 1.0
@@ -769,17 +802,20 @@ func _range_preview(p: Pen, tile: int, def: Content.DeviceDef) -> void:
 	var y := tile / W + 0.5
 	var wash := Color(1.0, 0.82, 0.25, 0.22)
 	match def.kind:
-		Content.KIND_LANE:
+		Content.KIND_LANE, Content.KIND_FLAME:
+			var lane := def.reach + (w.mods.sentry_range if def.kind == Content.KIND_LANE else 0)
+			if def.kind == Content.KIND_FLAME:
+				wash = Color(1.0, 0.45, 0.2, 0.28)
 			for d in 4:
 				var at := tile
-				for j in def.reach + w.mods.sentry_range:
+				for j in lane:
 					at = C.nb(at, d)
 					if at < 0 or w.tiles[at] != C.OPEN:
 						break
 					if w.device_at[at] >= 0 and w.devices[w.device_at[at]].def.kind == Content.KIND_DOOR:
 						break
 					p.rect(at % W + 0.1, at / W + 0.1, 0.8, 0.8, wash)
-		Content.KIND_AREA, Content.KIND_SLOW:
+		Content.KIND_AREA, Content.KIND_SLOW, Content.KIND_DECOY, Content.KIND_REPAIR:
 			var reach := def.reach + 0.5 + (w.mods.coil_range if def.kind == Content.KIND_AREA else 0)
 			p.circle(x, y, reach, wash)
 			p.ring(x, y, reach, Color(1.0, 0.82, 0.25, 0.7), 0.07)

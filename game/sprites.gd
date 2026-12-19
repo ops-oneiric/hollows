@@ -279,6 +279,49 @@ static func charge(p: Pen, x: float, y: float, t: float, frac: float) -> void:
 	p.pop()
 
 
+## A squat burner with a nozzle pointing down its lane. `heat` glows it up.
+static func flame(p: Pen, x: float, y: float, angle: float, heat: float) -> void:
+	p.push()
+	p.move(x, y)
+	p.shape(Pen.rrect(-0.38, -0.38, 0.76, 0.76, 0.16), METAL)
+	p.turn(angle)
+	p.shape(PackedVector2Array([
+		Vector2(0.1, -0.16), Vector2(0.5, -0.24), Vector2(0.5, 0.24), Vector2(0.1, 0.16),
+	]), METAL_LIGHT, LW * 0.7)
+	p.pop()
+	p.blob(x, y, 0.2, RED.lerp(YELLOW, heat), 0.06)
+	p.circle(x, y, 0.08, FLASH if heat > 0.0 else ORANGE)
+
+
+## A stake with a light on top. Lit, it blinks fast and throws rings.
+static func decoy(p: Pen, x: float, y: float, t: float, lit: float) -> void:
+	p.push()
+	p.move(x, y)
+	p.shape(PackedVector2Array([
+		Vector2(-0.28, 0.4), Vector2(0.28, 0.4), Vector2(0.1, -0.12), Vector2(-0.1, -0.12),
+	]), METAL)
+	var on := lit > 0.0 and sin(t * 14.0) > 0.0
+	p.blob(0, -0.22, 0.2, FLASH if on else (YELLOW if lit > 0.0 else ORANGE_DARK), 0.06)
+	if lit > 0.0:
+		var f := fmod(t * 1.6, 1.0)
+		p.alpha *= 1.0 - f
+		p.ring(0, -0.22, 0.25 + f * 0.6, YELLOW, 0.06)
+		p.alpha /= maxf(0.001, 1.0 - f)
+	p.pop()
+
+
+## A round pad with a cross; it pulses when it mends something.
+static func repair(p: Pen, x: float, y: float, flash: float) -> void:
+	p.push()
+	p.move(x, y)
+	p.blob(0, 0, 0.4, METAL)
+	p.blob(0, 0, 0.27, ORANGE, 0.06)
+	var c := WHITE if flash > 0.0 else Color("#fff1d6")
+	p.rect(-0.07, -0.18, 0.14, 0.36, c)
+	p.rect(-0.18, -0.07, 0.36, 0.14, c)
+	p.pop()
+
+
 ## Small icons for the tray, drawn with the same sprites as the game.
 static func device_icon(p: Pen, id: String, t: float) -> void:
 	match id:
@@ -290,6 +333,12 @@ static func device_icon(p: Pen, id: String, t: float) -> void:
 			door(p, 0, 0, 1)
 		"foam":
 			foam(p, 0, 0, t)
+		"flame":
+			flame(p, 0, 0, -0.6, 0.4)
+		"decoy":
+			decoy(p, 0, 0.05, t, 0.0)
+		"repair":
+			repair(p, 0, 0, 0)
 		_:
 			charge(p, 0, 0.05, 0, 0)
 

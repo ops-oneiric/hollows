@@ -37,6 +37,12 @@ const WAVE_PER_WAVE := 5
 const WAVE_CORE_BONUS := 10
 
 const SCAN_RADIUS := 9
+## A long straight tunnel is a fast road: after this many steps without a
+## turn, sleepers move this much faster, until the next bend.
+const STRAIGHT_RUN := 3
+const STRAIGHT_BONUS := 50
+## A lit decoy pulls in sleepers this many steps away.
+const DECOY_REACH := 8
 const SCAN_TICKS := 20 * TPS
 const GAS_DAMAGE := 40
 ## Ticks a brood needs to chew through each tile type.
@@ -65,6 +71,8 @@ class Enemy extends Mover:
 	var nest: int
 	var spawn_cd: int
 	var slowed: bool = false
+	## Steps taken in a straight line without turning.
+	var run: int = 0
 	## Tick of the last attack, for drawing.
 	var acted: int = -99
 
@@ -78,8 +86,10 @@ class Device:
 	## Ticks of construction left. A device does nothing until this is zero.
 	var build: int
 	var cd: int = 0
-	## Open tiles visible in each direction (sentries only).
+	## Open tiles visible in each direction (sentries and flame vents).
 	var lanes: Array[int] = [0, 0, 0, 0]
+	## Decoys: 0 while waiting for a sleeper, then ticks left alight.
+	var live: int = 0
 	var aim_x: int = 0
 	var aim_y: int = 0
 	var fired: int = -99
@@ -187,6 +197,9 @@ var rig_all: PackedInt32Array
 var ore_dist: PackedInt32Array
 var dev_dist: PackedInt32Array
 var bot_dist: PackedInt32Array
+## Steps to the nearest built decoy beacon.
+var decoy_dist: PackedInt32Array
+var decoys: int = 0
 var _tmp_dist: PackedInt32Array
 var _queue: PackedInt32Array
 var dirty_tiles: bool = true
@@ -272,6 +285,7 @@ func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector
 	ore_dist = _ints(0)
 	dev_dist = _ints(0)
 	bot_dist = _ints(0)
+	decoy_dist = _ints(INF)
 	_tmp_dist = _ints(0)
 	_queue = _ints(0)
 	for i in rock.nests.size():
@@ -618,6 +632,12 @@ func _rebuild() -> void:
 			if d.build == 0:
 				src.append(d.tile)
 		_bfs(dev_dist, pass_e, src)
+		var lures: Array[int] = []
+		for d in devices:
+			if d.build == 0 and d.def.kind == Content.KIND_DECOY:
+				lures.append(d.tile)
+		decoys = lures.size()
+		_bfs(decoy_dist, pass_e, lures)
 		dirty_dev = false
 	if dirty_bots:
 		var src: Array[int] = []
@@ -646,9 +666,9 @@ func _devices_changed() -> void:
 ## Each sentry stores the straight runs it can see.
 func _compute_lanes() -> void:
 	for dev in devices:
-		if dev.def.kind != Content.KIND_LANE:
+		if dev.def.kind != Content.KIND_LANE and dev.def.kind != Content.KIND_FLAME:
 			continue
-		var reach := dev.def.reach + mods.sentry_range
+		var reach := dev.def.reach + (mods.sentry_range if dev.def.kind == Content.KIND_LANE else 0)
 		for d in 4:
 			var count := 0
 			var at := dev.tile
@@ -1289,8 +1309,10 @@ func _find_ore(b: Bot) -> Array[int]:
 
 # -------------------------------------------------------------------- enemies
 
+## Front armor turns aside shots from ahead. `from_tile` -1 means the damage
+## comes from all sides at once (an arc coil), which armor does not stop.
 func _damage_enemy(e: Enemy, amount: int, from_tile: int) -> void:
-	if e.def.front_armor != 0:
+	if e.def.front_armor != 0 and from_tile >= 0:
 		var sx := from_tile % W - e.tile % W
 		var sy := from_tile / W - e.tile / W
 		if C.DX[e.dir] * sx + C.DY[e.dir] * sy > 0:
@@ -1327,6 +1349,8 @@ func _update_enemy(e: Enemy) -> void:
 			speed = (speed * (100 - pct)) / 100
 			e.slowed = true
 			break
+	if e.run >= STRAIGHT_RUN:
+		speed = (speed * (100 + STRAIGHT_BONUS)) / 100
 
 	if e.next >= 0:
 		if _door_blocks(e.next):
@@ -1350,6 +1374,17 @@ func _update_enemy(e: Enemy) -> void:
 		field = bot_dist
 	elif rig_dist[t] >= INF:
 		field = rig_all  # Only a door stands in the way.
+	# A decoy beacon pulls in every sleeper near it, whatever it was after.
+	if decoys > 0 and not def.boss and decoy_dist[t] <= DECOY_REACH:
+		var lure := device_at[_source_of(decoy_dist, t)]
+		if lure >= 0:
+			var dv := devices[lure]
+			if dv.live == 0:
+				dv.live = dv.def.lure_ticks
+				if emit:
+					events.append({"e": "lure", "tile": dv.tile})
+			want = Content.TARGET_DEVICE
+			field = decoy_dist
 
 	var dist := field[t]
 	if want == Content.TARGET_ORE:
@@ -1368,7 +1403,7 @@ func _update_enemy(e: Enemy) -> void:
 	elif want == Content.TARGET_DEVICE:
 		if dist <= maxi(1, def.reach):
 			if e.cd == 0:
-				_hit_device(e, _source_of(dev_dist, t))
+				_hit_device(e, _source_of(field, t))
 			e.prog = 0
 			return
 	elif want == Content.TARGET_BOTS:
@@ -1400,8 +1435,11 @@ func _update_enemy(e: Enemy) -> void:
 		if e.cd == 0:
 			_hit_device(e, n)
 		e.prog = 0
+		e.run = 0
 		return
+	var was := e.dir
 	_set_next(e, n)
+	e.run = e.run + 1 if e.dir == was else 0
 
 
 ## Follows a field downhill to the source tile it leads to.
@@ -1490,10 +1528,22 @@ func _update_devices() -> void:
 					_collapse(dev)
 					dev.hp = -999  # Spent.
 			continue
+		if def.kind == Content.KIND_DECOY:
+			if dev.live > 0:
+				dev.live -= 1
+				if dev.live == 0:
+					dev.hp = -999  # Burnt out.
+					if emit:
+						events.append({"e": "burnout", "tile": dev.tile})
+			continue
 		if dev.cd > 0:
 			dev.cd -= 1
 			continue
-		if def.kind == Content.KIND_LANE:
+		if def.kind == Content.KIND_FLAME:
+			_fire_flame(dev)
+		elif def.kind == Content.KIND_REPAIR:
+			_mend(dev)
+		elif def.kind == Content.KIND_LANE:
 			var target := _lane_target(dev)
 			if target != null:
 				# Fast sleepers outrun a sentry lane: some shots land behind them.
@@ -1518,7 +1568,7 @@ func _update_devices() -> void:
 				var dx := t % W - sx
 				var dy := t / W - sy
 				if dx * dx + dy * dy <= r * r + r:
-					_damage_enemy(e, (def.damage * mods.damage_pct) / 100, dev.tile)
+					_damage_enemy(e, (def.damage * mods.damage_pct) / 100, -1)
 					hit = true
 			if hit:
 				dev.cd = def.fire_ticks
@@ -1538,6 +1588,85 @@ func _update_devices() -> void:
 		changed = true
 	if changed:
 		_devices_changed()
+
+
+## A flame vent bursts down whichever of its short lanes holds the most
+## sleepers, burning every one of them.
+func _fire_flame(dev: Device) -> void:
+	var sx := dev.tile % W
+	var sy := dev.tile / W
+	var counts: Array[int] = [0, 0, 0, 0]
+	for e in enemies:
+		if e.hp > 0:
+			var d := _flame_dir(dev, _near_tile(e), sx, sy)
+			if d >= 0:
+				counts[d] += 1
+	var best := 0
+	for d in range(1, 4):
+		if counts[d] > counts[best]:
+			best = d
+	if counts[best] == 0:
+		return
+	var amount := (dev.def.damage * mods.damage_pct) / 100
+	for e in enemies:
+		if e.hp > 0:
+			var d := _flame_dir(dev, _near_tile(e), sx, sy)
+			if d == best or (d == 4):
+				_damage_enemy(e, amount, dev.tile)
+	dev.cd = dev.def.fire_ticks
+	dev.fired = tick
+	dev.aim_x = best
+	dev.aim_y = dev.lanes[best]
+	if emit:
+		events.append({"e": "flame", "from": dev.tile, "dir": best, "len": dev.lanes[best]})
+
+
+## Which of a vent's lanes a tile lies in, 4 for the vent's own tile, or -1.
+func _flame_dir(dev: Device, t: int, sx: int, sy: int) -> int:
+	var dx := t % W - sx
+	var dy := t / W - sy
+	if dx == 0 and dy == 0:
+		return 4
+	if dx == 0:
+		if dy < 0:
+			return 0 if -dy <= dev.lanes[0] else -1
+		return 2 if dy <= dev.lanes[2] else -1
+	if dy == 0:
+		if dx > 0:
+			return 1 if dx <= dev.lanes[1] else -1
+		return 3 if -dx <= dev.lanes[3] else -1
+	return -1
+
+
+## A repair station mends the devices and drill bots in reach, a little each
+## pulse. It does not mend itself or the hull.
+func _mend(dev: Device) -> void:
+	var r := dev.def.reach
+	var sx := dev.tile % W
+	var sy := dev.tile / W
+	var mended := false
+	for d in devices:
+		if d == dev or d.build > 0 or d.hp <= 0 or d.hp >= d.hp_max:
+			continue
+		var dx := d.tile % W - sx
+		var dy := d.tile / W - sy
+		if dx * dx + dy * dy <= r * r + r:
+			d.hp = mini(d.hp_max, d.hp + dev.def.heal)
+			mended = true
+	for b in bots:
+		if not b.drill or not b.alive or b.hp >= b.hp_max:
+			continue
+		var t := _near_tile(b)
+		var dx := t % W - sx
+		var dy := t / W - sy
+		if dx * dx + dy * dy <= r * r + r:
+			b.hp = mini(b.hp_max, b.hp + dev.def.heal)
+			mended = true
+	dev.cd = dev.def.fire_ticks
+	if mended:
+		dev.fired = tick
+		if emit:
+			events.append({"e": "mend", "tile": dev.tile, "range": r})
 
 
 ## The tile a mover is closest to.
@@ -1718,6 +1847,8 @@ func state_hash() -> int:
 		_mix(d.hp)
 		_mix(d.build)
 		_mix(d.cd)
+		if d.def.kind == Content.KIND_DECOY:
+			_mix(d.live)
 	for n in nests:
 		_mix(n.state)
 		_mix(n.alive)

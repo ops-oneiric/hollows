@@ -12,7 +12,7 @@ extends SceneTree
 ##
 ## Shape changes as any run goes on: an opening layout gives way to mining
 ## branches. So the tool compares only the last tiles dug before the first
-## wave with the first tiles dug after it, and replays the four scripted bots
+## wave with the first tiles dug after it, and replays the five scripted bots
 ## on the same rock for reference. The bots never react to waves, so their
 ## shift is the change that happens anyway. A player counts as digging
 ## differently only when their shift is larger than every bot's.
@@ -112,7 +112,7 @@ static func shift(before: Dictionary, after: Dictionary) -> float:
 	return d + 100.0 * absf(log(maxf(0.1, after.lane) / maxf(0.1, before.lane))) / log(2.0)
 
 
-## The four bots' shifts on the same rock, which never react to a wave.
+## The five bots' shifts on the same rock, which never react to a wave.
 static func baseline(seed_value: int) -> Array[float]:
 	var out: Array[float] = []
 	for policy in Bots.POLICIES:
@@ -312,7 +312,7 @@ func _init() -> void:
 		"# Gate 1: do players dig differently after the first wave?", "",
 		summary, "",
 		"Each row compares the last %d tiles the player dug before the first nest woke with the first %d dug after it: the share of those tiles at junctions, bends, straights and dead ends, and the average length of the straight lane each sits on." % [WINDOW, WINDOW], "",
-		"**Shift** adds up how far those shares moved, in points, plus 100 for each doubling or halving of lane length. **Bots** is the range of shift for the four scripted bots on the same asteroid. The bots never react to waves, so their shift is what changes anyway as a run moves from its opening layout to mining. A player whose shift is above that range dug differently after seeing a wave.", "",
+		"**Shift** adds up how far those shares moved, in points, plus 100 for each doubling or halving of lane length. **Bots** is the range of shift for the five scripted bots on the same asteroid. The bots never react to waves, so their shift is what changes anyway as a run moves from its opening layout to mining. A player whose shift is above that range dug differently after seeing a wave.", "",
 		"In the pictures, tunnels dug before the first wave are orange and after it cyan. Devices placed before are white squares, after are pink. Yellow is the rig's entrance. This measure is a first attempt: look at the pictures and the players before trusting it.", "",
 		"| Run | Result | Ore | Dug before / after | Junction % | Bend % | Lane | Devices before / after | Shift | Bots | Verdict | Map |",
 		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",

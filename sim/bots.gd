@@ -10,7 +10,7 @@ const World = preload("res://sim/world.gd")
 const W := C.W
 const H := C.H
 const N := C.N
-const POLICIES: Array[String] = ["shaft", "comb", "spiral", "loop"]
+const POLICIES: Array[String] = ["shaft", "comb", "spiral", "loop", "hybrid"]
 
 const GOAL_KNOWN_ORE := 0
 const GOAL_UNSCANNED := 1
@@ -54,6 +54,24 @@ static func layout(policy: String, ex: int, ey: int) -> Dictionary:
 			return {
 				"lines": lines,
 				"devices": [[ex, ey + 2, "sentry"], [ex, ey + 14, "coil"], [ex, ey + 8, "coil"]],
+			}
+		"hybrid":
+			# A combination: a straight haul road with a blast door on it, and a
+			# winding detour beside it. Haulers pass the door; sleepers cannot, so
+			# they take the detour, past a coil on its bends. A sentry covers the
+			# road's top, where the detour comes back in.
+			return {
+				"lines": [
+					[ex, ey, ex, ey + 22],
+					[ex, ey + 3, ex + 6, ey + 3],
+					[ex + 6, ey + 3, ex + 6, ey + 6],
+					[ex + 6, ey + 6, ex + 3, ey + 6],
+					[ex + 3, ey + 6, ex + 3, ey + 9],
+					[ex + 3, ey + 9, ex + 6, ey + 9],
+					[ex + 6, ey + 9, ex + 6, ey + 12],
+					[ex + 6, ey + 12, ex, ey + 12],
+				],
+				"devices": [[ex, ey + 2, "sentry"], [ex + 1, ey + 12, "coil"], [ex, ey + 8, "door"]],
 			}
 	# A ring: two routes to everything, long straights on each side.
 	return {
@@ -163,6 +181,29 @@ static func dig_toward(w: World, goal: int) -> Array[int]:
 	return []
 
 
+## True if the tunnels beyond `tile` still reach the rig with `tile` shut.
+static func route_around(w: World, tile: int) -> bool:
+	var seen := PackedByteArray()
+	seen.resize(N)
+	seen[tile] = 1
+	seen[w.entrance] = 1
+	var open: Array[int] = [w.entrance]
+	var q := 0
+	while q < open.size():
+		var t := open[q]
+		q += 1
+		for d in 4:
+			var n := C.nb(t, d)
+			if n >= 0 and seen[n] == 0 and w.pass_e[n] != 0:
+				seen[n] = 1
+				open.append(n)
+	for d in 4:
+		var n := C.nb(tile, d)
+		if n >= 0 and w.pass_e[n] != 0 and seen[n] == 0:
+			return false
+	return true
+
+
 ## Turns a layout into an ordered dig plan that keeps clear of nests.
 static func plan_tiles(w: World, lay: Dictionary) -> Array[int]:
 	var want := PackedByteArray()
@@ -210,6 +251,8 @@ static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, m
 	w.apply({"k": "scan"})
 	w.apply({"k": "plan", "tiles": plan_tiles(w, lay)})
 	var wishes: Array = lay.devices.duplicate()
+	# Doors wait until the first layout is dug, so a detour round them is open.
+	var laid := false
 
 	# Scans in a row that turned up nothing new to mine.
 	var dry := 0
@@ -219,11 +262,15 @@ static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, m
 			w.apply({"k": "pick", "i": 0})
 			continue
 		if w.tick % 5 == 0:
+			laid = laid or w.plan.is_empty()
 			var i := 0
 			while i < wishes.size():
 				var wish: Array = wishes[i]
 				var tile: int = wish[1] * W + wish[0]
-				if w.place_error(tile, wish[2]) == "":
+				if wish[2] == "door" and laid and not route_around(w, tile):
+					wishes.remove_at(i)  # No way round: a door here would only be chewed.
+					continue
+				if (laid or wish[2] != "door") and w.place_error(tile, wish[2]) == "":
 					w.apply({"k": "place", "tile": tile, "dev": wish[2]})
 					wishes.remove_at(i)
 				else:

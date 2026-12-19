@@ -277,6 +277,89 @@ func test_a_seismic_charge_collapses_tunnel_and_burns_its_power() -> void:
 	eq(w.devices.size(), 0, "charge is spent")
 
 
+func test_a_flame_vent_burns_everything_in_its_short_lane() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 12)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 30 * TPS)
+	w.apply({"k": "place", "tile": plan[1], "dev": "flame"})
+	run(w, 4 * TPS)
+	eq(w.devices[0].lanes[2], 4, "sees four tiles down the shaft")
+	var swarm := Content.enemy("swarmling")
+	for k in [3, 4, 5]:
+		w._spawn(swarm, plan[k], -1)
+	w._spawn(Content.enemy("crawler"), plan[10], -1)
+	w.tick_once()
+	eq(w.enemies.size(), 1, "the three in the lane burned")
+	eq(w.enemies[0].def.id, "crawler", "the one beyond it is left")
+	eq(w.enemies[0].hp, w.enemies[0].def.health, "and unhurt")
+
+
+func test_sleepers_speed_up_on_a_long_straight() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 16)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 40 * TPS)
+	w._spawn(Content.enemy("crawler"), plan[15], -1)
+	var e := w.enemies[0]
+	run(w, 3 * TPS)
+	ok(e.run >= World.STRAIGHT_RUN, "no turns yet, so it is on the fast road")
+	run(w, 2 * TPS)
+	# At its base 1.2 tiles a second, 5 seconds is 6 tiles.
+	ok(15 - plan.find(e.tile) >= 7, "faster than walking pace: %d tiles" % (15 - plan.find(e.tile)))
+
+
+func test_a_coil_gets_past_a_shellbacks_front_armor() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 10)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 25 * TPS)
+	w.apply({"k": "place", "tile": plan[4], "dev": "coil"})
+	run(w, 3 * TPS)
+	w._spawn(Content.enemy("shellback"), plan[5], -1)
+	var e := w.enemies[0]
+	var hp := e.hp
+	w.tick_once()
+	eq(hp - e.hp, Content.device("coil").damage, "full damage from a coil")
+
+
+func test_a_decoy_pulls_sleepers_off_their_route_then_burns_out() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 14)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 35 * TPS)
+	w.apply({"k": "place", "tile": plan[13], "dev": "decoy"})
+	run(w, 2 * TPS)
+	var free := w.power_total() - w.power_used()
+	w._spawn(Content.enemy("crawler"), plan[7], -1)
+	var start := w.rig_dist[plan[7]]
+	run(w, 1)
+	ok(w.devices[0].live > 0, "lit by a sleeper in reach")
+	run(w, 2 * TPS)
+	ok(w.enemies[0].tile != plan[7] and w.rig_dist[w.enemies[0].tile] > start, "walked away from the rig, toward the decoy")
+	run(w, 11 * TPS)
+	eq(w.devices.size(), 0, "burnt out or chewed up")
+	eq(w.power_total() - w.power_used(), free + 1, "its power comes back")
+
+
+func test_a_repair_station_mends_devices_in_reach_only() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 12)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 30 * TPS)
+	w.apply({"k": "place", "tile": plan[2], "dev": "repair"})
+	w.apply({"k": "place", "tile": plan[4], "dev": "door"})
+	w.apply({"k": "place", "tile": plan[10], "dev": "door"})
+	run(w, 3 * TPS)
+	var near := w.devices[w.device_at[plan[4]]]
+	var far := w.devices[w.device_at[plan[10]]]
+	near.hp = 50
+	far.hp = 50
+	run(w, 3 * TPS)
+	ok(near.hp >= 50 + 8, "the door in reach was mended")
+	eq(far.hp, 50, "the door out of reach was not")
+
+
 func test_lift_off_banks_the_whole_hold_and_ejecting_keeps_a_quarter() -> void:
 	var w := World.new(11)
 	w.hold_centi = 4000

@@ -20,6 +20,10 @@ func _initialize() -> void:
 	_run()
 
 
+var _runs_before := 0
+var _bank_before := 0
+
+
 func ok(cond: bool, what: String) -> void:
 	_checks += 1
 	if cond:
@@ -121,6 +125,9 @@ func _planned() -> int:
 
 func _run() -> void:
 	await _frames(4)
+	# The game keeps its totals between launches, so compare against these.
+	_runs_before = int(_game.meta.runs)
+	_bank_before = int(_game.meta.bank)
 	print("title")
 	ok(_game.screen == "title" and _game._overlay.visible, "the title card is showing")
 	var drop := _find(_game._card, "Drop")
@@ -282,7 +289,8 @@ func _run() -> void:
 		if again != null and _game._overlay.visible:
 			break
 	ok(again != null, "the results card appears")
-	ok(int(_game.meta.runs) == 1 and int(_game.meta.bank) == w.banked, "the haul is banked (%d ore)" % w.banked)
+	ok(int(_game.meta.runs) == _runs_before + 1 and int(_game.meta.bank) == _bank_before + w.banked,
+		"the haul is banked (%d ore)" % w.banked)
 	if again != null:
 		await _press(again)
 		ok(_game.screen == "play" and _game.world != w and _game.world.tick < 30, "Drop again starts a new run")

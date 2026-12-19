@@ -80,6 +80,11 @@ func _process(dt: float) -> bool:
 			_shot("3-midgame")
 			_game.board.selected = -1
 			_game.board.armed = ""
+			# Extra power so every kind of device shows up in the shots.
+			w.mods.power += 6
+			w.apply({"k": "place", "tile": w.entrance + 12 * C.W, "dev": "flame"})
+			w.apply({"k": "place", "tile": w.entrance + 8 * C.W, "dev": "repair"})
+			w.apply({"k": "place", "tile": w.entrance + 5 * C.W - 9, "dev": "decoy"})
 			for i in 60:
 				_skip(150)
 				if w.wave_active() or w.phase != "play":
