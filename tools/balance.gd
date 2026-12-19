@@ -4,6 +4,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/balance.gd                     200 seeds per policy
 ##   godot --headless --path . --script res://tools/balance.gd -- --seeds 1000     the full run from the design document
 ##   godot --headless --path . --script res://tools/balance.gd -- --policy comb --seeds 50 --verbose
+##   godot --headless --path . --script res://tools/balance.gd -- --asteroid ice
 ##
 ## Reports survival rate, ore banked and run length for each tunnel policy.
 ## A policy that wins everywhere is a dominant strategy; retune until none is.
@@ -20,13 +21,13 @@ func _flag(args: PackedStringArray, name: String, fallback: String) -> String:
 
 
 ## A worker process: plays every `stride`-th run and writes one JSON row per line.
-func _work(path: String, policies: Array[String], first: int, seeds: int, stride: int, offset: int) -> void:
+func _work(path: String, policies: Array[String], first: int, seeds: int, stride: int, offset: int, asteroid: String) -> void:
 	var out := FileAccess.open(path + ".part", FileAccess.WRITE)
 	var n := 0
 	for policy in policies:
 		for s in seeds:
 			if n % stride == offset:
-				out.store_line(JSON.stringify(Bots.run_bot(first + s, policy)))
+				out.store_line(JSON.stringify(Bots.run_bot(first + s, policy, asteroid)))
 				out.flush()
 			n += 1
 	out.close()
@@ -35,7 +36,7 @@ func _work(path: String, policies: Array[String], first: int, seeds: int, stride
 
 ## GDScript threads share one interpreter's locks and gain almost nothing here,
 ## so the runs are split across child processes instead.
-func _farm(policies: Array[String], first: int, seeds: int, jobs: int) -> Dictionary:
+func _farm(policies: Array[String], first: int, seeds: int, jobs: int, asteroid: String) -> Dictionary:
 	var stem := OS.get_cache_dir().path_join("drillbot-balance-%d" % OS.get_process_id())
 	var paths: Array[String] = []
 	var pids: Array[int] = []
@@ -46,7 +47,7 @@ func _farm(policies: Array[String], first: int, seeds: int, jobs: int) -> Dictio
 			"--headless", "--path", ProjectSettings.globalize_path("res://"),
 			"--script", "res://tools/balance.gd", "--",
 			"--worker", path, "--policy", ",".join(policies), "--from", str(first),
-			"--seeds", str(seeds), "--stride", str(jobs), "--offset", str(k)]))
+			"--seeds", str(seeds), "--stride", str(jobs), "--offset", str(k), "--asteroid", asteroid]))
 	var by_policy := {}
 	for policy in policies:
 		by_policy[policy] = []
@@ -91,6 +92,7 @@ func _init() -> void:
 	var only := _flag(args, "policy", "all")
 	var jobs := int(_flag(args, "jobs", "0"))
 	var verbose := args.has("--verbose")
+	var asteroid := _flag(args, "asteroid", "iron")
 	var wanted := only.split(",")
 	var policies: Array[String] = []
 	for p in Bots.POLICIES:
@@ -100,24 +102,24 @@ func _init() -> void:
 
 	var worker := _flag(args, "worker", "")
 	if worker != "":
-		_work(worker, policies, first, seeds, int(_flag(args, "stride", "1")), int(_flag(args, "offset", "0")))
+		_work(worker, policies, first, seeds, int(_flag(args, "stride", "1")), int(_flag(args, "offset", "0")), asteroid)
 		quit()
 		return
 
 	if jobs <= 0:
 		jobs = OS.get_processor_count()
 	jobs = clampi(jobs, 1, maxi(1, seeds * policies.size()))
-	print("DrillBot balance run: %d seeds x %d policies (iron asteroid, prospector rig), %d at a time\n" % [
-		seeds, policies.size(), jobs])
+	print("DrillBot balance run: %d seeds x %d policies (%s asteroid, prospector rig), %d at a time\n" % [
+		seeds, policies.size(), asteroid, jobs])
 	var started := Time.get_ticks_msec()
 	var by_policy := {}
 	if jobs == 1:
 		for policy in policies:
 			by_policy[policy] = []
 			for s in seeds:
-				by_policy[policy].append(Bots.run_bot(first + s, policy))
+				by_policy[policy].append(Bots.run_bot(first + s, policy, asteroid))
 	else:
-		by_policy = _farm(policies, first, seeds, jobs)
+		by_policy = _farm(policies, first, seeds, jobs, asteroid)
 		if by_policy.is_empty():
 			quit(1)
 			return

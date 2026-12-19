@@ -98,6 +98,15 @@ class AsteroidDef:
 	var hard_bias: int
 	var ore_min: int
 	var ore_max: int
+	## Ore totals that split rocks of this type into thirds: below the first is
+	## lean, from the second up is rich. Measured over 600 seeds.
+	var ore_hint: Array[int] = []
+	## Dig time as a percentage of the usual.
+	var dig_pct: int
+	## Ticks without traffic before an open tunnel freezes shut; 0 for never.
+	var refreeze_ticks: int
+	## One line on what makes this rock different, for the drop choice.
+	var twist: String
 	## Color name to Color.
 	var palette: Dictionary
 
@@ -210,6 +219,11 @@ static func ensure() -> void:
 		d.hard_bias = int(e.hardBias)
 		d.ore_min = int(e.oreValueRange[0])
 		d.ore_max = int(e.oreValueRange[1])
+		for v: float in e.get("oreHint", [d.ore_min, d.ore_max]):
+			d.ore_hint.append(int(v))
+		d.dig_pct = int(e.get("digPercent", 100))
+		d.refreeze_ticks = C.secs(e.get("refreezeSeconds", 0))
+		d.twist = e.get("twist", "")
 		for k: String in e.palette:
 			d.palette[k] = Color(String(e.palette[k]))
 		asteroids.append(d)

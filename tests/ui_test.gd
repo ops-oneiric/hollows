@@ -100,6 +100,13 @@ func _tile(tile: int) -> Vector2:
 	return b.global_position + px / b.dpr
 
 
+func _offers(node: Node, out: Array[Button]) -> void:
+	for child in node.get_children():
+		if child is Button and child.has_meta("offer"):
+			out.append(child)
+		_offers(child, out)
+
+
 func _find(node: Node, text: String) -> Button:
 	for child in node.get_children():
 		if child is Button and child.text == text:
@@ -300,7 +307,20 @@ func _run() -> void:
 		"the haul is banked (%d ore)" % w.banked)
 	if again != null:
 		await _press(again)
-		ok(_game.screen == "play" and _game.world != w and _game.world.tick < 30, "Drop again starts a new run")
+		var offers: Array[Button] = []
+		_offers(_game._card, offers)
+		var kinds := {}
+		for ob in offers:
+			kinds[ob.get_meta("offer").asteroid] = true
+		ok(offers.size() == 3 and kinds.size() >= 2, "Drop again offers three rocks, not all one type")
+		var ice: Button = null
+		for ob in offers:
+			if ob.get_meta("offer").asteroid == "ice":
+				ice = ob
+		if ice != null:
+			await _press(ice)
+		ok(_game.screen == "play" and _game.world != w and _game.world.tick < 30 and _game.world.asteroid_id == "ice",
+			"picking the Ice rock drops on it")
 
 	print("\n%d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)

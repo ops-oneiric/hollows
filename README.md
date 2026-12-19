@@ -12,7 +12,7 @@ This repository holds the first playable slice, built in Godot 4 to answer the G
 
 Install [Godot 4.7 or later](https://godotengine.org/download) (the standard build, not .NET). Open the editor, choose **Import**, pick this folder's `project.godot`, and press **F5**.
 
-On a desktop the mouse stands in for the finger. Keys: `P` opens the pause menu, `Space` toggles plan pause, `1` to `5` pick a device, `S` scans, `R` recalls the drill.
+On a desktop the mouse stands in for the finger. Keys: `P` opens the pause menu, `Space` toggles plan pause, `1` to `8` pick a device, `S` scans, `R` recalls the drill.
 
 There are two kinds of pause. The **pause button** at the left of the status strip stops everything and opens a menu with the settings and Quit to title (the run is kept and can be resumed). **Plan** in the tray is the design document's plan pause: time stops, but tunnels can still be drawn and devices placed.
 
@@ -73,13 +73,13 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 
 | Area | Built | Not yet |
 | --- | --- | --- |
-| Rock | 36 x 56 grid, all seven tile types, scan and fog | Ice, Hollow and Hive types; modifiers |
+| Rock | 36 x 56 grid, all seven tile types, scan and fog; the Iron and Ice asteroid types | Hollow and Hive types; modifiers |
 | Digging | Draw-to-dig with snapping, drag-back to erase, tap to cancel, magnifier above the finger | Wide bore, backfill |
 | Hauling | Haulers, loose ore, ore counts only in the hold | Conveyor, magnet, priority haul |
 | Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests | Seismograph, lullaby |
 | Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, Matriarch | Borer, brood guard, bore worm, rime queen |
 | Devices | All eight: sentry, arc coil, blast door, foam emitter, seismic charge, flame vent, decoy beacon, repair station | The unlock track (all eight are open for now) |
-| Run | Lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick | Contracts, drop choice of three asteroids |
+| Run | Drop choice of three asteroids, lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick | Contracts, choice of rig |
 | Upgrades | 27 of 40 | The relics and a few that need unbuilt systems |
 | Meta | Banked total and best haul | Unlock tracks, hazard levels, daily asteroid |
 | Audio and touch | A dozen synthesized cues, each with a visual twin; haptics for drilling, a nest waking, a device under attack, hull damage and the last minute | Real sound, music |
@@ -100,6 +100,8 @@ These are decisions the document left open. Each is a starting point and easy to
 - **When the window closes without a lift-off, the rig makes an emergency launch and keeps 25%**, the same as ejecting.
 - **Enemies do not block each other in a one-tile tunnel yet.** They overlap. Queuing matters for wide bore and is not built.
 - **Hauler stats.** One hauler carrying 5 ore at 2.5 tiles a second. The document gives no numbers.
+- **Ice: what freezes.** A tunnel joined to the rig's network freezes shut after 90 seconds with nothing moving through or standing on it. The rig's entrance, nest chambers, tiles holding a device or loose ore never freeze. A frozen tile is thin ice: drawn pale, as quick to dig as regolith, and passable to no one until dug. A brood cut off by ice digs its way out, as any stranded sleeper does. Ice digs in 60% of the usual time, has a little less hard rock, and holds four nests and a core.
+- **The drop choice.** Each drop offers three rocks of the free types, at random but never all one type. A card shows the rock's outline, its type and twist, its nests, and whether its ore is lean, fair or rich for its type (each a third of rocks, measured over 600 seeds). A player's very first drop skips the choice and goes to the guided Iron rock. Leaving a saved run for a new drop gives it up only once a rock is picked.
 - **The upgrade pick waits for quiet tunnels.** Each cleared nest earns a pick, but the card opens only when no nest is awake or digging out and every sleeper is dead. Two nests cleared in one fight give two picks in a row.
 - **A long straight is a fast road, literally.** After three steps without turning, sleepers move 50% faster until the next bend. The document calls a long straight "a long firing lane and also a fast road"; this is the fast-road half.
 - **Arc coils ignore a shellback's front armor.** An arc hits from every side at once. Sentries and the rig gun firing at its face still do a quarter damage, so the document's counter (catch it at a junction) is a coil.
@@ -126,6 +128,18 @@ That disagrees with Gate 1, where winding play beat straight and a mix did best.
 The combination bot is the closest to how a person plays. It runs a straight haul road under a sentry with a blast door on it, and a winding detour beside it with a coil where the detour leaves the road. Haulers pass the door and sleepers cannot, so sleepers take the long way round. The bot shuts the door only once the detour is dug, and only if a way round exists.
 
 Changes in this round: sleepers speed up on long straights, arc coils get past a shellback's front armor, and the bots gained the combination policy. The straight shaft's lead on survival is gone (it was 84% against the comb's 79%), but the trunk layouts remain ahead.
+
+On Ice (same 200 seeds, `--asteroid ice`):
+
+| Policy | Lifted off | Ore banked (mean) | Waves cleared | Hull at end |
+| --- | --- | --- | --- | --- |
+| Straight shaft | 83% | 75 | 1.8 | 73 |
+| Comb | 87% | 71 | 2.1 | 85 |
+| Spiral | 72% | 49 | 1.8 | 63 |
+| Wide loop | 59% | 34 | 1.1 | 45 |
+| Combination | 70% | 52 | 1.6 | 54 |
+
+Ice is safer than Iron and leaner: survival is a little higher, because tunnels that freeze close routes to sleepers as well, but ore is about 30% lower, because branches nobody walks freeze and strand what lies beyond them. The ring suffers most: one of its two sides always goes quiet and freezes. The bots never re-dig a frozen branch on purpose; a person will. If players pass Ice over, its ore is the dial to turn (`veins` in `data/asteroids.json`).
 
 Wave strength is set by four constants at the top of `sim/world.gd` (`WAVE_BASE` and its neighbors) and by each enemy's `cost` in `data/enemies.json`.
 

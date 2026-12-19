@@ -232,8 +232,15 @@ func _paint_terrain() -> void:
 		var color := regolith if t == C.REGOLITH else (hard if t == C.HARD else (rock if h & 1 == 1 else rock_alt))
 		if t == C.NEST:
 			color = Color("#17322f")
+		elif t == C.FROST:
+			color = pal.get("frost", Color("#cfe4ff"))
 		p.cell(x, y, 1, 1, color)
-		if t == C.HARD:
+		if t == C.FROST:
+			# A tunnel frozen shut: pale ice with a glint and a crack.
+			p.fill(Pen.rrect(x + 0.12, y + 0.12, 0.76, 0.76, 0.18), Color(1, 1, 1, 0.35), false)
+			p.line(x + 0.25 + (h % 3) * 0.1, y + 0.2, x + 0.55, y + 0.55, Color(0.35, 0.5, 0.75, 0.55), 0.06, false)
+			p.line(x + 0.55, y + 0.55, x + 0.45 + (h % 2) * 0.3, y + 0.82, Color(0.35, 0.5, 0.75, 0.55), 0.06, false)
+		elif t == C.HARD:
 			# Hard rock: a beveled block, clearly not the same stuff as its neighbors.
 			p.fill(Pen.rrect(x + 0.14, y + 0.14, 0.72, 0.72, 0.16), bevel, false)
 			p.fill(Pen.rrect(x + 0.2, y + 0.2, 0.34, 0.16, 0.08), bevel_lit, false)
@@ -338,7 +345,7 @@ func _paint_terrain() -> void:
 	var socket := Color(0.04, 0.02, 0.05, 0.45)
 	for i in N:
 		var t := seen[i]
-		if t < C.IRON or t == C.OPEN or t == C.NEST:
+		if t < C.IRON or t == C.OPEN or t == C.NEST or t == C.FROST:
 			continue
 		var x := i % W + 0.5
 		var y := i / W + 0.5
@@ -464,6 +471,9 @@ func handle(ev: Dictionary) -> void:
 				fx.ring(t % W + 0.5, t / W + 0.5, 0.2, 1.4, Color("#ffd9a8"), 0.4, 0.14)
 		"built":
 			fx.ring(cx, cy, 0.2, 0.9, S.YELLOW, 0.3, 0.08)
+		"freeze":
+			for t: int in ev.tiles:
+				fx.burst(t % W + 0.5, t / W + 0.5, 3, Color("#eaf4ff"), 1.2, 0.1, 0.6)
 		"devlost", "botlost":
 			fx.burst(cx, cy, 12, S.ORANGE, 3.5, 0.13)
 			fx.ring(cx, cy, 0.3, 1.5, S.YELLOW, 0.4, 0.12)

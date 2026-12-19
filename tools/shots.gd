@@ -3,7 +3,7 @@ extends SceneTree
 ## the art and layout without a device.
 ##
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 390x844 \
-##       --script res://tools/shots.gd -- --fresh <output folder> [seed]
+##       --script res://tools/shots.gd -- --fresh <output folder> [seed] [asteroid]
 ##
 ## Add `--safe-area 59,0,34,0` (top, right, bottom, left) to see the layout
 ## around a Dynamic Island and home indicator.
@@ -16,6 +16,7 @@ var _time := 0.0
 var _step := 0
 var _out := "user://shots"
 var _seed := 3
+var _asteroid := "iron"
 
 
 func _initialize() -> void:
@@ -28,6 +29,8 @@ func _initialize() -> void:
 		_out = plain[0]
 	if plain.size() > 1:
 		_seed = int(plain[1])
+	if plain.size() > 2:
+		_asteroid = plain[2]
 	DirAccess.make_dir_recursive_absolute(_out)
 	_game = load("res://main.tscn").instantiate()
 	root.add_child(_game)
@@ -60,7 +63,7 @@ func _process(dt: float) -> bool:
 	match _step:
 		1:
 			_shot("1-title")
-			_game.new_run(_seed)
+			_game.new_run(_seed, _asteroid)
 		2:
 			w.apply({"k": "scan"})
 			w.apply({"k": "plan", "tiles": Bots.plan_tiles(w, Bots.layout("comb", w.entrance % C.W, w.entrance / C.W))})
@@ -119,5 +122,8 @@ func _process(dt: float) -> bool:
 			_shot("7-liftoff")
 		13:
 			_shot("8-results")
+			_game._show_drop()
+		14:
+			_shot("9-drop")
 			return true
 	return false

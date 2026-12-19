@@ -40,6 +40,7 @@ func _ready() -> void:
 	_cue("zap", [[1200, 0.1, "sawtooth", 0.03, 300]])
 	_cue("flame", [[110, 0.3, "noise", 0.06, 70]])
 	_cue("lure", [[990, 0.08, "square", 0.04], [990, 0.08, "square", 0.04, 0, 0.16], [990, 0.08, "square", 0.04, 0, 0.32]])
+	_cue("freeze", [[1800, 0.25, "triangle", 0.025, 2600], [2400, 0.2, "triangle", 0.02, 3200, 0.08]])
 	_cue("mend", [[700, 0.12, "sine", 0.03, 900]])
 	_cue("die", [[400, 0.09, "sine", 0.05, 90]])
 	_cue("hull", [[180, 0.18, "square", 0.07, 120]])
@@ -118,7 +119,7 @@ func play(ev: Dictionary) -> void:
 	match ev.e:
 		"dig":
 			# Pitch changes with rock type.
-			cue("dig_hard" if ev.was == C.HARD else ("dig_soft" if ev.was == C.REGOLITH else "dig_rock"), "dig")
+			cue("dig_hard" if ev.was == C.HARD else ("dig_soft" if ev.was == C.REGOLITH or ev.was == C.FROST else "dig_rock"), "dig")
 		"ore":
 			cue("ore")
 		"bank":
@@ -139,6 +140,8 @@ func play(ev: Dictionary) -> void:
 			cue("lure")
 		"mend":
 			cue("mend", "mend")
+		"freeze":
+			cue("freeze")
 		"die":
 			cue("die", "die")
 		"hull":

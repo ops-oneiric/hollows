@@ -7,6 +7,7 @@ extends Control
 
 const C = preload("res://sim/consts.gd")
 const Content = preload("res://sim/content.gd")
+const Gen = preload("res://sim/gen.gd")
 const World = preload("res://sim/world.gd")
 const Board = preload("res://game/board.gd")
 const Sound = preload("res://game/sound.gd")
@@ -124,9 +125,84 @@ func _notification(what: int) -> void:
 
 # ------------------------------------------------------------------ run state
 
-func new_run(seed_value: int = -1) -> void:
-	world = World.new(randi() if seed_value < 0 else seed_value)
+func new_run(seed_value: int = -1, asteroid: String = "iron") -> void:
+	world = World.new(randi() if seed_value < 0 else seed_value, asteroid)
 	_begin(int(meta.runs) == 0)
+
+
+## Asteroid types the player can drop on. All free types for now; the unlock
+## track comes with progression.
+const DROP_TYPES: Array[String] = ["iron", "ice"]
+
+
+## Three rocks in range, each a type and a seed. Not all of one type.
+func drop_offers() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in 3:
+		out.append({"asteroid": DROP_TYPES[randi() % DROP_TYPES.size()], "seed": randi()})
+	if out[0].asteroid == out[1].asteroid and out[1].asteroid == out[2].asteroid:
+		out[randi() % 3].asteroid = DROP_TYPES[(DROP_TYPES.find(out[0].asteroid) + 1) % DROP_TYPES.size()]
+	return out
+
+
+## The drop: pick one of three asteroids. A player's very first drop skips the
+## choice and goes to the guided Iron rock.
+func _show_drop() -> void:
+	if int(meta.runs) == 0:
+		_start_drop(-1, "iron")
+		return
+	_open_overlay("drop")
+	_card.add_child(_centered("Pick a rock", 28, YELLOW))
+	_card.add_child(_centered("Three in range. Each one stays for ten minutes.", 13, DIM))
+	for offer in drop_offers():
+		var def := Content.asteroid(offer.asteroid)
+		var rock := Gen.generate(int(offer.seed), def)
+		var b := Button.new()
+		b.custom_minimum_size.y = 104
+		b.set_meta("offer", offer)
+		_style_button(b, PANEL_2, TEXT, 3, 16)
+		var inside := _row(12)
+		inside.set_anchors_preset(Control.PRESET_FULL_RECT)
+		inside.offset_left = 12
+		inside.offset_right = -12
+		inside.offset_top = 8
+		inside.offset_bottom = -12
+		inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(inside)
+		inside.add_child(Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 60.0))
+		var words := _stack(2)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inside.add_child(words)
+		words.add_child(_label(def.name, 19, YELLOW))
+		var twist := _label(def.twist, 12, TEXT)
+		twist.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		twist.custom_minimum_size.x = 180
+		words.add_child(twist)
+		var ore := "lean" if rock.ore_value < def.ore_hint[0] else ("rich" if rock.ore_value >= def.ore_hint[1] else "fair")
+		words.add_child(_label("%d nests and a core  ·  ore: %s" % [def.nests, ore], 12, CYAN))
+		for child in [inside, words]:
+			for c in child.get_children():
+				if c is Control:
+					c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_start_drop(int(offer.seed), String(offer.asteroid)))
+		_card.add_child(b)
+	var back := _big_button("Back", true)
+	back.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_title())
+	_card.add_child(back)
+
+
+## Starts the chosen drop. A run left on the title screen is given up only now.
+func _start_drop(seed_value: int, asteroid: String) -> void:
+	if _saved_run != null and not _fresh:
+		RunLog.save(RunLog.abandoned(_saved_run))
+	_saved_run = null
+	new_run(seed_value, asteroid)
 
 
 func _resume(saved: Dictionary) -> void:
@@ -151,7 +227,7 @@ func _begin(guided: bool) -> void:
 	for m in marks:
 		spots.append(m / top)
 	_tremor_bar.marks = spots
-	voice.reset(guided)
+	voice.reset(guided, world.asteroid_id)
 	haptics.reset()
 
 
@@ -1015,14 +1091,11 @@ func _show_title() -> void:
 	var drop := _big_button("New drop" if _saved_run != null else "Drop", _saved_run != null)
 	drop.pressed.connect(func() -> void:
 		sound.cue("beep")
-		if _saved_run != null and not _fresh:
-			RunLog.save(RunLog.abandoned(_saved_run))
-		_saved_run = null
-		new_run())
+		_show_drop())
 	_card.add_child(drop)
 	_settings(_show_title)
 	var runs := int(meta.runs)
-	var fine := "Prototype build. Iron asteroid, Prospector rig."
+	var fine := "Prototype build. Iron and Ice asteroids, Prospector rig."
 	if runs > 0:
 		fine = "Banked %d ore over %d %s. Best haul %d." % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
 	elif _save_rejected:
@@ -1195,6 +1268,8 @@ func _show_results() -> void:
 		panel.add_child(inside)
 		grid.add_child(panel)
 	var again := _big_button("Drop again")
-	again.pressed.connect(func() -> void: new_run())
+	again.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_drop())
 	_card.add_child(again)
 	_card.add_child(_centered("Total banked %d. Best haul %d. Seed %d." % [meta.bank, meta.best, w.seed_value], 12, DIM))

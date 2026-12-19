@@ -244,8 +244,8 @@ static func plan_tiles(w: World, lay: Dictionary) -> Array[int]:
 ## Plays one whole run with a policy and returns the world for inspection.
 ## `bail_hull_pct`: leave when the hull drops to this percentage.
 ## `max_ticks`: stop after this many ticks even if the run is not over.
-static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, max_ticks: int = -1) -> World:
-	var w := World.new(seed_value)
+static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, max_ticks: int = -1, asteroid: String = "iron") -> World:
+	var w := World.new(seed_value, asteroid)
 	w.emit = false
 	var lay := layout(policy, w.entrance % W, w.entrance / W)
 	w.apply({"k": "scan"})
@@ -298,8 +298,8 @@ static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, m
 
 
 ## One run, summarised.
-static func run_bot(seed_value: int, policy: String) -> Dictionary:
-	var w := play_bot(seed_value, policy)
+static func run_bot(seed_value: int, policy: String, asteroid: String = "iron") -> Dictionary:
+	var w := play_bot(seed_value, policy, 40, -1, asteroid)
 	return {
 		"policy": policy,
 		"seed": seed_value,

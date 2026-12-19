@@ -28,6 +28,8 @@ const GAS := 7
 const OPEN := 8
 const NEST := 9
 const AMBER := 10
+## A tunnel on an Ice asteroid that froze shut. Thin ice: quick to dig again.
+const FROST := 11
 
 ## Ore kinds, also used for loose ore lying in tunnels. 0 means none.
 const ORE_NONE := 0
@@ -42,7 +44,7 @@ const DX: Array[int] = [0, 1, 0, -1]
 const DY: Array[int] = [-1, 0, 1, 0]
 
 ## Base dig time in ticks for each tile type (0 where it does not apply).
-const DIG_TICKS: Array[int] = [0, 9, 24, 75, 24, 24, 24, 0, 0, 0, 45]
+const DIG_TICKS: Array[int] = [0, 9, 24, 75, 24, 24, 24, 0, 0, 0, 45, 9]
 
 
 static func idx(x: int, y: int) -> int:
@@ -67,7 +69,7 @@ static func secs(s: float) -> int:
 
 
 static func is_solid_diggable(t: int) -> bool:
-	return (t >= REGOLITH and t <= GAS) or t == AMBER
+	return (t >= REGOLITH and t <= GAS) or t == AMBER or t == FROST
 
 
 static func ore_of_tile(t: int) -> int:

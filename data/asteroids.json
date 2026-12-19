@@ -1,8 +1,17 @@
 [
   { "id": "iron", "name": "Iron", "nests": 3,
+    "twist": "Balanced rock. The one to learn on.",
     "thresholds": [60, 140, 240, 360, 500],
     "veins": { "iron": 10, "cobalt": 6, "lumen": 4 },
     "caverns": 3, "gasPockets": 5, "hardBias": 0,
-    "oreValueRange": [200, 560],
-    "palette": { "rock": "#3d2b31", "rockAlt": "#463236", "hard": "#2b2233", "regolith": "#6a4b40", "rim": "#94664f", "tunnel": "#8a5830", "glow": "#ffc170" } }
+    "oreValueRange": [200, 560], "oreHint": [307, 330],
+    "palette": { "rock": "#3d2b31", "rockAlt": "#463236", "hard": "#2b2233", "regolith": "#6a4b40", "rim": "#94664f", "tunnel": "#8a5830", "glow": "#ffc170" } },
+  { "id": "ice", "name": "Ice", "nests": 4,
+    "twist": "Fast to dig. A tunnel nobody uses for 90 seconds freezes shut, for both sides.",
+    "thresholds": [60, 140, 240, 360, 500],
+    "veins": { "iron": 10, "cobalt": 6, "lumen": 4 },
+    "caverns": 3, "gasPockets": 4, "hardBias": -10,
+    "digPercent": 60, "refreezeSeconds": 90,
+    "oreValueRange": [200, 560], "oreHint": [304, 329],
+    "palette": { "rock": "#26324d", "rockAlt": "#2c3a58", "hard": "#1b2238", "regolith": "#7d93b8", "rim": "#b9cdf0", "tunnel": "#556a96", "glow": "#e4ecff", "frost": "#cfe4ff" } }
 ]

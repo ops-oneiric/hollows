@@ -113,10 +113,10 @@ static func shift(before: Dictionary, after: Dictionary) -> float:
 
 
 ## The five bots' shifts on the same rock, which never react to a wave.
-static func baseline(seed_value: int) -> Array[float]:
+static func baseline(seed_value: int, asteroid: String = "iron") -> Array[float]:
 	var out: Array[float] = []
 	for policy in Bots.POLICIES:
-		var a := analyse(RunLog.finished(Bots.play_bot(seed_value, policy)))
+		var a := analyse(RunLog.finished(Bots.play_bot(seed_value, policy, 40, -1, asteroid)))
 		if a.enough:
 			out.append(a.shift)
 	return out
@@ -179,7 +179,7 @@ static func analyse(rec: Dictionary) -> Dictionary:
 
 	var enough := first_wake >= 0 and before.size() >= MIN_SIDE and after.size() >= MIN_SIDE
 	return {
-		"seed": int(cfg.seed), "result": String(rec.get("result", "?")), "banked": int(rec.get("banked", w.banked)),
+		"seed": int(cfg.seed), "asteroid": String(cfg.get("asteroid", "iron")), "result": String(rec.get("result", "?")), "banked": int(rec.get("banked", w.banked)),
 		"ticks": w.tick, "first_wake": first_wake, "verified": verified,
 		"before": shape_before, "after": shape_after, "devices": devices,
 		"shift": shift(shape_before, shape_after), "enough": enough,
@@ -275,9 +275,10 @@ func _init() -> void:
 		elif not a.enough:
 			verdict = "too little digging to tell"
 		elif with_bots:
-			if not bot_cache.has(a.seed):
-				bot_cache[a.seed] = baseline(a.seed)
-			var bots: Array[float] = bot_cache[a.seed]
+			var key := "%s/%d" % [a.asteroid, a.seed]
+			if not bot_cache.has(key):
+				bot_cache[key] = baseline(a.seed, a.asteroid)
+			var bots: Array[float] = bot_cache[key]
 			if bots.is_empty():
 				verdict = "no bot reference"
 			else:

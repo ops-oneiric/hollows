@@ -118,6 +118,42 @@ class DeviceIcon extends Control:
 		S.device_icon(_pen, id, 0.6)
 
 
+## A small picture of an asteroid on offer: its outline and outer layers only,
+## as a prospector would see it from orbit. Nothing inside is shown.
+class AsteroidThumb extends Control:
+	const C = preload("res://sim/consts.gd")
+	var tiles: PackedByteArray
+	var top := 0
+	var bottom := 0
+	var palette := {}
+
+	func _init(p_tiles: PackedByteArray, p_top: int, p_bottom: int, p_palette: Dictionary, px: float = 56.0) -> void:
+		tiles = p_tiles
+		top = p_top
+		bottom = p_bottom
+		palette = p_palette
+		custom_minimum_size = Vector2(px, px * 1.25)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var rows := bottom - top + 1
+		var k := minf(size.x / C.W, size.y / rows)
+		var ox := (size.x - C.W * k) / 2.0
+		var oy := (size.y - rows * k) / 2.0
+		var rim: Color = palette.rim
+		for i in C.N:
+			var t := tiles[i]
+			if t == C.VOID:
+				continue
+			draw_rect(Rect2(ox + (i % C.W) * k - k * 0.3, oy + (i / C.W - top) * k - k * 0.3, k * 1.6, k * 1.6), rim)
+		for i in C.N:
+			var t := tiles[i]
+			if t == C.VOID:
+				continue
+			var color: Color = palette.regolith if t == C.REGOLITH else palette.rock
+			draw_rect(Rect2(ox + (i % C.W) * k, oy + (i / C.W - top) * k, k + 0.5, k + 0.5), color)
+
+
 ## Space behind everything, edge to edge: under the notch, the Dynamic Island
 ## and the home indicator too. Drawn in screen pixels so stars stay crisp.
 class Starfield extends Control:

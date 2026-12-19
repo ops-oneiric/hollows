@@ -80,10 +80,14 @@ func shaft(w: World, n: int) -> Array[int]:
 
 
 func test_generation_gives_a_valid_asteroid_for_every_seed() -> void:
-	var def := Content.asteroids[0]
+	for def in Content.asteroids:
+		_check_generation(def)
+
+
+func _check_generation(def: Content.AsteroidDef) -> void:
 	for seed_value in range(1, 301):
 		var a := Gen.generate(seed_value, def)
-		eq(a.nests.size(), def.nests + 1, "three nests plus the core")
+		eq(a.nests.size(), def.nests + 1, "%s: its nests plus the core" % def.id)
 		var cores := 0
 		for n in a.nests:
 			if n.core:
@@ -277,6 +281,37 @@ func test_a_seismic_charge_collapses_tunnel_and_burns_its_power() -> void:
 	eq(w.devices.size(), 0, "charge is spent")
 
 
+func test_on_ice_an_unused_tunnel_freezes_shut_and_digs_again_fast() -> void:
+	var w := World.new(11, "ice")
+	var plan := shaft(w, 8)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 15 * TPS)
+	eq(w.tiles[plan[7]], C.OPEN, "dug, and quickly")
+	w.apply({"k": "place", "tile": plan[3], "dev": "door"})
+	w.apply({"k": "recall"})
+	# Keep the haulers home, so nothing walks the shaft.
+	for b in w.bots:
+		if not b.drill:
+			b.alive = false
+			b.respawn = 99999
+	run(w, 100 * TPS)
+	var frozen := 0
+	for t in plan:
+		if w.tiles[t] == C.FROST:
+			frozen += 1
+	ok(frozen > 0, "unused tunnel froze (%d tiles)" % frozen)
+	eq(w.tiles[w.entrance], C.OPEN, "the rig's entrance never freezes")
+	eq(w.tiles[plan[3]], C.OPEN, "nor a tile with a device on it")
+	ok(C.is_solid_diggable(C.FROST), "frozen tunnel can be dug again")
+	eq(C.DIG_TICKS[C.FROST], C.DIG_TICKS[C.REGOLITH], "as fast as loose regolith")
+
+	var iron := World.new(11)
+	iron.apply({"k": "plan", "tiles": shaft(iron, 8)})
+	run(iron, 150 * TPS)
+	for t in shaft(iron, 8):
+		ok(iron.tiles[t] != C.FROST, "iron never freezes")
+
+
 func test_a_flame_vent_burns_everything_in_its_short_lane() -> void:
 	var w := World.new(11)
 	var plan := shaft(w, 12)
@@ -288,6 +323,7 @@ func test_a_flame_vent_burns_everything_in_its_short_lane() -> void:
 	var swarm := Content.enemy("swarmling")
 	for k in [3, 4, 5]:
 		w._spawn(swarm, plan[k], -1)
+	w._spawn(swarm, plan[1], -1)  # One on the vent itself burns too.
 	w._spawn(Content.enemy("crawler"), plan[10], -1)
 	w.tick_once()
 	eq(w.enemies.size(), 1, "the three in the lane burned")

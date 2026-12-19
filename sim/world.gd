@@ -46,9 +46,9 @@ const DECOY_REACH := 8
 const SCAN_TICKS := 20 * TPS
 const GAS_DAMAGE := 40
 ## Ticks a brood needs to chew through each tile type.
-const BREACH_TICKS: Array[int] = [12, 6, 12, 24, 12, 12, 12, 12, 12, 12, 12]
+const BREACH_TICKS: Array[int] = [12, 6, 12, 24, 12, 12, 12, 12, 12, 12, 12, 6]
 ## Route cost of each tile type for a breach. 0 means it cannot pass.
-const BREACH_COST: Array[int] = [0, 2, 4, 8, 4, 4, 4, 12, 1, 0, 6]
+const BREACH_COST: Array[int] = [0, 2, 4, 8, 4, 4, 4, 12, 1, 0, 6, 2]
 
 const BIG := 1 << 30
 
@@ -179,6 +179,8 @@ var revealed: PackedByteArray
 ## Loose ore lying on an open tile (an ore kind), or 0.
 var loose: PackedByteArray
 var loose_count: int = 0
+## Last tick anything moved through or stood on each tile (Ice asteroids).
+var warm: PackedInt32Array
 ## Stroke id of a planned tile, or 0.
 var planned: PackedInt32Array
 var plan: Array[int] = []
@@ -276,6 +278,7 @@ func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector
 	nest_at = _ints(-1)
 	device_at = _ints(-1)
 	planned = _ints(0)
+	warm = _ints(0)
 	revealed = _bytes()
 	loose = _bytes()
 	pass_all = _bytes()
@@ -531,6 +534,8 @@ func tick_once() -> void:
 	_update_gun()
 	_sweep_dead()
 	if tick % TPS == 0:
+		if asteroid.refreeze_ticks > 0:
+			_refreeze()
 		_rescue_stranded()
 	_check_thresholds()
 
@@ -714,6 +719,7 @@ func _reveal(center: int, radius: int) -> void:
 func _open_tile(i: int, by_drill: bool) -> void:
 	var was := tiles[i]
 	tiles[i] = OPEN
+	warm[i] = tick
 	if planned[i] != 0:
 		planned[i] = 0
 		plan.remove_at(plan.find(i))
@@ -1055,6 +1061,35 @@ func _update_breaches() -> void:
 
 
 ## If a collapse cut sleepers off from the rig, they dig a way back.
+## On Ice, a connected tunnel nobody has used for a while freezes shut, for
+## both sides. Anything standing on a tile keeps it open, as do a device, loose
+## ore, a nest chamber and the rig's own entrance.
+func _refreeze() -> void:
+	for b in bots:
+		if b.alive:
+			warm[b.tile] = tick
+			if b.next >= 0:
+				warm[b.next] = tick
+	for e in enemies:
+		warm[e.tile] = tick
+		if e.next >= 0:
+			warm[e.next] = tick
+	var limit := asteroid.refreeze_ticks
+	var frozen: Array[int] = []
+	for i in N:
+		if tiles[i] == OPEN and tick - warm[i] >= limit and rig_all[i] < INF and i != entrance \
+				and nest_at[i] < 0 and device_at[i] < 0 and loose[i] == 0:
+			frozen.append(i)
+	if frozen.is_empty():
+		return
+	for i in frozen:
+		tiles[i] = C.FROST
+	dirty_tiles = true
+	gfx += 1
+	if emit:
+		events.append({"e": "freeze", "tiles": frozen})
+
+
 func _rescue_stranded() -> void:
 	if dirty_tiles:
 		return
@@ -1110,6 +1145,7 @@ func _step(m: Mover, speed: int) -> bool:
 	m.prog -= UNIT
 	m.tile = m.next
 	m.next = -1
+	warm[m.tile] = tick
 	return true
 
 
@@ -1213,7 +1249,7 @@ func _assign_dig(b: Bot) -> void:
 		if stand == b.tile:
 			b.dig = tile
 			b.dig_prog = 0
-			b.dig_need = (mods.hard_ticks if t == C.HARD else C.DIG_TICKS[t]) * 100
+			b.dig_need = (mods.hard_ticks if t == C.HARD else C.DIG_TICKS[t]) * asteroid.dig_pct
 			# Face the rock without moving into it.
 			_set_next(b, tile)
 			b.next = -1
@@ -1601,7 +1637,7 @@ func _fire_flame(dev: Device) -> void:
 	for e in enemies:
 		if e.hp > 0:
 			var d := _flame_dir(dev, _near_tile(e), sx, sy)
-			if d >= 0:
+			if d >= 0 and d < 4:  # 4 is the vent's own tile, burned whichever way it fires.
 				counts[d] += 1
 	var best := 0
 	for d in range(1, 4):

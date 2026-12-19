@@ -22,6 +22,8 @@ const LINES := {
 	"liftoff": "Lift-off sequence started. Anything still in the tunnels stays there.",
 	"collapse": "Tunnel collapsed. On purpose, I assume.",
 	"devlost": "They ate one of your devices. It was not cheap.",
+	"start_ice": "Ice rock. Digs like butter. Unused tunnels freeze over, so keep traffic moving.",
+	"freeze": "A tunnel froze shut. Nothing gets through there now. Nothing.",
 }
 
 ## The five prompts of the guided first drop.
@@ -42,9 +44,9 @@ var _said := {}
 var _hide_in := 0.0
 
 
-func reset(guided: bool) -> void:
+func reset(guided: bool, asteroid: String = "iron") -> void:
 	_said.clear()
-	_say("start")
+	_say("start_ice" if asteroid == "ice" else "start")
 	step = 0 if guided else -1
 
 
@@ -65,6 +67,8 @@ func on_event(ev: Dictionary, w: World) -> void:
 	match ev.e:
 		"bank":
 			_say("first_ore")
+		"freeze":
+			_say("freeze")
 		"wake":
 			_say("core" if w.nests[ev.nest].core else ("breached" if ev.breached else "wake"), true)
 		"connect":
