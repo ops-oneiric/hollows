@@ -7,6 +7,7 @@ extends SceneTree
 ## Exits with status 1 if any check fails.
 
 const C = preload("res://sim/consts.gd")
+const Storage = preload("res://game/storage.gd")
 
 var _game: Control
 var _checks := 0
@@ -15,6 +16,12 @@ var _failed := 0
 
 func _initialize() -> void:
 	seed(20261)  # The Drop button rolls a random asteroid; pin it.
+	# A save folder of its own, emptied first, so a save left on this machine
+	# (a run in progress, totals) cannot change what the title card shows.
+	Storage._root = "user://ui_test"
+	DirAccess.make_dir_recursive_absolute(Storage._root)
+	for name in DirAccess.get_files_at(Storage._root):
+		DirAccess.remove_absolute(Storage._root.path_join(name))
 	_game = load("res://main.tscn").instantiate()
 	root.add_child(_game)
 	_run()

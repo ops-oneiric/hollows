@@ -74,7 +74,8 @@ static func read_save() -> Dictionary:
 ## Moves files an earlier build left in Documents. Their save was not signed,
 ## so it is accepted once, as it was, and signed from then on.
 static func migrate() -> void:
-	if root() == "user://":
+	# Only iOS builds ever kept files elsewhere (in Documents).
+	if OS.get_name() != "iOS" or root() == "user://":
 		return
 	if FileAccess.file_exists(OLD_SAVE):
 		if not FileAccess.file_exists(save_path()):
