@@ -135,6 +135,10 @@ static var devices: Array[DeviceDef] = []
 static var upgrades: Array[UpgradeDef] = []
 static var asteroids: Array[AsteroidDef] = []
 static var rigs: Array[RigDef] = []
+## Hazard levels 1 to 5, as rows of res://data/hazards.json.
+static var hazards: Array[Dictionary] = []
+## Asteroid modifiers, as rows of res://data/hazards.json.
+static var modifiers: Array[Dictionary] = []
 static var _by_id: Dictionary = {}
 static var _loaded := false
 
@@ -249,6 +253,13 @@ static func ensure() -> void:
 		d.hauler_capacity = int(e.hauler.capacity)
 		rigs.append(d)
 		_by_id["rig/" + d.id] = d
+	var haz: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/hazards.json"))
+	assert(haz is Dictionary, "Could not read res://data/hazards.json")
+	for row: Dictionary in haz.levels:
+		hazards.append(row)
+	for row: Dictionary in haz.modifiers:
+		modifiers.append(row)
+		_by_id["modifier/" + String(row.id)] = row
 	_loaded = true
 
 
@@ -270,6 +281,50 @@ static func asteroid(id: String) -> AsteroidDef:
 
 static func rig(id: String) -> RigDef:
 	return _find("rig/" + id)
+
+
+## The row for a hazard level, clamped to 1-5.
+static func hazard(level: int) -> Dictionary:
+	ensure()
+	return hazards[clampi(level, 1, hazards.size()) - 1]
+
+
+static func modifier(id: String) -> Dictionary:
+	return _find("modifier/" + id)
+
+
+## An asteroid type with the generation side of its modifiers applied: Dense,
+## Gassy and Light sleepers change the rock itself. Returns the shared
+## definition untouched when no modifier changes it.
+static func rock(id: String, mod_ids: Array) -> AsteroidDef:
+	var base := asteroid(id)
+	var hard := 0
+	var ore_pct := 100
+	var gas_pct := 100
+	var mark_pct := 100
+	for m: Variant in mod_ids:
+		var row := modifier(String(m))
+		hard += int(row.get("hardBias", 0))
+		ore_pct = (ore_pct * int(row.get("orePlacedPct", 100))) / 100
+		gas_pct = (gas_pct * int(row.get("gasPct", 100))) / 100
+		mark_pct = (mark_pct * int(row.get("thresholdPct", 100))) / 100
+	if hard == 0 and ore_pct == 100 and gas_pct == 100 and mark_pct == 100:
+		return base
+	var d := AsteroidDef.new()
+	for prop in ["id", "name", "nests", "caverns", "dig_pct", "refreeze_ticks", "twist", "palette"]:
+		d.set(prop, base.get(prop))
+	d.hard_bias = base.hard_bias + hard
+	d.gas_pockets = (base.gas_pockets * gas_pct) / 100
+	d.veins_iron = (base.veins_iron * ore_pct + 50) / 100
+	d.veins_cobalt = (base.veins_cobalt * ore_pct + 50) / 100
+	d.veins_lumen = (base.veins_lumen * ore_pct + 50) / 100
+	d.ore_min = (base.ore_min * ore_pct) / 100
+	d.ore_max = (base.ore_max * ore_pct) / 100
+	for v in base.ore_hint:
+		d.ore_hint.append((v * ore_pct) / 100)
+	for t in base.thresholds:
+		d.thresholds.append((t * mark_pct) / 100)
+	return d
 
 
 static func _find(key: String) -> Variant:

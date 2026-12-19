@@ -629,8 +629,131 @@ func test_banked_ore_buys_unlocks_and_workshop_tiers() -> void:
 	eq(odd.devices, ["sentry", "door", "charge", "coil"], "devices are deduplicated and checked")
 	eq(Progress.level(odd, "hull"), 3, "tiers are clamped")
 	ok(not odd.asteroids.has("ice"), "a save that lists asteroids is taken as it is")
+	# Hazard levels open one at a time, by clearing a core at the level below.
+	var h := Progress.fresh()
+	eq([int(h.hazard), int(h.level)], [1, 1], "hazard 1 to start")
+	eq(Progress.level_lock(h, 2), "Clear a core at hazard 1", "level 2 says what opens it")
+	eq(Progress.bank_run(h, 50, "lifted", 1, false), ["ice"], "no core, no new level")
+	eq(Progress.bank_run(h, 50, "ejected", 1, true), ["hazard"], "a cleared core opens the next level, lift-off or not")
+	eq(int(h.hazard), 2, "hazard 2 open")
+	eq(Progress.level_lock(h, 2), "", "and pickable")
+	ok(Progress.bank_run(h, 50, "lifted", 1, true).is_empty() and int(h.hazard) == 2, "a core at a lower level opens nothing more")
+	h.hazard = 5
+	ok(Progress.bank_run(h, 50, "lifted", 5, true).is_empty() and int(h.hazard) == 5, "5 is the top")
+	eq(int(Progress.read({"hazard": 9, "level": 7}).hazard), 5, "saved levels are clamped")
+	eq(int(Progress.read({"hazard": 2, "level": 4}).level), 2, "the picked level is never above the open one")
 	var roundtrip := Progress.read(JSON.parse_string(JSON.stringify(m)))
 	eq(roundtrip, Progress.read(m), "meta survives the save file")
+
+
+func test_hazard_levels_set_the_terms_of_a_run() -> void:
+	var h1 := World.new(9)
+	var h3 := World.new(9, "iron", "prospector", {}, {"hazard": 3})
+	var h5 := World.new(9, "iron", "prospector", {}, {"hazard": 5})
+	eq(h1.window_left, 600 * TPS, "hazard 1: ten minutes")
+	eq(h3.window_left, 540 * TPS, "hazard 3: nine minutes")
+	eq([h1.ore_pct, h3.ore_pct, h5.ore_pct], [100, 120, 140], "ore bonus by level")
+	eq([h1.mods.eject_keep_pct, h5.mods.eject_keep_pct], [25, 10], "hazard 5 ejects with 10%")
+	eq(h1.tiles, h5.tiles, "the level alone does not change the rock")
+	# Hazard 2: bigger waves, and depth-2 sleepers in the first nest.
+	var cost := [0, 0]
+	var deep := [0, 0]
+	for seed_value in range(1, 41):
+		for i in 2:
+			var w := World.new(seed_value, "iron", "prospector", {}, {"hazard": i + 1})
+			var first := w.next_to_wake()
+			if first.depth != 1:
+				continue
+			for id in w._compose_wave(first):
+				var def := Content.enemy(id)
+				cost[i] += (def.cost * 100) / def.group  # A group of swarmlings is one pick.
+				if def.first_depth >= 2:
+					deep[i] += 1
+	eq(deep[0], 0, "hazard 1: a depth-1 first nest holds only depth-1 sleepers")
+	ok(deep[1] > 0, "hazard 2: depth-2 sleepers in the first nest (%d)" % deep[1])
+	ok(cost[1] * 100 >= cost[0] * 115, "hazard 2 waves are bigger (%d vs %d)" % [cost[1], cost[0]])
+	# Hazard 4: the last ordinary nest wakes the core with it.
+	for level in [3, 4]:
+		var w := World.new(9, "iron", "prospector", {}, {"hazard": level})
+		var core: World.Nest = null
+		for n in w.nests:
+			if n.core:
+				core = n
+		for n in w.nests:
+			if not n.core:
+				w._wake(n, false)
+		eq(core.state != World.DORMANT, level == 4, "hazard %d: core wakes with the last nest" % level)
+	# Hazard 5: a tougher boss.
+	h5._spawn(Content.enemy("matriarch"), h5.entrance + 3 * W, -1)
+	h1._spawn(Content.enemy("matriarch"), h1.entrance + 3 * W, -1)
+	eq(h5.enemies[0].hp, (h1.enemies[0].hp * 150) / 100, "hazard 5 boss has 50% more health")
+	eq(h5.enemies[0].hp_max, h5.enemies[0].hp, "and a matching health bar")
+
+
+func test_modifiers_change_the_rock_and_the_rules() -> void:
+	for mods: Array in [["dense"], ["gassy"], ["light"], ["dense", "gassy", "light"]]:
+		for id in ["iron", "ice"]:
+			_check_generation(Content.rock(id, mods))
+	ok(Content.rock("iron", []) == Content.asteroid("iron") and Content.rock("iron", ["dark"]) == Content.asteroid("iron"),
+		"rules-only modifiers leave the shared rock alone")
+	var hard := [0, 0]
+	var gas := [0, 0]
+	var ore := [0, 0]
+	for seed_value in range(1, 41):
+		for i in 2:
+			var a := Gen.generate(seed_value, Content.rock("iron", ["gassy"] if i == 1 else []))
+			var b := Gen.generate(seed_value, Content.rock("iron", ["dense"]))
+			for t in a.tiles:
+				if i == 1 and t == C.GAS:
+					gas[1] += 1
+				if i == 0 and t == C.GAS:
+					gas[0] += 1
+				if i == 0 and t == C.HARD:
+					hard[0] += 1
+			if i == 0:
+				ore[0] += a.ore_value
+				ore[1] += b.ore_value
+				for t in b.tiles:
+					if t == C.HARD:
+						hard[1] += 1
+	ok(hard[1] * 100 >= hard[0] * 135, "Dense: much more hard rock (%d vs %d)" % [hard[1], hard[0]])
+	ok(ore[1] * 100 >= ore[0] * 118, "Dense: more ore (%d vs %d)" % [ore[1], ore[0]])
+	ok(gas[1] >= gas[0] * 2, "Gassy: more gas (%d vs %d)" % [gas[1], gas[0]])
+	var light := Content.rock("iron", ["light"])
+	eq(light.thresholds[0], (Content.asteroid("iron").thresholds[0] * 75) / 100, "Light sleepers: lower thresholds")
+
+	var w := World.new(9, "iron", "prospector", {}, {"hazard": 3, "mods": ["rich", "short", "dark", "brittle"]})
+	eq(w.ore_pct, 100 + 20 + 50 + 40, "hazard, Rich veins and Short window bonuses add up")
+	eq(w.mods.tremor_pct, 125, "Rich veins: tremor 25% faster")
+	eq(w.window_left, 420 * TPS, "Short window wins over the hazard's nine minutes")
+	eq(w.mods.scan_radius_pct, 50, "Dark halves the scan")
+	var plan := shaft(w, 10)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 25 * TPS)
+	w.apply({"k": "place", "tile": plan[5], "dev": "charge"})
+	run(w, 4 * TPS)
+	var shut := 0
+	for t in plan:
+		if w.tiles[t] == C.ROCK:
+			shut += 1
+	eq(shut, 6, "Brittle: a charge collapses twice the tiles")
+	var cfg: Dictionary = JSON.parse_string(JSON.stringify(w.config()))
+	var log: Array = JSON.parse_string(JSON.stringify(w.history))
+	eq(World.replay(cfg, log, w.tick).state_hash(), w.state_hash(), "a run with modifiers replays to the same state")
+
+	var tw := World.new(4, "ice", "prospector", {}, {"mods": ["twin"]})
+	var first: World.Nest = null
+	for n in tw.nests:
+		if not n.core and tw.twin[n.id] >= 0:
+			first = n
+			break
+	tw._wake(first, false)
+	ok(tw.nests[tw.twin[first.id]].state != World.DORMANT, "Twin nests: the partner wakes too")
+	var woke := 0
+	for n in tw.nests:
+		if n.state != World.DORMANT:
+			woke += 1
+	eq(woke, 2, "and only the pair")
 
 
 func test_runs_still_match_the_recorded_hashes() -> void:

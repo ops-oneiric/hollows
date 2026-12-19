@@ -9,6 +9,7 @@ extends SceneTree
 const C = preload("res://sim/consts.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
+const Content = preload("res://sim/content.gd")
 
 var _game: Control
 var _checks := 0
@@ -368,6 +369,30 @@ func _run() -> void:
 		ok(_game.screen == "play" and _game.world != w and _game.world.tick < 30 and _game.world.asteroid_id == "ice",
 			"picking the Ice rock drops on it")
 		ok(_game._device_buttons.coil.visible and _game.world.can_use("coil"), "the bought coil is in the next run's tray")
+
+	print("hazard")
+	_game.meta.hazard = 3
+	_game._show_drop()
+	await _frames(3)
+	var h3 := _find_meta(_game._card, "hazard", 3)
+	var h4 := _find_meta(_game._card, "hazard", 4)
+	ok(h3 != null and not h3.disabled and h4 != null and h4.disabled, "the drop offers the open hazard levels and shows the rest locked")
+	if h3 != null:
+		await _press(h3)
+		await _frames(3)
+	ok(int(_game.meta.level) == 3, "picking hazard 3 remembers it")
+	var picks: Array[Button] = []
+	_offers(_game._card, picks)
+	var terms: Dictionary = picks[0].get_meta("terms") if not picks.is_empty() else {}
+	ok(picks.size() == 3 and int(terms.get("hazard", 0)) == 3 and terms.mods.size() == 1, "each rock at hazard 3 carries one modifier")
+	var mod_name := String(Content.modifier(terms.mods[0]).name) if not terms.is_empty() else "?"
+	ok(_find_label(picks[0], mod_name) != null, "and its card names it (%s)" % mod_name)
+	if not picks.is_empty():
+		await _press(picks[0])
+	var hw = _game.world
+	ok(_game.screen == "play" and hw.hazard == 3 and hw.modifiers == terms.mods, "the run starts with those terms")
+	ok(hw.window_left <= 540 * 30, "with at most nine minutes")
+	ok(hw.config().terms.hazard == 3, "and saves them with the run")
 
 	print("\n%d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)

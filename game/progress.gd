@@ -12,6 +12,14 @@ extends RefCounted
 ##   devices            device ids the player owns
 ##   asteroids          asteroid types the player can drop on
 ##   workshop           workshop item id -> tiers bought
+##   hazard             highest hazard level open (1 to 5)
+##   level              hazard level picked for the next drop
+
+const Content = preload("res://sim/content.gd")
+
+## Hazard levels 3 to 5 belong to the $4.99 unlock. The purchase is not built
+## yet, so the prototype owns it; the gate is in place for when it is.
+const PROTOTYPE_OWNS_FULL_GAME := true
 
 static var _data: Dictionary = {}
 
@@ -30,6 +38,7 @@ static func fresh() -> Dictionary:
 		"devices": _strings(data().startDevices),
 		"asteroids": _strings(data().startAsteroids),
 		"workshop": {},
+		"hazard": 1, "level": 1,
 	}
 
 
@@ -53,6 +62,8 @@ static func read(raw: Variant) -> Dictionary:
 	elif m.runs > 0 and not m.asteroids.has("ice"):
 		# Testers from before the unlock track have flown already.
 		m.asteroids.append("ice")
+	m.hazard = clampi(int(raw.get("hazard", 1)), 1, 5)
+	m.level = clampi(int(raw.get("level", 1)), 1, m.hazard)
 	if raw.get("workshop") is Dictionary:
 		for item: Dictionary in data().workshop:
 			m.workshop[item.id] = clampi(int(raw.workshop.get(item.id, 0)), 0, item.tiers.size())
@@ -124,8 +135,24 @@ static func buy(m: Dictionary, key: String) -> bool:
 	return true
 
 
-## Banks a finished run. Returns what it opened up, for the results card.
-static func bank_run(m: Dictionary, banked: int, result: String) -> Array[String]:
+## Whether the player owns the full game (hazard 3 to 5, later Hollow and Hive).
+static func full_game(m: Dictionary) -> bool:
+	return PROTOTYPE_OWNS_FULL_GAME or bool(m.get("full", false))
+
+
+## Why a hazard level cannot be picked, or "" if it can.
+static func level_lock(m: Dictionary, level: int) -> String:
+	if level > int(m.hazard):
+		return "Clear a core at hazard %d" % (level - 1)
+	if bool(Content.hazard(level).get("fullGame", false)) and not full_game(m):
+		return "Full game"
+	return ""
+
+
+## Banks a finished run. Returns what it opened up, for the results card:
+## "ice" for the Ice asteroid, "hazard" for the next hazard level.
+## `hazard` is the level played and `core` whether its core was cleared.
+static func bank_run(m: Dictionary, banked: int, result: String, hazard: int = 1, core: bool = false) -> Array[String]:
 	m.bank = int(m.bank) + banked
 	m.ore = int(m.ore) + banked
 	m.runs = int(m.runs) + 1
@@ -134,6 +161,10 @@ static func bank_run(m: Dictionary, banked: int, result: String) -> Array[String
 	if result == "lifted" and not m.asteroids.has("ice"):
 		m.asteroids.append("ice")
 		news.append("ice")
+	Content.ensure()
+	if core and hazard == int(m.hazard) and hazard < Content.hazards.size():
+		m.hazard = hazard + 1
+		news.append("hazard")
 	return news
 
 

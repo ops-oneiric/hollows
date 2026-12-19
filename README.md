@@ -74,7 +74,7 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 
 | Area | Built | Not yet |
 | --- | --- | --- |
-| Rock | 36 x 56 grid, all seven tile types, scan and fog; the Iron and Ice asteroid types | Hollow and Hive types; modifiers |
+| Rock | 36 x 56 grid, all seven tile types, scan and fog; the Iron and Ice asteroid types; all eight modifiers | Hollow and Hive types |
 | Digging | Draw-to-dig with snapping, drag-back to erase, tap to cancel, magnifier above the finger | Wide bore, backfill |
 | Hauling | Haulers, loose ore, ore counts only in the hold | Conveyor, magnet, priority haul |
 | Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests | Seismograph, lullaby |
@@ -82,7 +82,7 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Devices | All eight: sentry, arc coil, blast door, foam emitter, seismic charge, flame vent, decoy beacon, repair station. A new player has the sentry, door and charge; the other five are bought with ore | |
 | Run | Drop choice of three asteroids, lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick | Contracts, choice of rig |
 | Upgrades | 27 of 40 | The relics and a few that need unbuilt systems |
-| Meta | Ore to spend, the device and asteroid unlock tracks, the workshop (hull, power, starting amber), banked total and best haul | Rig and upgrade-pool tracks, hazard levels, contracts, daily asteroid, the $4.99 unlock and the looks store |
+| Meta | Ore to spend, the device, asteroid and hazard unlock tracks, the workshop (hull, power, starting amber), hazard levels 1 to 5, banked total and best haul | Rig and upgrade-pool tracks, contracts, daily asteroid, the $4.99 unlock and the looks store |
 | Audio and touch | A dozen synthesized cues, each with a visual twin; haptics for drilling, a nest waking, a device under attack, hull damage and the last minute | Real sound, music |
 | First run | The five guided prompts | |
 | Playtesting | Every run recorded for replay; the Gate 1 report | Sending runs from inside the game |
@@ -128,7 +128,23 @@ These are decisions the document left open. Each is a starting point and easy to
 - **The workshop's 20% cap is per stat.** Hull stops at +20%. Power is whole units, so one tier (6 to 7 power, +17%) is all that fits under the cap; the document's three tiers each would break it. Amber has no base to take a percentage of, so its tiers are 1, 2 and 3 amber at the start of a run, which pays for one reroll or one second pick.
 - **Ice opens after the first lift-off**, as the document says. Until then every drop offers three Iron rocks.
 - **Upgrades follow the unlocks.** Wide arc and Sticky foam are offered only once the player owns the coil and the foam emitter. The bots and the golden runs play with every device and no workshop bonus, so their numbers are unchanged.
-- **A run carries its loadout.** The devices and bonuses a run started with are saved with its seed and log, so a saved run resumes, and a recorded run replays, with the loadout it had even after the player buys more.
+- **Hazard levels** are in `data/hazards.json`, with the modifiers. Each level includes the ones below it:
+
+  | Level | Change | Ore worth |
+  | --- | --- | --- |
+  | 1 | Baseline | 100% |
+  | 2 | Wave budgets 25% larger; the first nest to wake can hold depth-2 sleepers | 110% |
+  | 3 | One modifier on every rock; the window drops to 9 minutes | 120% |
+  | 4 | Two modifiers; the last ordinary nest wakes the core with it | 130% |
+  | 5 | The core boss has 50% more health; ejecting keeps 10% of the hold | 140% |
+
+- **Higher levels pay more.** The document gives no reward for hazard, and without one the best place to earn ore would always be hazard 1. Each level above 1 adds 10% to ore value. The modifiers' own bonuses (Rich veins +50%, Short window +40%) add on top.
+- **Hazard 5's "core boss on every asteroid".** In this build every core already holds a boss, so at hazard 5 the boss is tougher instead: 50% more health.
+- **"The last two nests wake together"** is read as: the last ordinary nest to wake brings the core with it, whether a tremor threshold or the drill wakes it.
+- **A level opens by clearing a core at the level below**, as the document says, whether the rig then lifts off or not. The drop screen has a hazard picker; levels not yet open are greyed out, with what opens the next one. Rocks show their modifiers on the drop cards, and each rock keeps the same two candidate modifiers while the player flips between levels (hazard 3 uses the first).
+- **Hazard 3 to 5 sit behind the $4.99 unlock** in the document. The purchase is not built, so the prototype owns it (`PROTOTYPE_OWNS_FULL_GAME` in `game/progress.gd`); the gate is in place.
+- **Modifiers.** Dense adds 16 to the hardness bias (about 50% more hard rock) and 30% more ore veins. Twin nests pairs the ordinary nests in generation order, shallowest first, and waking either one wakes its partner; the nests are not moved closer together. Brittle doubles a seismic charge's collapse (6 tiles). The borer half of Brittle waits for the borer. Short window and the hazard's nine minutes do not stack: the shorter wins.
+- **A run carries its loadout and its terms.** The devices, bonuses, hazard level and modifiers a run started with are saved with its seed and log, so a saved run resumes, and a recorded run replays, with the loadout it had even after the player buys more.
 
 ## Balance, as it stands
 
@@ -161,6 +177,33 @@ On Ice (same 200 seeds, `--asteroid ice`):
 | Combination | 70% | 52 | 1.6 | 54 |
 
 Ice is safer than Iron and leaner: survival is a little higher, because tunnels that freeze close routes to sleepers as well, but ore is about 30% lower, because branches nobody walks freeze and strand what lies beyond them. The ring suffers most: one of its two sides always goes quiet and freezes. The bots never re-dig a frozen branch on purpose; a person will. If players pass Ice over, its ore is the dial to turn (`veins` in `data/asteroids.json`).
+
+### By hazard level
+
+100 seeds on Iron (`--hazard N`; at 3 and up each seed draws its own modifiers, as the drop screen does). Lifted off, then mean ore banked:
+
+| Policy | Hazard 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Straight shaft | 75%, 105 | 58%, 84 | 47%, 72 | 27%, 53 | 27%, 45 |
+| Comb | 80%, 104 | 60%, 79 | 50%, 73 | 20%, 43 | 20%, 35 |
+| Combination | 66%, 71 | 47%, 42 | 38%, 41 | 28%, 29 | 28%, 24 |
+
+The bots never clear a core at any level: they lift off when the rock runs dry or the hull drops to 40%, before the core wakes. So hazard 5's tougher boss never reaches them, and 4 and 5 differ only in the 10% kept on ejection. The large step is from 3 to 4, from the second modifier. People playing reactively, with workshop bonuses, will do better than these static bots, as at hazard 1.
+
+Each modifier alone at hazard 3 (`--mods <id>`), lifted off and mean ore:
+
+| Modifier | Shaft | Comb | Combination |
+| --- | --- | --- | --- |
+| Short window | 62%, 114 | 73%, 113 | 55%, 64 |
+| Brittle | 58%, 91 | 62%, 86 | 47%, 44 |
+| Gassy | 56%, 82 | 69%, 91 | 37%, 33 |
+| Dense | 50%, 83 | 57%, 81 | 48%, 52 |
+| Rich veins | 44%, 84 | 41%, 85 | 31%, 43 |
+| Dark | 38%, 53 | 40%, 57 | 32%, 30 |
+| Light sleepers | 26%, 41 | 29%, 44 | 25%, 23 |
+| Twin nests | 31%, 29 | 14%, 21 | 14%, 15 |
+
+Twin nests and Light sleepers are far harsher than the rest; both make sleepers come sooner and in bigger groups. Short window is a gift to anyone who leaves early, as these bots do, because its +40% ore costs them nothing. These are the document's numbers, unchanged. The dials are in `data/hazards.json`.
 
 Wave strength is set by four constants at the top of `sim/world.gd` (`WAVE_BASE` and its neighbors) and by each enemy's `cost` in `data/enemies.json`.
 

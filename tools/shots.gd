@@ -128,6 +128,8 @@ func _process(dt: float) -> bool:
 			_shot("7-liftoff")
 		13:
 			_shot("8-results")
+			_game.meta.hazard = 3
+			_game.meta.level = 3
 			_game._show_drop()
 		14:
 			_shot("9-drop")

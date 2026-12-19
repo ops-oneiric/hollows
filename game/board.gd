@@ -537,7 +537,7 @@ func _update_poses() -> void:
 		_poses.append({
 			"def": def, "pts": pts, "dir": Vector2(C.DX[e.dir], C.DY[e.dir]), "t": time + e.id,
 			"attack": 1.0 - age / 8.0 if age < 8 else 0.0, "hurt": trail.hurt > time, "slowed": e.slowed,
-			"at": at, "hp": float(e.hp) / def.health,
+			"at": at, "hp": float(e.hp) / e.hp_max,
 		})
 	if _trails.size() > alive.size():
 		for id: int in _trails.keys():

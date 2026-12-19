@@ -3,6 +3,8 @@ extends RefCounted
 ## of a player's first drop. Tone is blue-collar and wry.
 
 const World = preload("res://sim/world.gd")
+const C = preload("res://sim/consts.gd")
+const Content = preload("res://sim/content.gd")
 
 const LINES := {
 	"start": "Rig down. The rock is yours for ten minutes. Try not to wake it.",
@@ -44,9 +46,19 @@ var _said := {}
 var _hide_in := 0.0
 
 
-func reset(guided: bool, asteroid: String = "iron") -> void:
+func reset(guided: bool, w: World) -> void:
 	_said.clear()
-	_say("start_ice" if asteroid == "ice" else "start")
+	if w.hazard == 1 and w.modifiers.is_empty():
+		_say("start_ice" if w.asteroid_id == "ice" else "start")
+	else:
+		# Harder rocks: say what is different, not the usual welcome.
+		var names: Array[String] = []
+		for m in w.modifiers:
+			names.append(String(Content.modifier(m).name).to_lower())
+		var minutes := w.mods.window_ticks / (60 * C.TPS)
+		line = "Hazard %d %s rock%s. %d minutes on the clock." % [
+			w.hazard, w.asteroid_id, (", " + " and ".join(names)) if not names.is_empty() else "", minutes]
+		_hide_in = 6.0
 	step = 0 if guided else -1
 
 

@@ -67,6 +67,7 @@ class Enemy extends Mover:
 	var id: int
 	var def: Content.EnemyDef
 	var hp: int
+	var hp_max: int
 	var cd: int
 	var nest: int
 	var spawn_cd: int
@@ -171,6 +172,22 @@ var rig_id: String
 var loadout: Dictionary = {}
 ## Devices this run may place. Empty: all of them.
 var allowed: Array[String] = []
+## Hazard level, 1 to 5, and the rock's modifiers (ids in data/hazards.json).
+var hazard: int = 1
+var modifiers: Array[String] = []
+## Ore value as a percentage: hazard and modifier bonuses.
+var ore_pct: int = 100
+## Wave budget as a percentage.
+var wave_pct: int = 100
+## The first nest to wake draws sleepers from at least this depth.
+var first_nest_depth: int = 0
+## The last ordinary nest wakes the core with it.
+var last_two_together := false
+var boss_hp_pct: int = 100
+## Seismic charge collapse size as a percentage.
+var charge_pct: int = 100
+## Twin nests: each nest's partner, or -1.
+var twin: Array[int] = []
 var asteroid: Content.AsteroidDef
 var rig: Content.RigDef
 var rng: Rng
@@ -269,18 +286,23 @@ var stat_ore_dropped: int = 0
 ## `p_loadout` is what the player brings from the workshop and unlocks:
 ## {devices = [ids], hull = percent, power = n, amber = n}. Empty means every
 ## device and no bonuses, as the bots and the golden runs use.
-func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector", p_loadout: Dictionary = {}) -> void:
+## `p_terms` is the rock's difficulty: {hazard = 1-5, mods = [modifier ids]}.
+## Empty means hazard 1 with no modifiers.
+func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector", p_loadout: Dictionary = {}, p_terms: Dictionary = {}) -> void:
 	Content.ensure()
 	seed_value = p_seed
 	asteroid_id = p_asteroid
 	rig_id = p_rig
+	hazard = clampi(int(p_terms.get("hazard", 1)), 1, Content.hazards.size())
+	for m: Variant in p_terms.get("mods", []):
+		modifiers.append(String(m))
 	loadout = p_loadout.duplicate(true)
 	for id: Variant in loadout.get("devices", []):
 		allowed.append(String(id))
 	mods.hull_pct += int(loadout.get("hull", 0))
 	mods.power += int(loadout.get("power", 0))
 	amber = int(loadout.get("amber", 0))
-	asteroid = Content.asteroid(p_asteroid)
+	asteroid = Content.rock(p_asteroid, modifiers)
 	rig = Content.rig(p_rig)
 	var rock := Gen.generate(p_seed, asteroid)
 	rng = Rng.new(Rng.mix_seed(p_seed, 0x5EED))
@@ -315,6 +337,7 @@ func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector
 		for t in nest.tiles:
 			nest_at[t] = i
 		nests.append(nest)
+	_apply_terms()
 	hull = (rig.hull * mods.hull_pct) / 100
 	hull_max = hull
 	window_left = mods.window_ticks
@@ -324,6 +347,46 @@ func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector
 		bots.append(_make_bot(false))
 	_reveal(entrance, 6)
 	_rebuild()
+
+
+## The play side of the hazard level and modifiers. The rock side (Dense,
+## Gassy, Light sleepers) is already in `asteroid`.
+func _apply_terms() -> void:
+	var rows: Array[Dictionary] = [Content.hazard(hazard)]
+	for m in modifiers:
+		rows.append(Content.modifier(m))
+	var window := 0
+	for row in rows:
+		ore_pct += int(row.get("orePct", 0))
+		mods.tremor_pct += int(row.get("tremorPct", 0))
+		mods.scan_radius_pct = (mods.scan_radius_pct * int(row.get("scanRadiusPct", 100))) / 100
+		charge_pct = (charge_pct * int(row.get("chargePct", 100))) / 100
+		var secs := int(row.get("windowSeconds", 0))
+		if secs > 0 and (window == 0 or secs < window):
+			window = secs
+	var h := Content.hazard(hazard)
+	wave_pct = int(h.get("wavePct", 100))
+	first_nest_depth = int(h.get("firstNestDepth", 0))
+	last_two_together = bool(h.get("lastTwoTogether", false))
+	boss_hp_pct = int(h.get("bossHealthPct", 100))
+	if h.has("ejectKeepPct"):
+		mods.eject_keep_pct = int(h.ejectKeepPct)
+	if window > 0:
+		mods.window_ticks = window * TPS
+	twin.resize(nests.size())
+	twin.fill(-1)
+	if modifiers.has("twin"):
+		# Ordinary nests pair off in generation order, which runs shallow to deep.
+		var last := -1
+		for n in nests:
+			if n.core:
+				continue
+			if last < 0:
+				last = n.id
+			else:
+				twin[last] = n.id
+				twin[n.id] = last
+				last = -1
 
 
 static func _ints(fill: int) -> PackedInt32Array:
@@ -350,7 +413,22 @@ func config() -> Dictionary:
 	var cfg := {"seed": seed_value, "asteroid": asteroid_id, "rig": rig_id}
 	if not loadout.is_empty():
 		cfg["loadout"] = loadout.duplicate(true)
+	if hazard > 1 or not modifiers.is_empty():
+		cfg["terms"] = terms()
 	return cfg
+
+
+## True once the core nest has been cleared: what opens the next hazard level.
+func core_cleared() -> bool:
+	for n in nests:
+		if n.core:
+			return n.state == CLEARED
+	return false
+
+
+## The rock's difficulty, as given to _init.
+func terms() -> Dictionary:
+	return {"hazard": hazard, "mods": modifiers.duplicate()}
 
 
 ## Whether this run may place a device: the player has unlocked it.
@@ -808,7 +886,8 @@ func _collapse(dev: Device) -> void:
 	var seen := {dev.tile: true}
 	var frontier: Array[int] = [dev.tile]
 	var q := 0
-	while q < frontier.size() and out.size() < dev.def.collapse:
+	var size := (dev.def.collapse * charge_pct) / 100
+	while q < frontier.size() and out.size() < size:
 		var t := frontier[q]
 		q += 1
 		if nest_at[t] < 0 and C.manhattan(t, entrance) >= 2:
@@ -910,6 +989,19 @@ func _wake(nest: Nest, breached: bool) -> void:
 	dirty_tiles = true
 	if emit:
 		events.append({"e": "wake", "nest": nest.id, "breached": breached})
+	var partner := twin[nest.id] if nest.id < twin.size() else -1
+	if partner >= 0 and nests[partner].state == DORMANT:
+		_wake(nests[partner], false)
+	if last_two_together and not nest.core:
+		var core: Nest = null
+		var left := 0
+		for n in nests:
+			if n.core:
+				core = n
+			elif n.state == DORMANT:
+				left += 1
+		if left == 0 and core != null and core.state == DORMANT:
+			_wake(core, false)
 
 
 ## Spends a strength budget on enemies the nest's depth allows.
@@ -919,9 +1011,13 @@ func _compose_wave(nest: Nest) -> Array[String]:
 		budget += WAVE_CORE_BONUS
 	if nest.breached:
 		budget = (budget * 150) / 100
+	budget = (budget * wave_pct) / 100
+	var depth := nest.depth
+	if waves_woken == 0:
+		depth = maxi(depth, first_nest_depth)
 	var pool: Array[Content.EnemyDef] = []
 	for e in Content.enemies:
-		if not e.boss and e.cost > 0 and e.first_depth <= nest.depth:
+		if not e.boss and e.cost > 0 and e.first_depth <= depth:
 			pool.append(e)
 	var out: Array[String] = []
 	if nest.core:
@@ -993,7 +1089,8 @@ func _spawn(def: Content.EnemyDef, tile: int, nest: int) -> void:
 	e.id = next_id
 	next_id += 1
 	e.def = def
-	e.hp = def.health
+	e.hp = (def.health * boss_hp_pct) / 100 if def.boss else def.health
+	e.hp_max = e.hp
 	e.tile = tile
 	e.cd = def.attack_ticks
 	e.nest = nest
@@ -1313,7 +1410,7 @@ func _update_hauler(b: Bot) -> void:
 	if b.tile == entrance:
 		for kind in b.cargo:
 			hold_count[kind] += 1
-			hold_centi += C.ORE_VALUE[kind] * (100 + mods.rare_pct if kind > 1 else 100)
+			hold_centi += (C.ORE_VALUE[kind] * (100 + mods.rare_pct if kind > 1 else 100) * ore_pct) / 100
 			if emit:
 				events.append({"e": "bank", "kind": kind})
 		b.cargo = []
@@ -1920,7 +2017,7 @@ func state_hash() -> int:
 ## Rebuilds a run from its config and command log. With no tick given the run
 ## plays to its end; with one, it stops there (used to resume a saved run).
 static func replay(cfg: Dictionary, entries: Array, until_tick: int = -1) -> RefCounted:
-	var w := new(int(cfg.seed), String(cfg.asteroid), String(cfg.rig), cfg.get("loadout", {}))
+	var w := new(int(cfg.seed), String(cfg.asteroid), String(cfg.rig), cfg.get("loadout", {}), cfg.get("terms", {}))
 	w.emit = false
 	var i := 0
 	while true:

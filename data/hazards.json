@@ -1,0 +1,24 @@
+{
+  "levels": [
+    { "level": 1, "text": "Baseline" },
+    { "level": 2, "text": "Waves 25% larger; deeper sleepers in the first nest; ore worth 10% more",
+      "wavePct": 125, "firstNestDepth": 2, "orePct": 10 },
+    { "level": 3, "text": "One modifier; 9-minute window; ore worth 20% more",
+      "wavePct": 125, "firstNestDepth": 2, "orePct": 20, "modifiers": 1, "windowSeconds": 540, "fullGame": true },
+    { "level": 4, "text": "Two modifiers; the last nest wakes with the core; ore worth 30% more",
+      "wavePct": 125, "firstNestDepth": 2, "orePct": 30, "modifiers": 2, "windowSeconds": 540, "lastTwoTogether": true, "fullGame": true },
+    { "level": 5, "text": "A tougher core boss; ejecting keeps 10%; ore worth 40% more",
+      "wavePct": 125, "firstNestDepth": 2, "orePct": 40, "modifiers": 2, "windowSeconds": 540, "lastTwoTogether": true,
+      "bossHealthPct": 150, "ejectKeepPct": 10, "fullGame": true }
+  ],
+  "modifiers": [
+    { "id": "dense", "name": "Dense", "text": "50% more hard rock and 30% more ore", "hardBias": 16, "orePlacedPct": 130 },
+    { "id": "gassy", "name": "Gassy", "text": "Three times the gas pockets", "gasPct": 300 },
+    { "id": "rich", "name": "Rich veins", "text": "Ore worth 50% more; tremor builds 25% faster", "orePct": 50, "tremorPct": 25 },
+    { "id": "light", "name": "Light sleepers", "text": "Tremor thresholds 25% lower", "thresholdPct": 75 },
+    { "id": "short", "name": "Short window", "text": "7 minutes instead of 10; ore worth 40% more", "windowSeconds": 420, "orePct": 40 },
+    { "id": "dark", "name": "Dark", "text": "Scan radius halved", "scanRadiusPct": 50 },
+    { "id": "twin", "name": "Twin nests", "text": "Nests wake in pairs", "twin": true },
+    { "id": "brittle", "name": "Brittle", "text": "Seismic charges collapse twice the area", "chargePct": 200 }
+  ]
+}

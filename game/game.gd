@@ -128,8 +128,8 @@ func _notification(what: int) -> void:
 
 # ------------------------------------------------------------------ run state
 
-func new_run(seed_value: int = -1, asteroid: String = "iron") -> void:
-	world = World.new(randi() if seed_value < 0 else seed_value, asteroid, "prospector", Progress.loadout(meta))
+func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary = {}) -> void:
+	world = World.new(randi() if seed_value < 0 else seed_value, asteroid, "prospector", Progress.loadout(meta), terms)
 	_begin(int(meta.runs) == 0)
 
 
@@ -148,33 +148,73 @@ func drop_types() -> Array[String]:
 	return out
 
 
-## Three rocks in range, each a type and a seed. Not all of one type once
-## there is more than one type to pick from.
+## Three rocks in range, each a type, a seed and two modifiers it would carry
+## at a hazard level that has them. Not all of one type once there is more
+## than one type to pick from.
 func drop_offers() -> Array[Dictionary]:
 	var types := drop_types()
 	var out: Array[Dictionary] = []
 	for i in 3:
-		out.append({"asteroid": types[randi() % types.size()], "seed": randi()})
+		var pool: Array = Content.modifiers.map(func(m: Dictionary) -> String: return String(m.id))
+		var a: String = pool.pop_at(randi() % pool.size())
+		var b: String = pool.pop_at(randi() % pool.size())
+		out.append({"asteroid": types[randi() % types.size()], "seed": randi(), "pool": [a, b]})
 	if types.size() > 1 and out[0].asteroid == out[1].asteroid and out[1].asteroid == out[2].asteroid:
 		out[randi() % 3].asteroid = types[(types.find(out[0].asteroid) + 1) % types.size()]
 	return out
 
 
-## The drop: pick one of three asteroids. A player's very first drop skips the
-## choice and goes to the guided Iron rock.
-func _show_drop() -> void:
+## The terms an offer would be dropped on at a hazard level.
+static func offer_terms(offer: Dictionary, level: int) -> Dictionary:
+	var count := int(Content.hazard(level).get("modifiers", 0))
+	var mods: Array = offer.pool.slice(0, count)
+	return {"hazard": level, "mods": mods}
+
+
+## The drop: pick a hazard level and one of three asteroids. A player's very
+## first drop skips the choice and goes to the guided Iron rock.
+func _show_drop(offers: Array[Dictionary] = []) -> void:
 	if int(meta.runs) == 0:
 		_start_drop(-1, "iron")
 		return
+	if offers.is_empty():
+		offers = drop_offers()
+	var level := int(meta.level)
 	_open_overlay("drop")
 	_card.add_child(_centered("Pick a rock", 28, YELLOW))
-	_card.add_child(_centered("Three in range. Each one stays for ten minutes.", 13, DIM))
-	for offer in drop_offers():
-		var def := Content.asteroid(offer.asteroid)
+	var window := int(Content.hazard(level).get("windowSeconds", 600)) / 60
+	_card.add_child(_centered("Three in range. Each one stays for %s minutes." % ("ten" if window == 10 else str(window)), 13, DIM))
+	# The hazard picker. Levels not yet open show what opens them.
+	var levels := _row(6)
+	levels.alignment = BoxContainer.ALIGNMENT_CENTER
+	levels.add_child(_label("Hazard", 13, DIM))
+	for n in range(1, Content.hazards.size() + 1):
+		var lock := Progress.level_lock(meta, n)
+		var b := _option(str(n), n == level, lock == "")
+		b.custom_minimum_size = Vector2(40, 34)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.set_meta("hazard", n)
+		b.pressed.connect(func() -> void:
+			sound.cue("beep")
+			meta.level = n
+			_save()
+			_show_drop(offers))
+		levels.add_child(b)
+	_card.add_child(levels)
+	var next_lock := Progress.level_lock(meta, level + 1) if level < Content.hazards.size() else ""
+	var about := String(Content.hazard(level).text)
+	if next_lock != "" and level == int(meta.hazard):
+		about += ". %s to open hazard %d." % [next_lock, level + 1]
+	var about_label := _centered(about, 12, ORANGE if level > 1 else DIM)
+	_card.add_child(about_label)
+	for offer in offers:
+		var terms := offer_terms(offer, level)
+		var def := Content.rock(offer.asteroid, terms.mods)
 		var rock := Gen.generate(int(offer.seed), def)
 		var b := Button.new()
-		b.custom_minimum_size.y = 104
+		b.custom_minimum_size.y = 104 if terms.mods.is_empty() else 122
 		b.set_meta("offer", offer)
+		b.set_meta("terms", terms)
 		_style_button(b, PANEL_2, TEXT, 3, 16)
 		var inside := _row(12)
 		inside.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -197,13 +237,18 @@ func _show_drop() -> void:
 		words.add_child(twist)
 		var ore := "lean" if rock.ore_value < def.ore_hint[0] else ("rich" if rock.ore_value >= def.ore_hint[1] else "fair")
 		words.add_child(_label("%d nests and a core  ·  ore: %s" % [def.nests, ore], 12, CYAN))
+		if not terms.mods.is_empty():
+			var names: Array[String] = []
+			for m: String in terms.mods:
+				names.append(String(Content.modifier(m).name))
+			words.add_child(_label(" + ".join(names), 12, ORANGE))
 		for child in [inside, words]:
 			for c in child.get_children():
 				if c is Control:
 					c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.pressed.connect(func() -> void:
 			sound.cue("beep")
-			_start_drop(int(offer.seed), String(offer.asteroid)))
+			_start_drop(int(offer.seed), String(offer.asteroid), terms))
 		_card.add_child(b)
 	var back := _big_button("Back", true)
 	back.pressed.connect(func() -> void:
@@ -213,11 +258,11 @@ func _show_drop() -> void:
 
 
 ## Starts the chosen drop. A run left on the title screen is given up only now.
-func _start_drop(seed_value: int, asteroid: String) -> void:
+func _start_drop(seed_value: int, asteroid: String, terms: Dictionary = {}) -> void:
 	if _saved_run != null and not _fresh:
 		RunLog.save(RunLog.abandoned(_saved_run))
 	_saved_run = null
-	new_run(seed_value, asteroid)
+	new_run(seed_value, asteroid, terms)
 
 
 func _resume(saved: Dictionary) -> void:
@@ -243,7 +288,7 @@ func _begin(guided: bool) -> void:
 		spots.append(m / top)
 	_tremor_bar.marks = spots
 	_fit_tray()
-	voice.reset(guided, world.asteroid_id)
+	voice.reset(guided, world)
 	haptics.reset()
 
 
@@ -354,7 +399,7 @@ func _finish() -> void:
 	screen = "over"
 	paused = false
 	voice.stop()
-	_news = Progress.bank_run(meta, w.banked, w.result)
+	_news = Progress.bank_run(meta, w.banked, w.result, w.hazard, w.core_cleared())
 	_saved_run = null
 	_save()
 	if not _fresh:
@@ -1279,6 +1324,8 @@ func _show_results() -> void:
 	score.add_theme_constant_override("shadow_offset_y", 4)
 	_card.add_child(score)
 	_card.add_child(_centered("ore banked", 14, DIM))
+	if _news.has("hazard"):
+		_card.add_child(_centered("Core cleared. Hazard %d is open: %s." % [int(meta.hazard), String(Content.hazard(int(meta.hazard)).text).to_lower()], 13, ORANGE))
 	if _news.has("ice"):
 		_card.add_child(_centered("New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut.", 13, CYAN))
 	var grid := GridContainer.new()
@@ -1305,7 +1352,7 @@ func _show_results() -> void:
 		_show_drop())
 	_card.add_child(again)
 	_card.add_child(_workshop_button())
-	_card.add_child(_centered("Total banked %d. Best haul %d. Seed %d." % [meta.bank, meta.best, w.seed_value], 12, DIM))
+	_card.add_child(_centered("Total banked %d. Best haul %d. Hazard %d, seed %d." % [meta.bank, meta.best, w.hazard, w.seed_value], 12, DIM))
 
 
 # ------------------------------------------------------------------- workshop

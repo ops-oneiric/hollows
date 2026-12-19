@@ -5,6 +5,11 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/balance.gd -- --seeds 1000     the full run from the design document
 ##   godot --headless --path . --script res://tools/balance.gd -- --policy comb --seeds 50 --verbose
 ##   godot --headless --path . --script res://tools/balance.gd -- --asteroid ice
+##   godot --headless --path . --script res://tools/balance.gd -- --hazard 4
+##   godot --headless --path . --script res://tools/balance.gd -- --hazard 3 --mods dense,dark
+##
+## At hazard 3 and up, rocks carry modifiers. Without --mods each seed draws
+## its own, as the drop screen would; with --mods every rock carries those.
 ##
 ## Reports survival rate, ore banked and run length for each tunnel policy.
 ## A policy that wins everywhere is a dominant strategy; retune until none is.
@@ -12,6 +17,7 @@ extends SceneTree
 
 const Content = preload("res://sim/content.gd")
 const Bots = preload("res://sim/bots.gd")
+const Rng = preload("res://sim/rng.gd")
 
 
 
@@ -21,13 +27,32 @@ func _flag(args: PackedStringArray, name: String, fallback: String) -> String:
 
 
 ## A worker process: plays every `stride`-th run and writes one JSON row per line.
-func _work(path: String, policies: Array[String], first: int, seeds: int, stride: int, offset: int, asteroid: String) -> void:
+## The terms a seed is played on.
+static func terms_for(seed_value: int, hazard: int, mods: String) -> Dictionary:
+	if hazard <= 1 and mods == "":
+		return {}
+	var count := int(Content.hazard(hazard).get("modifiers", 0))
+	var picked: Array[String] = []
+	if mods != "":
+		for m in mods.split(",", false):
+			picked.append(m)
+	elif count > 0:
+		var pool: Array[String] = []
+		for row in Content.modifiers:
+			pool.append(String(row.id))
+		var rng := Rng.new(Rng.mix_seed(seed_value, 0x4A2))
+		for i in count:
+			picked.append(pool.pop_at(rng.below(pool.size())))
+	return {"hazard": hazard, "mods": picked}
+
+
+func _work(path: String, policies: Array[String], first: int, seeds: int, stride: int, offset: int, asteroid: String, hazard: int, mods: String) -> void:
 	var out := FileAccess.open(path + ".part", FileAccess.WRITE)
 	var n := 0
 	for policy in policies:
 		for s in seeds:
 			if n % stride == offset:
-				out.store_line(JSON.stringify(Bots.run_bot(first + s, policy, asteroid)))
+				out.store_line(JSON.stringify(Bots.run_bot(first + s, policy, asteroid, terms_for(first + s, hazard, mods))))
 				out.flush()
 			n += 1
 	out.close()
@@ -36,7 +61,7 @@ func _work(path: String, policies: Array[String], first: int, seeds: int, stride
 
 ## GDScript threads share one interpreter's locks and gain almost nothing here,
 ## so the runs are split across child processes instead.
-func _farm(policies: Array[String], first: int, seeds: int, jobs: int, asteroid: String) -> Dictionary:
+func _farm(policies: Array[String], first: int, seeds: int, jobs: int, asteroid: String, hazard: int, mods: String) -> Dictionary:
 	var stem := OS.get_cache_dir().path_join("drillbot-balance-%d" % OS.get_process_id())
 	var paths: Array[String] = []
 	var pids: Array[int] = []
@@ -47,7 +72,8 @@ func _farm(policies: Array[String], first: int, seeds: int, jobs: int, asteroid:
 			"--headless", "--path", ProjectSettings.globalize_path("res://"),
 			"--script", "res://tools/balance.gd", "--",
 			"--worker", path, "--policy", ",".join(policies), "--from", str(first),
-			"--seeds", str(seeds), "--stride", str(jobs), "--offset", str(k), "--asteroid", asteroid]))
+			"--seeds", str(seeds), "--stride", str(jobs), "--offset", str(k), "--asteroid", asteroid,
+			"--hazard", str(hazard), "--mods", mods if mods != "" else "-"]))
 	var by_policy := {}
 	for policy in policies:
 		by_policy[policy] = []
@@ -93,6 +119,10 @@ func _init() -> void:
 	var jobs := int(_flag(args, "jobs", "0"))
 	var verbose := args.has("--verbose")
 	var asteroid := _flag(args, "asteroid", "iron")
+	var hazard := int(_flag(args, "hazard", "1"))
+	var mods := _flag(args, "mods", "")
+	if mods == "-":
+		mods = ""
 	var wanted := only.split(",")
 	var policies: Array[String] = []
 	for p in Bots.POLICIES:
@@ -102,30 +132,30 @@ func _init() -> void:
 
 	var worker := _flag(args, "worker", "")
 	if worker != "":
-		_work(worker, policies, first, seeds, int(_flag(args, "stride", "1")), int(_flag(args, "offset", "0")), asteroid)
+		_work(worker, policies, first, seeds, int(_flag(args, "stride", "1")), int(_flag(args, "offset", "0")), asteroid, hazard, mods)
 		quit()
 		return
 
 	if jobs <= 0:
 		jobs = OS.get_processor_count()
 	jobs = clampi(jobs, 1, maxi(1, seeds * policies.size()))
-	print("DrillBot balance run: %d seeds x %d policies (%s asteroid, prospector rig), %d at a time\n" % [
-		seeds, policies.size(), asteroid, jobs])
+	print("DrillBot balance run: %d seeds x %d policies (%s asteroid, hazard %d%s, prospector rig), %d at a time\n" % [
+		seeds, policies.size(), asteroid, hazard, (", " + mods) if mods != "" else "", jobs])
 	var started := Time.get_ticks_msec()
 	var by_policy := {}
 	if jobs == 1:
 		for policy in policies:
 			by_policy[policy] = []
 			for s in seeds:
-				by_policy[policy].append(Bots.run_bot(first + s, policy, asteroid))
+				by_policy[policy].append(Bots.run_bot(first + s, policy, asteroid, terms_for(first + s, hazard, mods)))
 	else:
-		by_policy = _farm(policies, first, seeds, jobs, asteroid)
+		by_policy = _farm(policies, first, seeds, jobs, asteroid, hazard, mods)
 		if by_policy.is_empty():
 			quit(1)
 			return
 
-	print("%-8s%8s%9s%9s%9s%9s%9s%7s%7s%6s%6s" % [
-		"policy", "lifted", "ejected", "timeout", "ore avg", "ore p10", "ore p90", "secs", "waves", "hull", "dug"])
+	print("%-8s%8s%9s%9s%9s%9s%9s%7s%7s%6s%6s%6s" % [
+		"policy", "lifted", "ejected", "timeout", "ore avg", "ore p10", "ore p90", "secs", "waves", "hull", "dug", "core"])
 	var summary: Array[Dictionary] = []
 	for policy in policies:
 		var _rows: Array = by_policy[policy]
@@ -138,10 +168,10 @@ func _init() -> void:
 		ore.sort()
 		var lifted := _share(_rows, "lifted")
 		summary.append({"policy": policy, "lifted": int(lifted), "ore": _mean(_rows, "banked")})
-		print("%-8s%8s%9s%9s%9.1f%9d%9d%7.0f%7.1f%6.0f%6.0f" % [
+		print("%-8s%8s%9s%9s%9.1f%9d%9d%7.0f%7.1f%6.0f%6.0f%5.0f%%" % [
 			policy, lifted, _share(_rows, "ejected"), _share(_rows, "stranded"),
 			_mean(_rows, "banked"), ore[mini(ore.size() - 1, ore.size() / 10)], ore[mini(ore.size() - 1, ore.size() * 9 / 10)],
-			_mean(_rows, "seconds"), _mean(_rows, "waves"), _mean(_rows, "hull"), _mean(_rows, "dug")])
+			_mean(_rows, "seconds"), _mean(_rows, "waves"), _mean(_rows, "hull"), _mean(_rows, "dug"), _mean(_rows, "core") * 100.0])
 
 	if summary.size() > 1:
 		var best_ore := summary[0]
