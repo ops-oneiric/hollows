@@ -13,6 +13,8 @@ const Gen = preload("res://sim/gen.gd")
 const World = preload("res://sim/world.gd")
 const Bots = preload("res://sim/bots.gd")
 const Hashes = preload("res://tools/hashes.gd")
+const Gate1 = preload("res://tools/gate1.gd")
+const RunLog = preload("res://game/runlog.gd")
 
 const W := C.W
 const TPS := C.TPS
@@ -359,6 +361,38 @@ func test_every_upgrade_names_a_real_mod() -> void:
 ## The recorded runs were made by the first (TypeScript) version of the
 ## simulation. A change to these numbers means the rules changed: if that was
 ## meant, record them again with tools/hashes.gd.
+func test_recorded_runs_replay_for_the_gate_1_tool() -> void:
+	var dir := "user://test_runs"
+	for name in RunLog.list(dir):
+		DirAccess.remove_absolute(dir.path_join(name))
+	var worlds: Array = []
+	for policy: String in ["comb", "loop"]:
+		var w := Bots.play_bot(4, policy)
+		worlds.append(w)
+		var rec := RunLog.finished(w)
+		rec.ended = "2026-01-01T00:00:0%d" % worlds.size()
+		ok(RunLog.save(JSON.parse_string(JSON.stringify(rec)), dir) != "", "run saved")
+	var names := RunLog.list(dir)
+	eq(names.size(), 2, "both runs listed")
+	for k in names.size():
+		var w: World = worlds[k]
+		var a := Gate1.analyse(RunLog.load_run(dir.path_join(names[k])))
+		eq(a.verified, "yes", "replay matches the recording")
+		eq(a.dug_before + a.dug_after, w.stat_dug, "every drilled tile is counted once")
+		ok(a.first_wake > 0, "the first wake is found")
+		ok(a.enough and a.shift >= 0.0, "a shift is measured")
+		var img: Image = Gate1.picture(a)
+		eq(img.get_width(), C.W * Gate1.PX, "picture size")
+	# An unfinished run replays only as far as it went.
+	var w2 := Bots.play_bot(4, "shaft", 40, 3000)
+	var part := RunLog.abandoned({"cfg": w2.config(), "log": w2.history, "tick": w2.tick})
+	var b := Gate1.analyse(JSON.parse_string(JSON.stringify(part)))
+	eq(b.ticks, 3000, "abandoned run stops where it was left")
+	eq(b.dug_before + b.dug_after, w2.stat_dug, "abandoned run counts its digging")
+	for name in RunLog.list(dir):
+		DirAccess.remove_absolute(dir.path_join(name))
+
+
 func test_runs_still_match_the_recorded_hashes() -> void:
 	var lines := FileAccess.get_file_as_string("res://tests/golden.txt").strip_edges().split("\n")
 	ok(lines.size() >= 3, "golden file has runs")

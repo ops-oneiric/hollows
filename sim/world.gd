@@ -1426,6 +1426,8 @@ func _hit_device(e: Enemy, tile: int) -> void:
 		return
 	e.acted = tick
 	devices[at].hp -= e.def.damage
+	if emit:
+		events.append({"e": "devhit", "tile": tile})
 	if e.def.reach > 1 and emit:
 		events.append({"e": "spit", "x": pos_x(e), "y": pos_y(e), "to": tile})
 

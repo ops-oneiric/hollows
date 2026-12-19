@@ -10,7 +10,9 @@ This repository holds the first playable slice, built in Godot 4 to answer the G
 
 Install [Godot 4.7 or later](https://godotengine.org/download) (the standard build, not .NET). Open the editor, choose **Import**, pick this folder's `project.godot`, and press **F5**.
 
-On a desktop the mouse stands in for the finger. Keys: `Space` pauses, `1` to `5` pick a device, `S` scans, `R` recalls the drill.
+On a desktop the mouse stands in for the finger. Keys: `P` opens the pause menu, `Space` toggles plan pause, `1` to `5` pick a device, `S` scans, `R` recalls the drill.
+
+There are two kinds of pause. The **pause button** at the left of the status strip stops everything and opens a menu with the settings and Quit to title (the run is kept and can be resumed). **Plan** in the tray is the design document's plan pause: time stops, but tunnels can still be drawn and devices placed.
 
 Everything else runs from a terminal in this folder. The first command is needed once after cloning, to build Godot's import cache:
 
@@ -22,12 +24,13 @@ godot --headless --path . --import
 | --- | --- |
 | `godot --path .` | Runs the game |
 | `godot --headless --path . --script res://tests/run_tests.gd` | Simulation tests: generation, digging, pathing, devices, determinism, save and resume (about 30 seconds) |
-| `godot --headless --path . --script res://tests/ui_test.gd -- --fresh` | Plays the real game with synthetic pointer events: draw, cancel, place, remove, pause, save, lift off |
+| `godot --headless --path . --script res://tests/ui_test.gd -- --fresh` | Plays the real game with synthetic pointer events: draw, cancel, place, remove, plan pause, pause menu, save, lift off |
 | `godot --headless --path . --script res://tools/balance.gd` | Balance run: four tunnel policies over 200 seeds |
 | `godot --headless --path . --script res://tools/balance.gd -- --seeds 1000` | The full 1,000-seed run from the design document |
-| `godot --path . --resolution 780x1688 --script res://tools/shots.gd -- --fresh shots` | Plays a scripted run and saves eight screenshots to `shots/` |
+| `godot --headless --path . --script res://tools/gate1.gd -- <runs folder>` | Gate 1 report on recorded runs: did players dig differently after the first wave? See below |
+| `godot --path . --resolution 786x1704 --script res://tools/shots.gd -- --fresh --safe-area 62,0,34,0 shots` | Plays a scripted run and saves screenshots to `shots/`, here with an iPhone 16 Pro's Dynamic Island and home indicator faked |
 
-`--fresh` makes the game ignore and leave alone the save file on that machine.
+`--fresh` makes the game ignore and leave alone the save file on that machine, and record no runs.
 
 ## How it is put together
 
@@ -44,9 +47,12 @@ game/          The client
   board.gd       Draws the rock, tunnels, actors and the magnifier
   sprites.gd     Every character and device, drawn by code
   pen.gd, fx.gd  Drawing helper and particles
+  widgets.gd     Status-strip meters, icons and the starfield behind everything
   sound.gd       Placeholder cues, synthesized at startup
+  haptics.gd     Touch cues from the design document's table
   voice.gd       The rig assistant's lines and the first-run prompts
-tools/         balance.gd, hashes.gd, shots.gd
+  runlog.gd      Records every run as its seed and input log
+tools/         balance.gd, gate1.gd, hashes.gd, shots.gd, ios.sh
 tests/         run_tests.gd, ui_test.gd, golden.txt
 fonts/         Nunito ExtraBold (SIL Open Font License, see fonts/OFL.txt)
 ```
@@ -71,12 +77,13 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests | Seismograph, lullaby |
 | Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, Matriarch | Borer, brood guard, bore worm, rime queen |
 | Devices | Sentry, arc coil, blast door, foam emitter, seismic charge | Flame vent, decoy beacon, repair station |
-| Run | Lift-off, ejection, window timer, plan pause, double speed, upgrade pick with reroll and second pick | Contracts, drop choice of three asteroids |
+| Run | Lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick | Contracts, drop choice of three asteroids |
 | Upgrades | 27 of 40 | The relics and a few that need unbuilt systems |
 | Meta | Banked total and best haul | Unlock tracks, hazard levels, daily asteroid |
-| Audio | A dozen synthesized cues, each with a visual twin | Everything real |
+| Audio and touch | A dozen synthesized cues, each with a visual twin; haptics for drilling, a nest waking, a device under attack, hull damage and the last minute | Real sound, music |
 | First run | The five guided prompts | |
-| Platform | Runs on desktop; touch goes through Godot's touch-to-mouse emulation | iOS export, haptics, Game Center, iCloud, the purchase |
+| Playtesting | Every run recorded for replay; the Gate 1 report | Sending runs from inside the game |
+| Platform | iPhone (checked on an iPhone 17 Pro Max), the iOS simulator and desktop; the layout keeps clear of notches, the Dynamic Island and the home indicator | iPad checked on a device, iPad landscape, Game Center, iCloud, the purchase |
 
 ## Where the build fills in or departs from the design document
 
@@ -109,6 +116,24 @@ Wave strength is set by four constants at the top of `sim/world.gd` (`WAVE_BASE`
 
 One bot run takes about 1.6 seconds of processor time in GDScript. Under a third of that is the simulation itself (about 40 microseconds a tick); most of the rest is the bot working out where to dig next (`dig_toward` in `sim/bots.gd`), which is the first place to look if the tool feels slow. The tool splits the work across one process per core: the 800 runs above took six minutes on a 4-core machine, so the 1,000-seed run is about half an hour there.
 
+## Gate 1: does tunnel shape matter?
+
+The design document's first gate asks whether testers dig differently once they have seen a wave. The game records every run, finished or abandoned, as its seed and input log in a `runs` folder, which replays it exactly.
+
+**Getting the runs.** On an iPhone or iPad the folder is in the Files app under On My iPhone (or On My iPad), Hollows, runs. A tester can select the files there and send them with the Share button. On a desktop it is in Godot's data folder for the project (Project, Open User Data Folder in the editor).
+
+**Reading them.** Put the files in one folder and run:
+
+```bash
+godot --headless --path . --script res://tools/gate1.gd -- path/to/runs --out gate1
+```
+
+It prints a table and writes `gate1/report.md` with a map of each run: tunnels dug before the first nest woke in orange, after it in cyan, devices as white (before) and pink (after) squares.
+
+**How it judges.** Every run's shape changes as it goes on, from the opening layout to mining branches, wave or no wave. So the tool compares only the last 30 tiles dug before the first wave with the first 30 after it, and measures the share at junctions, bends, straights and dead ends, and the average straight-lane length. It replays the four scripted bots on the same asteroid for reference: they never react to waves, so their shift is the change that happens anyway. A player whose shift is larger than every bot's dug differently after the wave. The bots' range is wide (on test seeds, from about 55 to 210), so only a clear change registers. Treat the verdict as a pointer to the maps, and watch testers play.
+
+The baseline costs about four seconds per asteroid; `--no-baseline` skips it and gives the measurements without a verdict. A run recorded under different rules replays differently, and the report says so.
+
 ## Building for iPhone and iPad
 
 This needs a Mac with Xcode, Godot 4.8 and Godot's 4.8 export templates (in the editor: Editor, Manage Export Templates; or unzip the `templates/` folder of the `.tpz` from the Godot download page into `~/Library/Application Support/Godot/export_templates/4.8.stable/`).
@@ -125,10 +150,10 @@ GODOT=/Applications/Godot.app/Contents/MacOS/Godot tools/ios.sh device
 
 `sim` exports the Xcode project to `build/ios/`, builds it, and installs and launches it in a simulator. `device` builds an unsigned app for real iPhones and iPads, to check that it compiles.
 
-The iOS preset is in `export_presets.cfg`. It packs the JSON in `data/` (Godot leaves plain JSON out otherwise) and leaves out `tools/` and `tests/`.
+The iOS preset is in `export_presets.cfg`. It packs the JSON in `data/` (Godot leaves plain JSON out otherwise), leaves out `tools/` and `tests/`, and shows the game's data folder in the Files app so recorded runs can be shared.
 
 **The simulator build is an Intel build.** Godot 4.8's official simulator library contains only x86_64 code, so the simulator app is built for x86_64 and runs under Rosetta on Apple silicon. The AccessKit library that ships beside it has no x86_64 simulator code at all, so for the simulator only, the script links do-nothing stand-ins for the AccessKit functions. Screen-reader support is missing in the simulator and nowhere else. Device builds use the matching arm64 libraries and need none of this.
 
 **To run on your own iPhone or iPad, or upload to TestFlight,** put your ten-character Team ID (Apple Developer account, Membership details) in place of the placeholder `0000000000` in `export_presets.cfg`, run `tools/ios.sh device` once to export, then open `build/ios/Hollows.xcodeproj` in Xcode, pick your phone and press Run. Use Product, Archive for TestFlight.
 
-`game.gd` keeps the interface inside the device's safe area and in a centered column on wide screens. That has been seen on the iPhone 16 Pro simulator (iOS 18.6), not yet on an iPad.
+`game.gd` keeps the interface inside the device's safe area and in a centered column on wide screens; the starfield behind it fills the whole screen. Try other insets on a desktop with `-- --safe-area top,right,bottom,left` (in points). This layout has been checked with an iPhone 16 Pro's insets faked on a desktop; the earlier one ran on an iPhone 17 Pro Max and the iPhone 16 Pro simulator. Not yet seen on an iPad.

@@ -3,6 +3,7 @@ extends RefCounted
 
 const Pen = preload("res://game/pen.gd")
 const S = preload("res://game/sprites.gd")
+const Rng = preload("res://sim/rng.gd")
 
 const INK := Color("#170d12")
 
@@ -52,7 +53,7 @@ class Bar extends Control:
 			draw_rect(Rect2(x - 1.5, -3, 3, size.y + 6), Color("#5ff0c0", 0.35) if passed else Color("#f4efff", 0.9))
 
 
-## A flat icon with the house outline: "hull", "ore", "amber", "power" or "dot".
+## A flat icon with the house outline: "hull", "ore", "amber", "power", "pause" or "dot".
 class Icon extends Control:
 	var kind := "ore"
 
@@ -81,6 +82,13 @@ class Icon extends Control:
 					Vector2(11, 1), Vector2(4, 11), Vector2(9, 11), Vector2(8, 19), Vector2(16, 8), Vector2(11, 8),
 				])
 				color = Color("#ffd23f")
+			"pause":
+				var bar := Vector2(size.x * 0.24, size.y * 0.68)
+				for x: float in [0.22, 0.54]:
+					var r := Rect2(Vector2(size.x * x, (size.y - bar.y) / 2.0), bar)
+					draw_rect(r, Color("#f4efff"))
+					draw_rect(r, INK, false, 1.5, true)
+				return
 			"dot":
 				draw_circle(size / 2.0, size.x * 0.32, Color("#ff9a3c"))
 				draw_circle(size / 2.0, size.x * 0.32, INK, false, 2.0, true)
@@ -108,3 +116,47 @@ class DeviceIcon extends Control:
 	func _draw() -> void:
 		_pen.begin(self, size / 2.0, size.x * 0.82)
 		S.device_icon(_pen, id, 0.6)
+
+
+## Space behind everything, edge to edge: under the notch, the Dynamic Island
+## and the home indicator too. Drawn in screen pixels so stars stay crisp.
+class Starfield extends Control:
+	const TOP := Color("#0c0e22")
+	const MID := Color("#141230")
+	const LOW := Color("#1c1430")
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+
+	func _ready() -> void:
+		resized.connect(queue_redraw)
+
+	static func _hash2(x: int, y: int) -> int:
+		var h := Rng.imul(x, 374761393) ^ Rng.imul(y, 668265263)
+		h = Rng.imul(h ^ (h >> 13), 1274126177)
+		return h ^ (h >> 16)
+
+	func _draw() -> void:
+		var dpr := maxf(0.01, get_viewport().get_stretch_transform().get_scale().x)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / dpr)
+		var w := size.x * dpr
+		var h := size.y * dpr
+		draw_polygon(
+			PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h * 0.6), Vector2(0, h * 0.6)]),
+			PackedColorArray([TOP, TOP, MID, MID]))
+		draw_polygon(
+			PackedVector2Array([Vector2(0, h * 0.6), Vector2(w, h * 0.6), Vector2(w, h), Vector2(0, h)]),
+			PackedColorArray([MID, MID, LOW, LOW]))
+		# A far-off planet, low enough to clear the status strip, and a field of stars.
+		var s := minf(w, h * 0.5)
+		var planet := Vector2(w * 0.94, h * 0.17)
+		draw_circle(planet, s * 0.2, Color("#231a44"), true, -1.0, true)
+		draw_circle(planet + Vector2(s * 0.03, -s * 0.02), s * 0.17, Color("#2c2152"), true, -1.0, true)
+		var count := int(w * h / (dpr * dpr) / 1900.0)
+		for i in count:
+			var r := _hash2(i, 77) & 0x3FFFFFFF
+			var at := Vector2((r % 1000) / 1000.0 * w, ((r >> 10) % 1000) / 1000.0 * h)
+			var color := Color("#ffe9c4") if i % 5 == 0 else Color("#cfd6ff")
+			color.a = 0.25 + ((r >> 20) % 60) / 100.0
+			draw_circle(at, (1.6 if i % 17 == 0 else 0.8) * dpr, color, true, -1.0, true)

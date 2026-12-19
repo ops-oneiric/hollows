@@ -152,8 +152,8 @@ func _run() -> void:
 	var tick_before: int = w.tick
 	await _wait(0.4)
 	ok(w.tick > tick_before, "the simulation advances on its own (%d ticks in 0.4 s)" % (w.tick - tick_before))
-	await _press(_game._actions.pause.button)
-	ok(_game.paused, "the pause button pauses")
+	await _press(_game._actions.plan.button)
+	ok(_game.paused, "the Plan button stops time for planning")
 	tick_before = w.tick
 	await _wait(0.3)
 	ok(w.tick == tick_before, "no ticks pass while paused")
@@ -218,8 +218,8 @@ func _run() -> void:
 		ok(w.devices.size() == devices_before, "no device is placed without the power for it (had %d spare)" % spare)
 
 	print("scan, recall, resume")
-	await _press(_game._actions.pause.button)
-	ok(not _game.paused, "pause toggles back to play")
+	await _press(_game._actions.plan.button)
+	ok(not _game.paused, "Plan toggles back to play")
 	await _press(_game._actions.scan.button)
 	ok(w.scan_cd > 0, "Scan starts the scanner")
 	await _press(_game._actions.recall.button)
@@ -228,7 +228,7 @@ func _run() -> void:
 	ok(not w.recalled, "and sends it back out")
 
 	print("save and resume")
-	await _press(_game._actions.pause.button)
+	await _press(_game._actions.plan.button)
 	var saved: Variant = JSON.parse_string(JSON.stringify(_game.current_run()))
 	var hash_before: int = w.state_hash()
 	var tick_saved: int = w.tick
@@ -236,7 +236,33 @@ func _run() -> void:
 	w = _game.world
 	ok(w.tick == tick_saved and w.state_hash() == hash_before, "a saved run resumes to the identical state")
 	ok(_game.paused, "a resumed run starts paused")
-	await _press(_game._actions.pause.button)
+	await _press(_game._actions.plan.button)
+
+	print("pause menu")
+	await _press(_game._pause_button)
+	ok(_game._overlay_kind == "menu" and _game._overlay.visible, "the pause button opens the menu")
+	var tick_menu: int = w.tick
+	await _wait(0.3)
+	ok(w.tick == tick_menu, "nothing moves while the menu is open")
+	var plans_menu := _planned()
+	var under: Array[Vector2] = [_tile(e + 3 * C.W), _tile(e + 3 * C.W - 5)]
+	await _drag(under)
+	ok(_planned() == plans_menu, "the board ignores the finger behind the menu")
+	await _press(_find(_game._card, "Resume"))
+	ok(_game._overlay_kind == "" and not _game._overlay.visible, "Resume closes the menu")
+	await _wait(0.3)
+	ok(w.tick > tick_menu, "and time runs again")
+
+	await _press(_game._pause_button)
+	var hash_quit: int = w.state_hash()
+	var tick_quit: int = w.tick
+	await _press(_find(_game._card, "Quit to title"))
+	ok(_game.screen == "title" and _find(_game._card, "Resume run") != null, "Quit to title offers to resume the run")
+	await _press(_find(_game._card, "Resume run"))
+	w = _game.world
+	ok(_game.screen == "play" and w.tick == tick_quit and w.state_hash() == hash_quit, "Resume run continues where it left off")
+	ok(_game.paused, "in plan pause")
+	await _press(_game._actions.plan.button)
 
 	print("lift off")
 	var lift: Button = _game._actions.lift.button

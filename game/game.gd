@@ -12,6 +12,8 @@ const Board = preload("res://game/board.gd")
 const Sound = preload("res://game/sound.gd")
 const Voice = preload("res://game/voice.gd")
 const Widgets = preload("res://game/widgets.gd")
+const Haptics = preload("res://game/haptics.gd")
+const RunLog = preload("res://game/runlog.gd")
 
 const INK := Color("#170d12")
 const PANEL := Color("#1d1a36")
@@ -35,8 +37,9 @@ var world: World
 var board: Board
 var sound: Sound
 var voice := Voice.new()
+var haptics := Haptics.new()
 var meta := {"bank": 0, "runs": 0, "best": 0}
-var settings := {"sound": true, "loupe": true, "sticky": false}
+var settings := {"sound": true, "haptics": true, "loupe": true, "sticky": false}
 
 ## "title", "play" or "over".
 var screen := "title"
@@ -56,10 +59,14 @@ var _saved_run: Variant = null
 ## With "-- --fresh" on the command line the save file is neither read nor
 ## written (used by the screenshot tool).
 var _fresh := OS.get_cmdline_user_args().has("--fresh")
+## `-- --safe-area 59,0,34,0` fakes a notch on a desktop: top, right, bottom, left.
+var _fake_insets: Variant = null
 ## The finger or mouse button that is down on the board, or null.
 var _ptr: Variant = null
 
 var _column: VBoxContainer
+var _center: CenterContainer
+var _pause_button: Button
 var _strip_style: StyleBoxFlat
 var _hull_bar: Widgets.Bar
 var _tremor_bar: Widgets.Bar
@@ -93,6 +100,7 @@ func _ready() -> void:
 	sound = Sound.new()
 	add_child(sound)
 	sound.on = settings.sound
+	haptics.on = settings.haptics
 	world = World.new(randi())
 	_build()
 	board.world = world
@@ -106,8 +114,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		# A phone call must not end the run.
 		_save()
-		if what == NOTIFICATION_APPLICATION_PAUSED and screen == "play":
-			paused = true
+		if what == NOTIFICATION_APPLICATION_PAUSED and _playing():
+			_show_menu()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_save()
 
@@ -142,10 +150,13 @@ func _begin(guided: bool) -> void:
 		spots.append(m / top)
 	_tremor_bar.marks = spots
 	voice.reset(guided)
+	haptics.reset()
 
 
 ## The run in progress as plain data, or null when there is none to keep.
 func current_run() -> Variant:
+	if screen == "title":
+		return _saved_run
 	if screen != "play" or world.phase == "over":
 		return null
 	return {"cfg": world.config(), "log": world.history, "tick": world.tick}
@@ -186,7 +197,7 @@ func _process(dt: float) -> void:
 	_now += dt
 	var w := world
 
-	if screen == "play" and not paused and w.phase == "play":
+	if screen == "play" and not paused and w.phase == "play" and _overlay_kind == "":
 		if speed > 1 and w.wave_active():
 			speed = 1
 		_acc += dt * C.TPS * speed
@@ -199,9 +210,11 @@ func _process(dt: float) -> void:
 		if _acc > 3.0:
 			_acc = 0.0
 	_drain()
+	haptics.update(dt, w if screen == "play" and _overlay_kind == "" else null)
 
 	if screen == "play":
-		voice.update(w, dt)
+		if _overlay_kind == "":
+			voice.update(w, dt)
 		if w.phase == "pick" and _overlay_kind != "pick":
 			_show_pick()
 		if w.phase == "over":
@@ -235,6 +248,7 @@ func _drain() -> void:
 	for ev in w.events:
 		board.handle(ev)
 		sound.play(ev)
+		haptics.play(ev)
 		if screen == "play":
 			voice.on_event(ev, w)
 		if ev.e == "hull":
@@ -252,6 +266,8 @@ func _finish() -> void:
 	meta.best = maxi(int(meta.best), w.banked)
 	_saved_run = null
 	_save()
+	if not _fresh:
+		RunLog.save(RunLog.finished(w))
 	_over_at = _now + (2.0 if w.result == "lifted" else 1.0)
 
 
@@ -295,7 +311,7 @@ func _update_hud(dt: float) -> void:
 	_set_action("scan", "Scan", w.scan_cd / scan_total, false, 0.5 if w.scan_cd > 0 else 1.0)
 	_set_action("recall", "Resume" if w.recalled else "Recall", 0.0, w.recalled)
 	_set_action("speed", "%d×" % speed, 0.0, false, 0.5 if w.wave_active() else 1.0)
-	_set_action("pause", "Play" if paused else "Pause", 0.0, paused)
+	_set_action("plan", "Resume" if paused else "Plan", 0.0, paused)
 	var lifting := w.liftoff >= 0
 	var hold := clampf((_now - _lift_hold) / LIFT_HOLD, 0.0, 1.0) if _lift_hold >= 0.0 else 0.0
 	_set_action("lift", "Lift %d" % ceili(float(w.liftoff) / C.TPS) if lifting else "Lift off", hold)
@@ -307,7 +323,8 @@ func _update_hud(dt: float) -> void:
 	_coach.visible = voice.prompt != "" and screen == "play"
 	if _coach.visible:
 		_coach_label.text = voice.prompt
-		_coach.position.y = _coach.get_parent_control().size.y - _coach.size.y - 8.0 - 2.0 - 2.0 * sin(_now * 5.0)
+		var below := _says.size.y + 4.0 if _says.modulate.a > 0.05 and _says.text != "" else 0.0
+		_coach.position.y = _coach.get_parent_control().size.y - _coach.size.y - 8.0 - below - 2.0 - 2.0 * sin(_now * 5.0)
 		_coach.position.x = (_coach.get_parent_control().size.x - _coach.size.x) / 2.0
 	_pause_tag.visible = paused and screen == "play"
 	_toast.modulate.a = move_toward(_toast.modulate.a, 0.95 if _now < _toast_until else 0.0, dt * 4.0)
@@ -416,29 +433,40 @@ static func _tag(text: String, bg: Color, px: int) -> PanelContainer:
 
 
 func _build() -> void:
-	var backdrop := ColorRect.new()
-	backdrop.color = Color("#0c0e22")
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(backdrop)
+	add_child(Widgets.Starfield.new())
 
 	_column = _stack(0)
 	add_child(_column)
 
-	# Status strip.
+	# Status strip: a card floating just below the notch or Dynamic Island.
+	var strip_margin := MarginContainer.new()
+	for side: String in ["left", "right"]:
+		strip_margin.add_theme_constant_override("margin_" + side, 10)
+	strip_margin.add_theme_constant_override("margin_top", 4)
+	_column.add_child(strip_margin)
 	var strip := PanelContainer.new()
-	_strip_style = StyleBoxFlat.new()
-	_strip_style.bg_color = PANEL
-	_strip_style.border_color = INK
-	_strip_style.border_width_bottom = 3
-	_strip_style.content_margin_left = 10
-	_strip_style.content_margin_right = 10
-	_strip_style.content_margin_top = 6
+	_strip_style = _box(PANEL, 3, 18)
+	_strip_style.content_margin_left = 8
+	_strip_style.content_margin_right = 12
+	_strip_style.content_margin_top = 7
 	_strip_style.content_margin_bottom = 8
 	strip.add_theme_stylebox_override("panel", _strip_style)
-	_column.add_child(strip)
+	strip_margin.add_child(strip)
+	var strip_row := _row(10)
+	strip.add_child(strip_row)
+	_pause_button = Button.new()
+	_pause_button.custom_minimum_size = Vector2(42, 42)
+	_pause_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_pause_button.tooltip_text = "Pause"
+	_style_button(_pause_button, PANEL_2, TEXT, 3, 12)
+	var pause_icon := Widgets.Icon.new("pause", 22.0)
+	pause_icon.position = Vector2(10, 8)
+	_pause_button.add_child(pause_icon)
+	_pause_button.pressed.connect(_show_menu)
+	strip_row.add_child(_pause_button)
 	var rows := _stack(5)
-	strip.add_child(rows)
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip_row.add_child(rows)
 	var stats := _row(10)
 	rows.add_child(stats)
 	var hull := _row(4)
@@ -481,10 +509,13 @@ func _build() -> void:
 	_says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_says.add_theme_color_override("font_outline_color", INK)
 	_says.add_theme_constant_override("outline_size", 5)
-	_says.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_says.offset_left = 8
-	_says.offset_right = -8
-	_says.offset_top = 6
+	# At the foot of the board, clear of the rig at the top.
+	_says.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_says.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_says.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_says.offset_left = 14
+	_says.offset_right = -14
+	_says.offset_bottom = -4
 	_says.modulate.a = 0.0
 	stage.add_child(_says)
 	_coach = _tag("", YELLOW, 14)
@@ -509,13 +540,14 @@ func _build() -> void:
 	stage.add_child(_pause_tag)
 
 	# Tray: devices on top, actions below.
+	# No panel behind the tray: the buttons float over the sky. The side margins
+	# keep them clear of the screen's rounded corners.
 	var tray := PanelContainer.new()
-	var tray_style := StyleBoxFlat.new()
-	tray_style.bg_color = PANEL
-	tray_style.border_color = INK
-	tray_style.border_width_top = 3
-	tray_style.set_content_margin_all(8)
-	tray_style.content_margin_bottom = 10
+	var tray_style := StyleBoxEmpty.new()
+	tray_style.content_margin_left = 12
+	tray_style.content_margin_right = 12
+	tray_style.content_margin_top = 6
+	tray_style.content_margin_bottom = 8
 	tray.add_theme_stylebox_override("panel", tray_style)
 	_column.add_child(tray)
 	var trays := _stack(8)
@@ -551,7 +583,7 @@ func _build() -> void:
 				_toast_say("Normal speed during a wave")
 			else:
 				speed = 2 if speed == 1 else 1)
-	_action(actions, "pause", PANEL_2, CYAN).pressed.connect(func() -> void:
+	_action(actions, "plan", PANEL_2, CYAN).pressed.connect(func() -> void:
 		if _playing():
 			paused = not paused)
 	var lift := _action(actions, "lift", ORANGE, Color.WHITE)
@@ -573,7 +605,7 @@ func _build() -> void:
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(shade)
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_center = center
 	_overlay.add_child(center)
 	var card := PanelContainer.new()
 	var card_style := _box(PANEL, 4, 22)
@@ -652,25 +684,50 @@ func _action(parent: Control, id: String, bg: Color, fill_color: Color) -> Butto
 	return b
 
 
-## Keeps the interface in a centered column, clear of notches and home bars.
-func _layout() -> void:
-	var area := Rect2(Vector2.ZERO, size)
+## The part of the screen clear of the notch or Dynamic Island, the home
+## indicator and the rounded corners, in interface units.
+func safe_area() -> Rect2:
+	var full := Rect2(Vector2.ZERO, size)
+	if _fake_insets == null:
+		var args := OS.get_cmdline_user_args()
+		var i := args.find("--safe-area")
+		_fake_insets = false
+		if i >= 0 and i + 1 < args.size():
+			var parts := args[i + 1].split(",")
+			if parts.size() == 4:
+				_fake_insets = [float(parts[0]), float(parts[1]), float(parts[2]), float(parts[3])]
+	if _fake_insets is Array:
+		var f: Array = _fake_insets
+		return Rect2(f[3], f[0], size.x - f[1] - f[3], size.y - f[0] - f[2])
 	if OS.has_feature("mobile"):
 		var window := Vector2(DisplayServer.window_get_size())
 		var safe := Rect2(DisplayServer.get_display_safe_area())
 		if window.x > 0.0 and window.y > 0.0 and safe.size.x > 0.0:
 			var k := size.x / window.x
-			area = Rect2(safe.position * k, safe.size * k).intersection(area)
+			return Rect2(safe.position * k, safe.size * k).intersection(full)
+	return full
+
+
+## Keeps the interface in a centered column inside the safe area. The sky
+## behind it fills the whole screen.
+func _layout() -> void:
+	var area := safe_area()
+	# Phones with a home indicator already leave room at the bottom; others
+	# get a little so the buttons do not touch the edge.
+	if size.y - area.end.y < 6.0:
+		area.size.y -= 6.0
 	var width := minf(area.size.x, MAX_WIDTH)
 	_column.position = Vector2(area.position.x + (area.size.x - width) / 2.0, area.position.y)
 	_column.size = Vector2(width, area.size.y)
+	_center.position = area.position
+	_center.size = area.size
 	_card.custom_minimum_size.x = minf(388.0, width - 68.0)
 
 
 # ---------------------------------------------------------------------- input
 
 func _playing() -> bool:
-	return screen == "play" and world.phase == "play"
+	return screen == "play" and world.phase == "play" and _overlay_kind == ""
 
 
 ## Tap a tile then a device, or a device then a tile. Both orders work.
@@ -707,6 +764,14 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 	if screen != "play" or not ev.pressed or ev.echo:
 		return
 	var key: int = ev.keycode
+	if key == KEY_P:
+		if _overlay_kind == "menu":
+			_hide_overlay()
+		elif _overlay_kind == "":
+			_show_menu()
+		return
+	if _overlay_kind != "":
+		return
 	if key == KEY_SPACE:
 		paused = not paused
 	elif key >= KEY_1 and key < KEY_1 + Content.devices.size():
@@ -947,29 +1012,82 @@ func _show_title() -> void:
 	var drop := _big_button("New drop" if _saved_run != null else "Drop", _saved_run != null)
 	drop.pressed.connect(func() -> void:
 		sound.cue("beep")
+		if _saved_run != null and not _fresh:
+			RunLog.save(RunLog.abandoned(_saved_run))
 		_saved_run = null
 		new_run())
 	_card.add_child(drop)
-	var opts := _row(8)
-	_card.add_child(opts)
-	var names := {
-		"sound": ["Sound on", "Sound off"], "loupe": ["Magnifier on", "Magnifier off"], "sticky": ["Routes stay", "Routes flash"],
-	}
-	for key: String in names:
-		var on: bool = settings[key]
-		var b := _option(names[key][0] if on else names[key][1], on)
-		b.pressed.connect(func() -> void:
-			settings[key] = not settings[key]
-			sound.on = settings.sound
-			board.sticky_routes = settings.sticky
-			_save()
-			_show_title())
-		opts.add_child(b)
+	_settings(_show_title)
 	var runs := int(meta.runs)
 	var fine := "Prototype build. Iron asteroid, Prospector rig."
 	if runs > 0:
 		fine = "Banked %d ore over %d %s. Best haul %d." % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
 	_card.add_child(_centered(fine, 12, DIM))
+
+
+## Toggles for the player's settings. `redraw` rebuilds the card they sit on.
+func _settings(redraw: Callable) -> void:
+	var names := {
+		"sound": ["Sound on", "Sound off"], "haptics": ["Haptics on", "Haptics off"],
+		"loupe": ["Magnifier on", "Magnifier off"], "sticky": ["Routes stay", "Routes flash"],
+	}
+	var opts: HBoxContainer
+	for key: String in names:
+		if opts == null or opts.get_child_count() == 2:
+			opts = _row(8)
+			_card.add_child(opts)
+		var on: bool = settings[key]
+		var b := _option(names[key][0] if on else names[key][1], on)
+		b.pressed.connect(func() -> void:
+			settings[key] = not settings[key]
+			_apply_settings()
+			_save()
+			redraw.call())
+		opts.add_child(b)
+
+
+func _apply_settings() -> void:
+	sound.on = settings.sound
+	haptics.on = settings.haptics
+	board.sticky_routes = settings.sticky
+
+
+## Stops everything until the player resumes. Unlike plan pause, nothing can
+## be drawn or placed.
+func _show_menu() -> void:
+	if not _playing():
+		return
+	_lift_hold = -1.0
+	_pointer_up(true)
+	_save()
+	_open_overlay("menu")
+	var w := world
+	_card.add_child(_centered("Paused", 28))
+	var left := maxi(0, ceili(float(w.window_left) / C.TPS))
+	_card.add_child(_centered("%d:%02d left in the window. %d ore in the hold." % [left / 60, left % 60, w.hold_value()], 14, DIM))
+	var resume := _big_button("Resume")
+	resume.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_hide_overlay())
+	_card.add_child(resume)
+	_settings(_show_menu_again)
+	var quit := _big_button("Quit to title", true)
+	quit.pressed.connect(_quit_to_title)
+	_card.add_child(quit)
+	_card.add_child(_centered("The run is saved. Resume it from the title.", 12, DIM))
+
+
+func _show_menu_again() -> void:
+	_hide_overlay()
+	_show_menu()
+
+
+func _quit_to_title() -> void:
+	_saved_run = JSON.parse_string(JSON.stringify(current_run()))
+	screen = "title"
+	board.reset()
+	_save()
+	_show_title()
 
 
 func _show_pick() -> void:

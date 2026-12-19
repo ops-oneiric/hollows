@@ -4,6 +4,9 @@ extends SceneTree
 ##
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 390x844 \
 ##       --script res://tools/shots.gd -- --fresh <output folder> [seed]
+##
+## Add `--safe-area 59,0,34,0` (top, right, bottom, left) to see the layout
+## around a Dynamic Island and home indicator.
 
 const C = preload("res://sim/consts.gd")
 const Bots = preload("res://sim/bots.gd")
@@ -18,9 +21,9 @@ var _seed := 3
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var plain: Array[String] = []
-	for a in args:
-		if not a.begins_with("--"):
-			plain.append(a)
+	for i in args.size():
+		if not args[i].begins_with("--") and (i == 0 or args[i - 1] != "--safe-area"):
+			plain.append(args[i])
 	if plain.size() > 0:
 		_out = plain[0]
 	if plain.size() > 1:
@@ -64,12 +67,16 @@ func _process(dt: float) -> bool:
 			_skip(600)
 		3:
 			_shot("2-digging")
+			_game._show_menu()
+		4:
+			_shot("2b-menu")
+			_game._hide_overlay()
 			w.apply({"k": "place", "tile": w.entrance + 2 * C.W, "dev": "sentry"})
 			w.apply({"k": "place", "tile": w.entrance + 5 * C.W, "dev": "coil"})
 			_game.board.selected = w.entrance + 4 * C.W
 			_game.board.armed = "sentry"
 			_skip(1500)
-		4:
+		5:
 			_shot("3-midgame")
 			_game.board.selected = -1
 			_game.board.armed = ""
@@ -82,13 +89,13 @@ func _process(dt: float) -> bool:
 				if w.enemies.size() >= 3 or w.phase != "play":
 					break
 				_skip(15)
-		5:
+		6:
 			_shot("4-wave")
 			for i in 200:
 				_skip(60)
 				if w.phase != "play":
 					break
-		6:
+		7:
 			_shot("5-pick")
 			if w.phase == "pick":
 				w.apply({"k": "pick", "i": 0})
@@ -96,16 +103,16 @@ func _process(dt: float) -> bool:
 			var line: Array[int] = [w.entrance + 3 * C.W, w.entrance + 3 * C.W + 1, w.entrance + 3 * C.W + 2]
 			_game.board.stroke = line
 			_game.board.loupe = {"tile": Vector2(20.5, 9.5), "at": Vector2(200, 260)}
-		7:
+		8:
 			_shot("6-loupe")
 			var none: Array[int] = []
 			_game.board.stroke = none
 			_game.board.loupe = null
 			w.apply({"k": "liftoff"})
 			_skip(430)
-		8:
+		9:
 			_shot("7-liftoff")
-		12:
+		13:
 			_shot("8-results")
 			return true
 	return false

@@ -49,7 +49,6 @@ var dpr := 1.0
 
 var _pen := Pen.new()
 var _root: Node2D
-var _bg: Node2D
 var _terrain_view: Node2D
 var _actors: Node2D
 var _loupe_mask: Node2D
@@ -78,7 +77,6 @@ func _ready() -> void:
 	_painter = _layer(_viewport, _paint_terrain)
 	_root = Node2D.new()
 	add_child(_root)
-	_bg = _layer(_root, _paint_background)
 	_terrain_view = _layer(_root, _paint_terrain_view)
 	# The offscreen texture holds color already multiplied by alpha.
 	var premult := CanvasItemMaterial.new()
@@ -111,7 +109,6 @@ func _layout() -> void:
 	origin = Vector2((_px_size.x - W * tile_px) / 2.0, (_px_size.y - VIEW_ROWS * tile_px) / 2.0 - VIEW_TOP * tile_px)
 	_viewport.size = Vector2i(_px_size.ceil())
 	_gfx_seen = -1
-	_bg.queue_redraw()
 
 
 ## Tile coordinates (fractional) under a point on the board.
@@ -164,35 +161,12 @@ func _process(dt: float) -> void:
 		_loupe_rim.queue_redraw()
 
 
-# ----------------------------------------------------------------- background
+# ----------------------------------------------------------------- noise
 
 static func _hash2(x: int, y: int) -> int:
 	var h := Rng.imul(x, 374761393) ^ Rng.imul(y, 668265263)
 	h = Rng.imul(h ^ (h >> 13), 1274126177)
 	return h ^ (h >> 16)
-
-
-func _paint_background() -> void:
-	var w := _px_size.x
-	var h := _px_size.y
-	var top := SPACE
-	var mid := Color("#141230")
-	var low := Color("#1c1430")
-	_bg.draw_polygon(
-		PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h * 0.6), Vector2(0, h * 0.6)]),
-		PackedColorArray([top, top, mid, mid]))
-	_bg.draw_polygon(
-		PackedVector2Array([Vector2(0, h * 0.6), Vector2(w, h * 0.6), Vector2(w, h), Vector2(0, h)]),
-		PackedColorArray([mid, mid, low, low]))
-	# A far-off planet and a field of stars.
-	_bg.draw_circle(Vector2(w * 0.92, h * 0.07), w * 0.2, Color("#231a44"), true, -1.0, true)
-	_bg.draw_circle(Vector2(w * 0.95, h * 0.05), w * 0.17, Color("#2c2152"), true, -1.0, true)
-	for i in 140:
-		var r := _hash2(i, 77)
-		var at := Vector2((r % 1000) / 1000.0 * w, ((r >> 10) % 1000) / 1000.0 * h)
-		var color := Color("#ffe9c4") if i % 5 == 0 else Color("#cfd6ff")
-		color.a = 0.25 + ((r >> 20) % 60) / 100.0
-		_bg.draw_circle(at, (1.6 if i % 17 == 0 else 0.8) * dpr, color, true, -1.0, true)
 
 
 # -------------------------------------------------------------------- terrain
