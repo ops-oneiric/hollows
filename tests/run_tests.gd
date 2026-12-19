@@ -1,0 +1,368 @@
+extends SceneTree
+## Simulation tests. Run headless:
+##
+##   godot --headless --path . --script res://tests/run_tests.gd
+##   godot --headless --path . --script res://tests/run_tests.gd -- --full
+##
+## Exits with status 1 if any test fails. `--full` checks every recorded run
+## in tests/golden.txt instead of the first few.
+
+const C = preload("res://sim/consts.gd")
+const Content = preload("res://sim/content.gd")
+const Gen = preload("res://sim/gen.gd")
+const World = preload("res://sim/world.gd")
+const Bots = preload("res://sim/bots.gd")
+const Hashes = preload("res://tools/hashes.gd")
+
+const W := C.W
+const TPS := C.TPS
+
+var _failures: Array[String] = []
+var _checks := 0
+var _full := false
+
+
+func _init() -> void:
+	_full = OS.get_cmdline_user_args().has("--full")
+	Content.ensure()
+	var failed := 0
+	var count := 0
+	for method in get_method_list():
+		var name: String = method.name
+		if not name.begins_with("test_"):
+			continue
+		count += 1
+		_failures.clear()
+		var started := Time.get_ticks_msec()
+		call(name)
+		var took := Time.get_ticks_msec() - started
+		if _failures.is_empty():
+			print("ok    %s (%d ms)" % [name.trim_prefix("test_"), took])
+		else:
+			failed += 1
+			print("FAIL  %s" % name.trim_prefix("test_"))
+			for f in _failures:
+				print("        " + f)
+	print("\n%d tests, %d failed, %d checks" % [count, failed, _checks])
+	quit(1 if failed > 0 else 0)
+
+
+func ok(cond: bool, what: String = "") -> void:
+	_checks += 1
+	if not cond:
+		_failures.append("expected true: " + what)
+
+
+func eq(got: Variant, want: Variant, what: String = "") -> void:
+	_checks += 1
+	if got != want:
+		_failures.append("%s: got %s, want %s" % [what, got, want])
+
+
+func run(w: World, ticks: int) -> void:
+	for i in ticks:
+		if w.phase == "over":
+			return
+		if w.phase == "pick":
+			w.apply({"k": "pick", "i": 0})
+		w.tick_once()
+
+
+## A straight plan from the shaft: `n` tiles down.
+func shaft(w: World, n: int) -> Array[int]:
+	var out: Array[int] = []
+	for k in range(2, 2 + n):
+		out.append(w.entrance + k * W)
+	return out
+
+
+func test_generation_gives_a_valid_asteroid_for_every_seed() -> void:
+	var def := Content.asteroids[0]
+	for seed_value in range(1, 301):
+		var a := Gen.generate(seed_value, def)
+		eq(a.nests.size(), def.nests + 1, "three nests plus the core")
+		var cores := 0
+		for n in a.nests:
+			if n.core:
+				cores += 1
+		eq(cores, 1, "one core")
+		ok(a.ore_value >= def.ore_min and a.ore_value <= def.ore_max, "ore in range (seed %d)" % seed_value)
+		var ore := 0
+		for t in a.tiles:
+			ore += C.ORE_VALUE[C.ore_of_tile(t)]
+		eq(ore, a.ore_value, "ore total")
+		for nest in a.nests:
+			ok(C.manhattan(nest.center, a.entrance) >= 12, "no nest within 12 tiles of the rig")
+			for t in nest.tiles:
+				eq(a.tiles[t], C.NEST, "nest tile")
+		eq(a.tiles[a.entrance], C.OPEN, "entrance is open")
+
+
+func test_generation_same_seed_same_rock() -> void:
+	var def := Content.asteroids[0]
+	var a := Gen.generate(42, def)
+	var b := Gen.generate(42, def)
+	ok(a.tiles == b.tiles, "same seed, same tiles")
+	ok(a.tiles != Gen.generate(43, def).tiles, "another seed differs")
+
+
+func test_digging_follows_the_plan_and_adds_tremor() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 6)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 20 * TPS)
+	for t in plan:
+		eq(w.tiles[t], C.OPEN, "plan tile is open")
+	eq(w.stat_dug, 6, "tiles dug")
+	ok(w.tremor >= 600, "at least one tremor per tile")
+	eq(w.plan.size(), 0, "plan is finished")
+
+
+func test_digging_never_reaches_a_tile_off_the_network() -> void:
+	var w := World.new(11)
+	var far := w.entrance + 10 * W
+	w.apply({"k": "plan", "tiles": [far]})
+	run(w, 10 * TPS)
+	ok(w.tiles[far] != C.OPEN, "far tile untouched")
+	eq(w.stat_dug, 0, "nothing dug")
+
+
+func test_tapping_a_planned_tile_cancels_the_rest_of_the_stroke() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 8)
+	w.apply({"k": "plan", "tiles": plan})
+	w.apply({"k": "cancel", "tile": plan[3]})
+	eq(w.plan, plan.slice(0, 3), "first three tiles stay")
+	run(w, 20 * TPS)
+	eq(w.stat_dug, 3, "three dug")
+
+
+func test_ore_counts_only_once_it_is_in_the_hold() -> void:
+	# Find a seed with ore on the shaft line, dig it, and watch it come home.
+	for seed_value in range(1, 200):
+		var w := World.new(seed_value)
+		var plan := shaft(w, 8)
+		var has_ore := false
+		for t in plan:
+			if C.ore_of_tile(w.tiles[t]) != 0:
+				has_ore = true
+		if not has_ore:
+			continue
+		w.apply({"k": "plan", "tiles": plan})
+		var saw_loose := false
+		for i in 60 * TPS:
+			w.tick_once()
+			if w.loose_count > 0:
+				saw_loose = true
+				var carrying := false
+				for b in w.bots:
+					if not b.cargo.is_empty():
+						carrying = true
+				if not carrying:
+					ok(w.stat_ore_dropped > w.hold_value(), "loose ore is not in the hold")
+		ok(saw_loose, "ore dropped in the tunnel")
+		ok(w.hold_value() > 0, "the hauler banked the ore")
+		eq(w.loose_count, 0, "nothing left lying")
+		return
+	ok(false, "no seed with ore under the rig")
+
+
+func test_tremor_wakes_a_nest_which_digs_to_the_tunnels() -> void:
+	var w := World.new(5)
+	w.tremor = w.thresholds()[0] * 100
+	w.tick_once()
+	var woken: Array[World.Nest] = []
+	for n in w.nests:
+		if n.state != World.DORMANT:
+			woken.append(n)
+	eq(woken.size(), 1, "one nest woke")
+	ok(not woken[0].core, "the core sleeps until the others have woken")
+	eq(woken[0].state, World.STIRRING, "it is stirring")
+	run(w, 60 * TPS)
+	ok(w.rig_all[woken[0].center] < C.INF, "the brood reached the network")
+	ok(w.stat_kills > 0 or not w.enemies.is_empty() or w.hull < w.hull_max, "sleepers came out")
+
+
+func test_digging_beside_a_nest_wakes_it_at_once_and_stronger() -> void:
+	var calm := World.new(5)
+	calm.tremor = calm.thresholds()[0] * 100
+	calm.tick_once()
+	var calm_size := 0
+	for n in calm.nests:
+		if n.state != World.DORMANT:
+			calm_size = n.queue.size()
+
+	# Carve a tunnel to the tile beside the chamber by hand, then dig that tile.
+	var w := World.new(5)
+	var beside := C.nb(w.nests[0].tiles[1], 0)
+	var t := w.entrance
+	var path: Array[int] = []
+	while t / W < beside / W:
+		t += W
+		path.append(t)
+	while t % W != beside % W:
+		t += signi(beside % W - t % W)
+		path.append(t)
+	for i in path.size() - 1:
+		if w.tiles[path[i]] != C.NEST:
+			w.tiles[path[i]] = C.OPEN
+	w.dirty_tiles = true
+	w.apply({"k": "plan", "tiles": [beside]})
+	run(w, 20 * TPS)
+	ok(w.nests[0].state != World.DORMANT, "the nest woke")
+	ok(w.nests[0].breached, "it was breached")
+	ok(calm_size > 0, "a tremor wake has a wave too")
+
+
+func test_a_blast_door_blocks_sleepers_but_not_the_route_through_it() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 8)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 20 * TPS)
+	var deep := plan[7]
+	ok(w.rig_dist[deep] < C.INF, "route before the door")
+	w.apply({"k": "place", "tile": plan[2], "dev": "door"})
+	run(w, 3 * TPS)
+	eq(w.rig_dist[deep], C.INF, "no door-free route")
+	ok(w.rig_all[deep] < C.INF, "but a route exists through the door")
+	eq(w.power_used(), 1, "door power")
+
+
+func test_a_sentry_fires_only_along_straight_tunnels() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 8)
+	var all := plan.duplicate()
+	all.append_array([plan[7] + 1, plan[7] + 2, plan[7] + 3])
+	w.apply({"k": "plan", "tiles": all})
+	run(w, 30 * TPS)
+	w.apply({"k": "place", "tile": plan[1], "dev": "sentry"})
+	run(w, 3 * TPS)
+	var sentry := w.devices[0]
+	eq(sentry.lanes[2], 6, "sees straight down the shaft")
+	eq(sentry.lanes[1], 0, "nothing east")
+	eq(sentry.lanes[3], 0, "nothing west")
+
+
+func test_devices_draw_power_and_removing_one_refunds_it() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 10)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 25 * TPS)
+	var devs := ["sentry", "sentry", "coil"]
+	for i in devs.size():
+		w.apply({"k": "place", "tile": plan[i * 2], "dev": devs[i]})
+	eq(w.power_used(), 6, "power in use")
+	eq(w.place_error(plan[7], "door"), "Not enough power", "no power left")
+	w.apply({"k": "remove", "tile": plan[0]})
+	eq(w.power_used(), 4, "power after removing")
+	eq(w.place_error(plan[7], "door"), "", "room for a door")
+
+
+func test_a_seismic_charge_collapses_tunnel_and_burns_its_power() -> void:
+	var w := World.new(11)
+	var plan := shaft(w, 8)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 20 * TPS)
+	var before := w.power_total()
+	w.apply({"k": "place", "tile": plan[5], "dev": "charge"})
+	run(w, 4 * TPS)
+	eq(w.tiles[plan[5]], C.ROCK, "charge tile")
+	eq(w.tiles[plan[4]], C.ROCK, "tile above")
+	eq(w.tiles[plan[6]], C.ROCK, "tile below")
+	eq(w.tiles[plan[2]], C.OPEN, "tunnel further up stays")
+	eq(w.power_total(), before - 1, "power burned")
+	eq(w.devices.size(), 0, "charge is spent")
+
+
+func test_lift_off_banks_the_whole_hold_and_ejecting_keeps_a_quarter() -> void:
+	var w := World.new(11)
+	w.hold_centi = 4000
+	w.apply({"k": "liftoff"})
+	run(w, 16 * TPS)
+	eq(w.result, "lifted", "result")
+	eq(w.banked, 40, "banked")
+
+	var e := World.new(11)
+	e.hold_centi = 4000
+	e.hull = 0
+	e.tick_once()
+	eq(e.result, "ejected", "result")
+	eq(e.banked, 10, "banked")
+
+
+func test_the_run_ends_when_the_window_closes() -> void:
+	var w := World.new(11)
+	run(w, 601 * TPS)
+	eq(w.phase, "over", "phase")
+	eq(w.result, "stranded", "result")
+	eq(w.tick, 600 * TPS, "length")
+
+
+func test_the_same_seed_and_inputs_give_the_same_run() -> void:
+	for policy in Bots.POLICIES:
+		var a := Bots.play_bot(77, policy)
+		var b := Bots.play_bot(77, policy)
+		eq(a.tick, b.tick, "tick " + policy)
+		eq(a.state_hash(), b.state_hash(), "hash " + policy)
+		eq(a.banked, b.banked, "banked " + policy)
+
+
+func test_a_run_can_be_rebuilt_from_its_seed_and_input_log() -> void:
+	var a := Bots.play_bot(123, "comb")
+	ok(a.history.size() > 5, "the log has entries")
+	var b: World = World.replay(a.config(), a.history)
+	eq(b.tick, a.tick, "tick")
+	eq(b.state_hash(), a.state_hash(), "hash")
+	eq(b.result, a.result, "result")
+	eq(b.banked, a.banked, "banked")
+
+
+func test_replaying_a_saved_run_restores_the_exact_state() -> void:
+	var a := Bots.play_bot(9, "spiral", 40, 150 * TPS)
+	eq(a.phase, "play", "still playing")
+	# Through JSON, as the save file does: every number comes back a float.
+	var saved: Dictionary = JSON.parse_string(JSON.stringify({"cfg": a.config(), "log": a.history, "tick": a.tick}))
+	var b: World = World.replay(saved.cfg, saved.log, int(saved.tick))
+	eq(b.tick, a.tick, "tick")
+	eq(b.state_hash(), a.state_hash(), "hash")
+	# Both continue identically.
+	for i in 300:
+		a.tick_once()
+		b.tick_once()
+	eq(b.state_hash(), a.state_hash(), "hash after playing on")
+
+
+func test_an_upgrade_pick_changes_the_run_and_is_logged() -> void:
+	var w := World.new(5)
+	w.pending_offers = 1
+	w.tick_once()
+	eq(w.phase, "pick", "a pick is open")
+	eq(w.offer.size(), 3, "three choices")
+	var tick_before := w.tick
+	w.tick_once()
+	eq(w.tick, tick_before, "time stops while a pick is open")
+	var id := w.offer[1]
+	w.apply({"k": "pick", "i": 1})
+	eq(w.phase, "play", "play resumes")
+	eq(w.owned, [id] as Array[String], "the upgrade is owned")
+	eq(w.history[w.history.size() - 1].c.k, "pick", "the pick is in the log")
+
+
+func test_every_upgrade_names_a_real_mod() -> void:
+	var mods := World.Mods.new()
+	for u in Content.upgrades:
+		for k: String in u.add.keys() + u.put.keys():
+			ok(mods.get(k) != null, "%s changes unknown mod %s" % [u.id, k])
+		ok(u.needs == "" or Content.upgrade(u.needs) != null, "%s needs a real upgrade" % u.id)
+
+
+## The recorded runs were made by the first (TypeScript) version of the
+## simulation. A change to these numbers means the rules changed: if that was
+## meant, record them again with tools/hashes.gd.
+func test_runs_still_match_the_recorded_hashes() -> void:
+	var lines := FileAccess.get_file_as_string("res://tests/golden.txt").strip_edges().split("\n")
+	ok(lines.size() >= 3, "golden file has runs")
+	var count := lines.size() if _full else 3
+	for i in count:
+		var seed_value := int(lines[i].get_slice(" ", 0))
+		eq(Hashes.line(seed_value), lines[i], "seed %d" % seed_value)

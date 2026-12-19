@@ -1,0 +1,143 @@
+extends Node
+## Placeholder sound: a few synthesized cues so the prototype can be played by
+## ear. Every cue has a visual twin, so the game is fully playable muted.
+## Final audio is a contracted job (about 80 effects); this is a stand-in.
+
+const C = preload("res://sim/consts.gd")
+
+const RATE := 22050
+const VOICES := 10
+## Overall loudness of the placeholder cues.
+const GAIN := 3.0
+## Least time between two plays of the same cue, in milliseconds.
+const GAPS := {"dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150}
+
+var on := true
+var _cues := {}
+var _players: Array[AudioStreamPlayer] = []
+var _next := 0
+var _last := {}
+
+
+func _ready() -> void:
+	for i in VOICES:
+		var player := AudioStreamPlayer.new()
+		add_child(player)
+		_players.append(player)
+	# Each tone is [frequency, seconds, wave, volume, slide to, delay].
+	_cue("dig_hard", [[90, 0.07, "square", 0.03, 60]])
+	_cue("dig_soft", [[220, 0.07, "square", 0.03, 60]])
+	_cue("dig_rock", [[150, 0.07, "square", 0.03, 60]])
+	_cue("ore", [[660, 0.08, "triangle", 0.05]])
+	for kind in range(1, 4):
+		# Higher for rarer ore.
+		_cue("bank%d" % kind, [[520 + kind * 220, 0.14, "triangle", 0.07, 880 + kind * 260]])
+	_cue("wake", [[140, 0.5, "sawtooth", 0.09, 50], [900, 0.25, "square", 0.04, 300, 0.12]])
+	_cue("connect", [[300, 0.3, "sawtooth", 0.05, 600]])
+	_cue("cleared", [[523, 0.12, "triangle", 0.07], [659, 0.12, "triangle", 0.07, 0, 0.1], [784, 0.2, "triangle", 0.07, 0, 0.2]])
+	_cue("shot_gun", [[500, 0.05, "square", 0.025, 200]])
+	_cue("shot", [[720, 0.05, "square", 0.025, 200]])
+	_cue("zap", [[1200, 0.1, "sawtooth", 0.03, 300]])
+	_cue("die", [[400, 0.09, "sine", 0.05, 90]])
+	_cue("hull", [[180, 0.18, "square", 0.07, 120]])
+	_cue("boom", [[80, 0.5, "sawtooth", 0.12, 30]])
+	_cue("lost", [[300, 0.3, "square", 0.06, 60]])
+	_cue("scan", [[500, 0.4, "sine", 0.05, 1500]])
+	_cue("upgrade", [[660, 0.1, "triangle", 0.06], [990, 0.2, "triangle", 0.06, 0, 0.09]])
+	_cue("liftoff", [[60, 1.5, "sawtooth", 0.08, 200]])
+	_cue("beep", [[880, 0.08, "square", 0.04]])
+
+
+func _cue(id: String, tones: Array) -> void:
+	var length := 0.0
+	for tone: Array in tones:
+		length = maxf(length, float(tone[1]) + (float(tone[5]) if tone.size() > 5 else 0.0))
+	var samples := PackedFloat32Array()
+	samples.resize(int(length * RATE) + 1)
+	for tone: Array in tones:
+		var freq := float(tone[0])
+		var dur := float(tone[1])
+		var wave: String = tone[2]
+		var vol := float(tone[3])
+		var slide := float(tone[4]) if tone.size() > 4 else 0.0
+		var start := int((float(tone[5]) if tone.size() > 5 else 0.0) * RATE)
+		var count := int(dur * RATE)
+		var phase := 0.0
+		for i in count:
+			var f := float(i) / count
+			var hz := freq * pow(slide / freq, f) if slide > 0.0 else freq
+			phase = fmod(phase + hz / RATE, 1.0)
+			var v := 0.0
+			match wave:
+				"square":
+					v = 1.0 if phase < 0.5 else -1.0
+				"sawtooth":
+					v = 2.0 * phase - 1.0
+				"triangle":
+					v = 4.0 * absf(phase - 0.5) - 1.0
+				_:
+					v = sin(phase * TAU)
+			# Volume falls away like a plucked string.
+			samples[start + i] += v * vol * pow(0.0001 / vol, f)
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		data.encode_s16(i * 2, int(clampf(samples[i] * GAIN, -1.0, 1.0) * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.stereo = false
+	stream.data = data
+	_cues[id] = stream
+
+
+func cue(id: String, gate: String = "") -> void:
+	if not on:
+		return
+	if gate != "":
+		var now := Time.get_ticks_msec()
+		if now - int(_last.get(gate, -100000)) < int(GAPS[gate]):
+			return
+		_last[gate] = now
+	var player := _players[_next]
+	_next = (_next + 1) % VOICES
+	player.stream = _cues[id]
+	player.play()
+
+
+## Plays the cue for a simulation event, if it has one.
+func play(ev: Dictionary) -> void:
+	if not on:
+		return
+	match ev.e:
+		"dig":
+			# Pitch changes with rock type.
+			cue("dig_hard" if ev.was == C.HARD else ("dig_soft" if ev.was == C.REGOLITH else "dig_rock"), "dig")
+		"ore":
+			cue("ore")
+		"bank":
+			cue("bank%d" % ev.kind, "bank")
+		"wake":
+			cue("wake")
+		"connect":
+			cue("connect")
+		"cleared":
+			cue("cleared")
+		"shot":
+			cue("shot_gun" if ev.gun else "shot", "shot")
+		"zap":
+			cue("zap", "zap")
+		"die":
+			cue("die", "die")
+		"hull":
+			cue("hull", "hull")
+		"gas", "collapse":
+			cue("boom")
+		"devlost", "botlost":
+			cue("lost")
+		"scan":
+			cue("scan")
+		"upgrade":
+			cue("upgrade")
+		"liftoff":
+			cue("liftoff")

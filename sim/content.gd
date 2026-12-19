@@ -1,0 +1,271 @@
+extends RefCounted
+## Content is data. Each enemy, device, upgrade, asteroid type and rig is an
+## entry in a JSON file under res://data. This script loads them once and
+## converts the human-friendly numbers (seconds, tiles per second) to integer
+## sim units.
+
+const C = preload("res://sim/consts.gd")
+
+# What an enemy heads for.
+const TARGET_RIG := 0
+const TARGET_ORE := 1
+const TARGET_DEVICE := 2
+const TARGET_BOTS := 3
+const TARGETS: Array[String] = ["rig", "ore", "device", "bots"]
+
+# What a device does.
+const KIND_LANE := 0
+const KIND_AREA := 1
+const KIND_DOOR := 2
+const KIND_SLOW := 3
+const KIND_CHARGE := 4
+const KINDS: Array[String] = ["lane", "area", "door", "slow", "charge"]
+
+
+class EnemyDef:
+	var id: String
+	var name: String
+	var health: int
+	## Sub-tile units per tick.
+	var speed_u: int
+	var damage: int
+	var attack_ticks: int
+	var target: int
+	var reach: int
+	var heal_per_ore: int
+	var front_armor: int
+	## Percent of sentry shots a fast enemy slips past.
+	var evade_lane: int
+	var tremor_per_second: int
+	var on_death_spawn: String
+	var on_death_count: int
+	var spawner_spawn: String
+	var spawner_ticks: int
+	var boss: bool
+	var first_depth: int
+	var cost: int
+	var group: int
+	var body: Color
+	var accent: Color
+	var segments: int
+	var size: float
+
+
+class DeviceDef:
+	var id: String
+	var name: String
+	var power: int
+	var health: int
+	var build_ticks: int
+	var kind: int
+	var reach: int
+	var damage: int
+	var fire_ticks: int
+	var slow_percent: int
+	var collapse: int
+	var single_use: bool
+	var hint: String
+
+
+class UpgradeDef:
+	var id: String
+	var family: String
+	var name: String
+	var text: String
+	var needs: String
+	## Mod name to amount.
+	var add: Dictionary
+	var put: Dictionary
+
+
+class AsteroidDef:
+	var id: String
+	var name: String
+	var nests: int
+	var thresholds: Array[int]
+	var veins_iron: int
+	var veins_cobalt: int
+	var veins_lumen: int
+	var caverns: int
+	var gas_pockets: int
+	var hard_bias: int
+	var ore_min: int
+	var ore_max: int
+	## Color name to Color.
+	var palette: Dictionary
+
+
+class RigDef:
+	var id: String
+	var name: String
+	var hull: int
+	var power: int
+	var drill_bots: int
+	var haulers: int
+	var gun_range: int
+	var gun_damage: int
+	var gun_fire_ticks: int
+	var drill_health: int
+	var drill_speed_u: int
+	var hauler_health: int
+	var hauler_speed_u: int
+	var hauler_capacity: int
+
+
+static var enemies: Array[EnemyDef] = []
+static var devices: Array[DeviceDef] = []
+static var upgrades: Array[UpgradeDef] = []
+static var asteroids: Array[AsteroidDef] = []
+static var rigs: Array[RigDef] = []
+static var _by_id: Dictionary = {}
+static var _loaded := false
+
+
+## Loads every data file. Safe to call again. Call it once on the main thread
+## before running worlds on worker threads.
+static func ensure() -> void:
+	if _loaded:
+		return
+	for e: Dictionary in _read("enemies"):
+		var d := EnemyDef.new()
+		d.id = e.id
+		d.name = e.name
+		d.health = int(e.health)
+		d.speed_u = _speed_u(e.speed)
+		d.damage = int(e.damage)
+		d.attack_ticks = C.secs(e.attackSeconds)
+		d.target = TARGETS.find(e.target)
+		d.reach = int(e.get("range", 0))
+		d.heal_per_ore = int(e.get("healPerOre", 0))
+		d.front_armor = int(e.get("frontArmor", 0))
+		d.evade_lane = int(e.get("evadeLane", 0))
+		d.tremor_per_second = int(e.get("tremorPerSecond", 0))
+		if e.has("onDeath"):
+			d.on_death_spawn = e.onDeath.spawn
+			d.on_death_count = int(e.onDeath.count)
+		if e.has("spawner"):
+			d.spawner_spawn = e.spawner.spawn
+			d.spawner_ticks = C.secs(e.spawner.everySeconds)
+		d.boss = bool(e.get("boss", false))
+		d.first_depth = int(e.firstDepth)
+		d.cost = int(e.cost)
+		d.group = int(e.get("group", 1))
+		d.body = Color(String(e.look.body))
+		d.accent = Color(String(e.look.accent))
+		d.segments = int(e.look.segments)
+		d.size = float(e.look.size)
+		assert(d.target >= 0, "Unknown target for enemy %s" % d.id)
+		enemies.append(d)
+		_by_id["enemy/" + d.id] = d
+	for e: Dictionary in _read("devices"):
+		var d := DeviceDef.new()
+		d.id = e.id
+		d.name = e.name
+		d.power = int(e.power)
+		d.health = int(e.health)
+		d.build_ticks = C.secs(e.get("buildSeconds", 0))
+		d.kind = KINDS.find(e.kind)
+		d.reach = int(e.get("range", 0))
+		d.damage = int(e.get("damage", 0))
+		d.fire_ticks = C.secs(e.get("fireSeconds", 0))
+		d.slow_percent = int(e.get("slowPercent", 0))
+		d.collapse = int(e.get("collapse", 0))
+		d.single_use = bool(e.get("singleUse", false))
+		d.hint = e.get("hint", "")
+		assert(d.kind >= 0, "Unknown kind for device %s" % d.id)
+		devices.append(d)
+		_by_id["device/" + d.id] = d
+	for e: Dictionary in _read("upgrades"):
+		var d := UpgradeDef.new()
+		d.id = e.id
+		d.family = e.family
+		d.name = e.name
+		d.text = e.text
+		d.needs = e.get("needs", "")
+		d.add = _mods(e.get("add", {}))
+		d.put = _mods(e.get("set", {}))
+		upgrades.append(d)
+		_by_id["upgrade/" + d.id] = d
+	for e: Dictionary in _read("asteroids"):
+		var d := AsteroidDef.new()
+		d.id = e.id
+		d.name = e.name
+		d.nests = int(e.nests)
+		for t: float in e.thresholds:
+			d.thresholds.append(int(t))
+		d.veins_iron = int(e.veins.iron)
+		d.veins_cobalt = int(e.veins.cobalt)
+		d.veins_lumen = int(e.veins.lumen)
+		d.caverns = int(e.caverns)
+		d.gas_pockets = int(e.gasPockets)
+		d.hard_bias = int(e.hardBias)
+		d.ore_min = int(e.oreValueRange[0])
+		d.ore_max = int(e.oreValueRange[1])
+		for k: String in e.palette:
+			d.palette[k] = Color(String(e.palette[k]))
+		asteroids.append(d)
+		_by_id["asteroid/" + d.id] = d
+	for e: Dictionary in _read("rigs"):
+		var d := RigDef.new()
+		d.id = e.id
+		d.name = e.name
+		d.hull = int(e.hull)
+		d.power = int(e.power)
+		d.drill_bots = int(e.drillBots)
+		d.haulers = int(e.haulers)
+		d.gun_range = int(e.gun.range)
+		d.gun_damage = int(e.gun.damage)
+		d.gun_fire_ticks = C.secs(e.gun.fireSeconds)
+		d.drill_health = int(e.drill.health)
+		d.drill_speed_u = _speed_u(e.drill.speed)
+		d.hauler_health = int(e.hauler.health)
+		d.hauler_speed_u = _speed_u(e.hauler.speed)
+		d.hauler_capacity = int(e.hauler.capacity)
+		rigs.append(d)
+		_by_id["rig/" + d.id] = d
+	_loaded = true
+
+
+static func enemy(id: String) -> EnemyDef:
+	return _find("enemy/" + id)
+
+
+static func device(id: String) -> DeviceDef:
+	return _find("device/" + id)
+
+
+static func upgrade(id: String) -> UpgradeDef:
+	return _find("upgrade/" + id)
+
+
+static func asteroid(id: String) -> AsteroidDef:
+	return _find("asteroid/" + id)
+
+
+static func rig(id: String) -> RigDef:
+	return _find("rig/" + id)
+
+
+static func _find(key: String) -> Variant:
+	ensure()
+	assert(_by_id.has(key), "Unknown content: " + key)
+	return _by_id[key]
+
+
+static func _read(file: String) -> Array:
+	var path := "res://data/%s.json" % file
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	assert(parsed is Array, "Could not read " + path)
+	return parsed
+
+
+static func _speed_u(tiles_per_second: float) -> int:
+	return roundi(tiles_per_second * 100.0)
+
+
+## Upgrade files name mods in camelCase; the sim's fields are snake_case.
+static func _mods(raw: Dictionary) -> Dictionary:
+	var out := {}
+	for k: String in raw:
+		out[k.to_snake_case()] = int(raw[k])
+	return out

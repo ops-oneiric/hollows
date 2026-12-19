@@ -1,0 +1,875 @@
+extends Control
+## Draws a run: the whole asteroid in cross-section, like an ant farm.
+##
+## Terrain is painted into an offscreen texture and repainted only when the
+## simulation says it changed; everything that moves is drawn each frame.
+## All drawing is done in real screen pixels (the nodes undo the window's
+## stretch), so outlines stay crisp on high-density phone screens.
+
+const C = preload("res://sim/consts.gd")
+const Content = preload("res://sim/content.gd")
+const World = preload("res://sim/world.gd")
+const Rng = preload("res://sim/rng.gd")
+const Pen = preload("res://game/pen.gd")
+const Fx = preload("res://game/fx.gd")
+const S = preload("res://game/sprites.gd")
+
+const W := C.W
+const H := C.H
+const N := C.N
+const UNIT := float(C.UNIT)
+## Rows above this hold only empty space, so the view starts here.
+const VIEW_TOP := 1.4
+const VIEW_ROWS := H - VIEW_TOP + 0.6
+const CYAN := Color("#5ff0c0")
+const SPACE := Color("#0c0e22")
+
+var world: World
+## A tunnel being drawn and not yet committed.
+var stroke: Array[int] = []
+## A magnifier shown above the finger while drawing, because a fingertip
+## covers about three tiles. Null, or {tile = Vector2, at = Vector2}: the tile
+## point to magnify and the finger position on the board.
+var loupe: Variant = null
+var selected: int = -1
+## Id of the device waiting for a tile, or "".
+var armed: String = ""
+## 0..1 as the rig lifts away after a successful run.
+var lift: float = 0.0
+## Keeps the wake route visible instead of flashing it (accessibility).
+var sticky_routes := false
+
+var fx := Fx.new()
+var time := 0.0
+## Screen pixels per tile, the pixel position of tile (0, 0), and screen
+## pixels per layout unit.
+var tile_px := 10.0
+var origin := Vector2.ZERO
+var dpr := 1.0
+
+var _pen := Pen.new()
+var _root: Node2D
+var _bg: Node2D
+var _terrain_view: Node2D
+var _actors: Node2D
+var _loupe_mask: Node2D
+var _loupe_rock: Node2D
+var _loupe_actors: Node2D
+var _loupe_rim: Node2D
+var _viewport: SubViewport
+var _painter: Node2D
+var _world_seen: World
+var _gfx_seen := -1
+var _shake := Vector2.ZERO
+var _trails: Dictionary = {}
+var _poses: Array[Dictionary] = []
+var _route_until: Dictionary = {}
+var _px_size := Vector2.ZERO
+
+
+func _ready() -> void:
+	clip_contents = true
+	_pen.font = get_theme_default_font()
+	_viewport = SubViewport.new()
+	_viewport.transparent_bg = true
+	_viewport.disable_3d = true
+	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_viewport)
+	_painter = _layer(_viewport, _paint_terrain)
+	_root = Node2D.new()
+	add_child(_root)
+	_bg = _layer(_root, _paint_background)
+	_terrain_view = _layer(_root, _paint_terrain_view)
+	# The offscreen texture holds color already multiplied by alpha.
+	var premult := CanvasItemMaterial.new()
+	premult.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	_terrain_view.material = premult
+	_actors = _layer(_root, _paint_actors_layer)
+	_loupe_mask = _layer(_root, _paint_loupe_mask)
+	_loupe_mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	_loupe_rock = _layer(_loupe_mask, _paint_loupe_rock)
+	_loupe_rock.material = premult
+	_loupe_actors = _layer(_loupe_mask, _paint_loupe_actors)
+	_loupe_rim = _layer(_root, _paint_loupe_rim)
+	resized.connect(_layout)
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+
+func _layer(parent: Node, painter: Callable) -> Node2D:
+	var node := Node2D.new()
+	parent.add_child(node)
+	node.draw.connect(painter)
+	return node
+
+
+func _layout() -> void:
+	dpr = maxf(0.01, get_viewport().get_stretch_transform().get_scale().x)
+	_root.scale = Vector2.ONE / dpr
+	_px_size = (size * dpr).max(Vector2(2, 2))
+	tile_px = minf(_px_size.x / W, _px_size.y / VIEW_ROWS)
+	origin = Vector2((_px_size.x - W * tile_px) / 2.0, (_px_size.y - VIEW_ROWS * tile_px) / 2.0 - VIEW_TOP * tile_px)
+	_viewport.size = Vector2i(_px_size.ceil())
+	_gfx_seen = -1
+	_bg.queue_redraw()
+
+
+## Tile coordinates (fractional) under a point on the board.
+func to_tile(at: Vector2) -> Vector2:
+	return (at * dpr - origin) / tile_px
+
+
+func reset() -> void:
+	stroke = []
+	loupe = null
+	selected = -1
+	armed = ""
+	lift = 0.0
+
+
+func _process(dt: float) -> void:
+	time += dt
+	fx.update(dt)
+	if world == null:
+		return
+	if world != _world_seen:
+		_trails.clear()
+		_route_until.clear()
+	if world != _world_seen or world.gfx != _gfx_seen:
+		_world_seen = world
+		_gfx_seen = world.gfx
+		_painter.queue_redraw()
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var amount := fx.shake * tile_px * 0.35
+	_shake = Vector2((randf() - 0.5) * amount, (randf() - 0.5) * amount) if amount > 0.0 else Vector2.ZERO
+	# Keep the layers on whole pixels so the baked terrain is not blurred.
+	var corner := get_global_transform_with_canvas().origin * dpr
+	_root.position = (corner.round() - corner) / dpr
+	_terrain_view.position = _shake.round()
+	_update_poses()
+	# Sparks fly from the tile being dug.
+	var drill := world.drill()
+	if drill.alive and drill.dig >= 0 and world.phase == "play" and randf() < 0.5:
+		fx.burst(
+			drill.dig % W + 0.5 - C.DX[drill.dir] * 0.4, drill.dig / W + 0.5 - C.DY[drill.dir] * 0.4,
+			1, world.asteroid.palette.rim, 1.8, 0.07, 0.3)
+	_actors.queue_redraw()
+	var show_loupe := loupe != null
+	_loupe_mask.visible = show_loupe
+	_loupe_rim.visible = show_loupe
+	if show_loupe:
+		_loupe_mask.queue_redraw()
+		_loupe_rock.queue_redraw()
+		_loupe_actors.queue_redraw()
+		_loupe_rim.queue_redraw()
+
+
+# ----------------------------------------------------------------- background
+
+static func _hash2(x: int, y: int) -> int:
+	var h := Rng.imul(x, 374761393) ^ Rng.imul(y, 668265263)
+	h = Rng.imul(h ^ (h >> 13), 1274126177)
+	return h ^ (h >> 16)
+
+
+func _paint_background() -> void:
+	var w := _px_size.x
+	var h := _px_size.y
+	var top := SPACE
+	var mid := Color("#141230")
+	var low := Color("#1c1430")
+	_bg.draw_polygon(
+		PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h * 0.6), Vector2(0, h * 0.6)]),
+		PackedColorArray([top, top, mid, mid]))
+	_bg.draw_polygon(
+		PackedVector2Array([Vector2(0, h * 0.6), Vector2(w, h * 0.6), Vector2(w, h), Vector2(0, h)]),
+		PackedColorArray([mid, mid, low, low]))
+	# A far-off planet and a field of stars.
+	_bg.draw_circle(Vector2(w * 0.92, h * 0.07), w * 0.2, Color("#231a44"), true, -1.0, true)
+	_bg.draw_circle(Vector2(w * 0.95, h * 0.05), w * 0.17, Color("#2c2152"), true, -1.0, true)
+	for i in 140:
+		var r := _hash2(i, 77)
+		var at := Vector2((r % 1000) / 1000.0 * w, ((r >> 10) % 1000) / 1000.0 * h)
+		var color := Color("#ffe9c4") if i % 5 == 0 else Color("#cfd6ff")
+		color.a = 0.25 + ((r >> 20) % 60) / 100.0
+		_bg.draw_circle(at, (1.6 if i % 17 == 0 else 0.8) * dpr, color, true, -1.0, true)
+
+
+# -------------------------------------------------------------------- terrain
+
+func _paint_terrain_view() -> void:
+	_terrain_view.draw_texture(_viewport.get_texture(), Vector2.ZERO)
+
+
+func _paint_terrain() -> void:
+	var w := world
+	if w == null:
+		return
+	var p := _pen
+	p.begin(_painter, origin, tile_px)
+	var pal := w.asteroid.palette
+	var tiles := w.tiles
+	var revealed := w.revealed
+	var rock: Color = pal.rock
+	var rock_alt: Color = pal.rockAlt
+	var hard: Color = pal.hard
+	var regolith: Color = pal.regolith
+	var glow: Color = pal.glow
+
+	# What the player can see: hidden ore, gas, caverns and nests look like rock.
+	var seen := PackedByteArray()
+	seen.resize(N)
+	for i in N:
+		var t := tiles[i]
+		seen[i] = t if (t <= C.HARD or revealed[i] != 0) else C.ROCK
+
+	# Silhouette: a chunky dark outline and a lit rim, built from circles so
+	# the edge reads as lumpy rock and not as squares. Only tiles on the edge
+	# of the rock need one.
+	var edge: Array[int] = []
+	for i in N:
+		if seen[i] == C.VOID:
+			continue
+		var x := i % W
+		var y := i / W
+		var exposed := false
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				if not C.in_bounds(x + dx, y + dy) or seen[(y + dy) * W + x + dx] == C.VOID:
+					exposed = true
+		if exposed:
+			edge.append(i)
+	for i in edge:
+		p.circle(i % W + 0.5, i / W + 0.5, 1.08, S.OUTLINE)
+	for i in edge:
+		p.circle(i % W + 0.5, i / W + 0.5, 0.86, pal.rim)
+
+	var bevel := Color(0.59, 0.55, 0.75, 0.2)
+	var bevel_lit := Color(0.82, 0.78, 0.94, 0.22)
+	var pebble_light := Color(1.0, 0.86, 0.75, 0.14)
+	var pebble_dark := Color(0, 0, 0, 0.16)
+	for i in N:
+		var t := seen[i]
+		if t == C.VOID or t == C.OPEN:
+			continue
+		var x := i % W
+		var y := i / W
+		var h := _hash2(x, y)
+		var color := regolith if t == C.REGOLITH else (hard if t == C.HARD else (rock if h & 1 == 1 else rock_alt))
+		if t == C.NEST:
+			color = Color("#17322f")
+		p.cell(x, y, 1, 1, color)
+		if t == C.HARD:
+			# Hard rock: a beveled block, clearly not the same stuff as its neighbors.
+			p.fill(Pen.rrect(x + 0.14, y + 0.14, 0.72, 0.72, 0.16), bevel, false)
+			p.fill(Pen.rrect(x + 0.2, y + 0.2, 0.34, 0.16, 0.08), bevel_lit, false)
+		elif h % 7 == 0:
+			# The odd pebble.
+			p.circle(
+				x + 0.3 + ((h >> 4) % 5) * 0.1, y + 0.3 + ((h >> 8) % 5) * 0.1, 0.16 + ((h >> 12) % 3) * 0.06,
+				pebble_light if t == C.REGOLITH else pebble_dark)
+
+	# Unscanned rock sits a little darker, so the edge of a scan is visible.
+	var dim := Color(0.03, 0.02, 0.06, 0.42)
+	for i in N:
+		if tiles[i] != C.VOID and revealed[i] == 0:
+			p.cell(i % W, i / W, 1, 1, dim)
+
+	# Tunnels: a warm halo, a floor with rounded bends, and a lit rim.
+	var open: Array[int] = []
+	var is_open := PackedByteArray()
+	is_open.resize(N)
+	for i in N:
+		if seen[i] == C.OPEN:
+			open.append(i)
+			is_open[i] = 1
+	for pass_n in 2:
+		var grow := 0.5 if pass_n == 0 else 0.2
+		var halo := Color(glow, 0.12 if pass_n == 0 else 0.2)
+		for i in open:
+			var x := i % W
+			var y := i / W
+			var n := y > 0 and is_open[i - W] == 1
+			var e := x < W - 1 and is_open[i + 1] == 1
+			var s := y < H - 1 and is_open[i + W] == 1
+			var wv := x > 0 and is_open[i - 1] == 1
+			if not n:
+				p.cell(x, y - grow, 1, grow, halo)
+			if not s:
+				p.cell(x, y + 1, 1, grow, halo)
+			if not wv:
+				p.cell(x - grow, y, grow, 1, halo)
+			if not e:
+				p.cell(x + 1, y, grow, 1, halo)
+			if not n and not wv:
+				_halo_corner(p, x, y, grow, PI, halo)
+			if not n and not e:
+				_halo_corner(p, x + 1, y, grow, PI * 1.5, halo)
+			if not s and not e:
+				_halo_corner(p, x + 1, y + 1, grow, 0.0, halo)
+			if not s and not wv:
+				_halo_corner(p, x, y + 1, grow, PI * 0.5, halo)
+	var lit := Color(glow, 0.95)
+	var nest_floor := Color("#1f4d47")
+	var bend := 0.4
+	for i in open:
+		var x := i % W
+		var y := i / W
+		var n := not (y > 0 and is_open[i - W] == 1)
+		var e := not (x < W - 1 and is_open[i + 1] == 1)
+		var s := not (y < H - 1 and is_open[i + W] == 1)
+		var wv := not (x > 0 and is_open[i - 1] == 1)
+		var color: Color = nest_floor if w.nest_at[i] >= 0 else pal.tunnel
+		if (n and wv) or (n and e) or (s and e) or (s and wv):
+			p.fill(Pen.rrect4(
+				x - 0.01, y - 0.01, 1.02, 1.02,
+				bend if n and wv else 0.0, bend if n and e else 0.0,
+				bend if s and e else 0.0, bend if s and wv else 0.0), color, false)
+		else:
+			p.cell(x, y, 1, 1, color)
+	for i in open:
+		var x := i % W
+		var y := i / W
+		var n := not (y > 0 and is_open[i - W] == 1)
+		var e := not (x < W - 1 and is_open[i + 1] == 1)
+		var s := not (y < H - 1 and is_open[i + W] == 1)
+		var wv := not (x > 0 and is_open[i - 1] == 1)
+		var m := 0.05
+		# Each wall line stops short where it meets a rounded corner.
+		var k := 0.34
+		var x0 := x + (k if wv else 0.0)
+		var x1 := x + 1 - (k if e else 0.0)
+		var y0 := y + (k if n else 0.0)
+		var y1 := y + 1 - (k if s else 0.0)
+		if n:
+			p.line(x0, y + m, x1, y + m, lit, 0.1, false)
+		if s:
+			p.line(x0, y + 1 - m, x1, y + 1 - m, lit, 0.1, false)
+		if wv:
+			p.line(x + m, y0, x + m, y1, lit, 0.1, false)
+		if e:
+			p.line(x + 1 - m, y0, x + 1 - m, y1, lit, 0.1, false)
+		# And the corner itself is a lit arc.
+		var r := 0.4 - m
+		if n and wv:
+			p.arc(x + 0.4, y + 0.4, r, PI, PI * 1.5, lit, 0.1)
+		if n and e:
+			p.arc(x + 0.6, y + 0.4, r, PI * 1.5, TAU, lit, 0.1)
+		if s and e:
+			p.arc(x + 0.6, y + 0.6, r, 0.0, PI * 0.5, lit, 0.1)
+		if s and wv:
+			p.arc(x + 0.4, y + 0.6, r, PI * 0.5, PI, lit, 0.1)
+
+	# Things embedded in the rock.
+	var socket := Color(0.04, 0.02, 0.05, 0.45)
+	for i in N:
+		var t := seen[i]
+		if t < C.IRON or t == C.OPEN or t == C.NEST:
+			continue
+		var x := i % W + 0.5
+		var y := i / W + 0.5
+		if t == C.GAS:
+			p.alpha = 0.85
+			p.blob(x - 0.12, y + 0.05, 0.25, S.GAS, 0.06)
+			p.blob(x + 0.16, y - 0.08, 0.2, Color("#d8c2ff"), 0.06)
+			p.alpha = 1.0
+		elif t == C.AMBER:
+			S.amber_gem(p, x, y, 0.36)
+		else:
+			p.circle(x, y, 0.46, socket)
+			S.ore_gem(p, x, y, C.ore_of_tile(t), 0.27)
+
+
+func _halo_corner(p: Pen, x: float, y: float, r: float, a0: float, color: Color) -> void:
+	var pts := PackedVector2Array([Vector2(x, y)])
+	pts.append_array(Pen.arc_points(x, y, r, a0, a0 + PI * 0.5, 5))
+	p.fill(pts, color, false)
+
+
+# -------------------------------------------------------------------- effects
+
+## Turns a simulation event into particles, rings and labels.
+func handle(ev: Dictionary) -> void:
+	var w := world
+	var pal := w.asteroid.palette
+	var tile: int = ev.get("tile", 0)
+	var cx := tile % W + 0.5
+	var cy := tile / W + 0.5
+	match ev.e:
+		"dig":
+			var hard: bool = ev.was == C.HARD
+			fx.burst(cx, cy, 9 if hard else 6, Color("#8d7f9c") if hard else pal.rim, 2.2, 0.13)
+			if hard:
+				fx.shake = maxf(fx.shake, 0.12)
+		"breach":
+			fx.burst(cx, cy, 6, CYAN, 2.4, 0.12)
+			fx.shake = maxf(fx.shake, 0.1)
+		"ore":
+			fx.ring(cx, cy, 0.2, 0.8, S.ORE_COLORS[ev.kind], 0.35, 0.08)
+		"bank":
+			var kind: int = ev.kind
+			fx.label(
+				w.entrance % W + 0.5 + (randf() - 0.5) * 2.5, w.entrance / W - 3.1,
+				"+%d" % C.ORE_VALUE[kind], S.ORE_COLORS[kind], 0.85 + kind * 0.15)
+		"eat":
+			fx.burst(cx, cy, 5, Color("#dccbbd"), 1.5, 0.08)
+		"amber":
+			fx.label(cx, cy - 0.6, "+%d amber" % ev.amount, S.AMBER, 1.0)
+			fx.burst(cx, cy, 10, S.AMBER, 3.0, 0.12)
+		"wake":
+			var n := w.nests[ev.nest]
+			var nx := n.center % W + 0.5
+			var ny := n.center / W + 0.5
+			fx.shake = maxf(fx.shake, 0.8 if ev.breached else 0.5)
+			fx.ring(nx, ny, 1.0, 6.0, CYAN, 0.8, 0.2)
+			fx.ring(nx, ny, 0.5, 4.0, Color("#bfffe4"), 0.6, 0.12)
+			fx.label(nx, ny - 2.0, "BREACHED!" if ev.breached else "AWAKE!", Color("#7dffd0"), 1.25, 1.6)
+		"connect":
+			_route_until[ev.nest] = time + 4.0
+		"cleared":
+			var n := w.nests[ev.nest]
+			var nx := n.center % W + 0.5
+			var ny := n.center / W + 0.5
+			fx.ring(nx, ny, 0.5, 3.5, S.AMBER, 0.7, 0.16)
+			fx.label(nx, ny - 1.6, "Nest cleared", S.AMBER, 1.05, 1.6)
+		"shot":
+			var from: int = ev.from
+			var tx: float = ev.x / UNIT + 0.5
+			var ty: float = ev.y / UNIT + 0.5
+			var fy := from / W + (1.0 if ev.gun else 0.5)
+			fx.tracer(from % W + 0.5, fy, tx, ty, Color("#fff1b0"), 0.11 if ev.gun else 0.13, 0.09)
+			fx.burst(tx, ty, 2, S.FLASH, 1.6, 0.07, 0.2)
+		"zap":
+			var reach: float = ev.range
+			fx.ring(cx, cy, 0.3, reach + 0.5, Color("#ffe66b"), 0.25, 0.1)
+			for j in 4:
+				var a := randf() * TAU
+				fx.bolt(cx, cy, cx + cos(a) * reach, cy + sin(a) * reach, Color("#fff8c4"))
+		"spit":
+			var to: int = ev.to
+			var green := Color("#b6ff7a")
+			fx.tracer(ev.x / UNIT + 0.5, ev.y / UNIT + 0.5, to % W + 0.5, to / W + 0.5, green, 0.14, 0.18)
+			fx.burst(to % W + 0.5, to / W + 0.5, 4, green, 1.5, 0.08, 0.3)
+		"die":
+			var def := Content.enemy(ev.def)
+			var x: float = ev.x / UNIT + 0.5
+			var y: float = ev.y / UNIT + 0.5
+			fx.burst(x, y, roundi(4 + def.size * 8), def.body, 3.0, def.size * 0.16)
+			fx.ring(x, y, def.size * 0.3, def.size * 1.2, def.accent, 0.25, 0.08)
+		"hull":
+			fx.shake = maxf(fx.shake, 0.3)
+			fx.burst(w.entrance % W + 0.5, w.entrance / W - 0.1, 4, S.ORANGE, 3.0, 0.1)
+		"gas":
+			fx.shake = maxf(fx.shake, 0.7)
+			fx.ring(cx, cy, 0.4, 2.6, S.GAS, 0.5, 0.25)
+			fx.burst(cx, cy, 22, S.GAS, 5.0, 0.18, 0.7)
+			fx.label(cx, cy - 1.2, "GAS!", Color("#d8c2ff"), 1.1)
+		"collapse":
+			fx.shake = maxf(fx.shake, 0.9)
+			for t: int in ev.tiles:
+				fx.burst(t % W + 0.5, t / W + 0.5, 10, pal.rim, 4.0, 0.16, 0.6)
+				fx.ring(t % W + 0.5, t / W + 0.5, 0.2, 1.4, Color("#ffd9a8"), 0.4, 0.14)
+		"built":
+			fx.ring(cx, cy, 0.2, 0.9, S.YELLOW, 0.3, 0.08)
+		"devlost", "botlost":
+			fx.burst(cx, cy, 12, S.ORANGE, 3.5, 0.13)
+			fx.ring(cx, cy, 0.3, 1.5, S.YELLOW, 0.4, 0.12)
+		"scan":
+			var radius: float = ev.radius
+			fx.ring(cx, cy, 0.5, radius + 0.5, Color("#9fe7ff"), 0.7, 0.14)
+			fx.ring(cx, cy, 0.2, radius * 0.6, Color("#d6f6ff"), 0.5, 0.08)
+
+
+# ---------------------------------------------------------------------- frame
+
+func _mover(m: World.Mover) -> Vector2:
+	var at := Vector2(m.tile % W + 0.5, m.tile / W + 0.5)
+	if m.next >= 0:
+		at += Vector2(m.next % W - m.tile % W, m.next / W - m.tile / W) * (m.prog / UNIT)
+	return at
+
+
+## Works out where each sleeper's body segments are, from the trail it left.
+func _update_poses() -> void:
+	var w := world
+	_poses.clear()
+	var alive := {}
+	# Big ones first, so they are not drawn over a swarm.
+	var order := w.enemies.duplicate()
+	order.sort_custom(func(a: World.Enemy, b: World.Enemy) -> bool:
+		return a.def.size > b.def.size if a.def.size != b.def.size else a.id < b.id)
+	for e: World.Enemy in order:
+		alive[e.id] = true
+		var jitter := Vector2(((e.id * 37) % 7 - 3) * 0.045, ((e.id * 53) % 7 - 3) * 0.045)
+		var at := _mover(e) + jitter
+		var trail: Dictionary = _trails.get(e.id, {})
+		if trail.is_empty():
+			trail = {"pts": PackedVector2Array(), "hp": e.hp, "hurt": 0.0}
+			_trails[e.id] = trail
+		var trail_pts: PackedVector2Array = trail.pts
+		if trail_pts.is_empty() or absf(trail_pts[0].x - at.x) + absf(trail_pts[0].y - at.y) > 0.04:
+			trail_pts.insert(0, at)
+			if trail_pts.size() > 80:
+				trail_pts.resize(80)
+			trail.pts = trail_pts
+		if e.hp < trail.hp:
+			trail.hurt = time + 0.08
+		trail.hp = e.hp
+
+		var def := e.def
+		var spacing := def.size * 0.42
+		var pts := PackedVector2Array([at])
+		var acc := 0.0
+		var seg := 1
+		for i in range(1, trail_pts.size()):
+			if seg >= def.segments:
+				break
+			acc += trail_pts[i].distance_to(trail_pts[i - 1])
+			if acc >= seg * spacing:
+				pts.append(trail_pts[i])
+				seg += 1
+		while pts.size() < def.segments:
+			pts.append(pts[pts.size() - 1])
+		var age := w.tick - e.acted
+		_poses.append({
+			"def": def, "pts": pts, "dir": Vector2(C.DX[e.dir], C.DY[e.dir]), "t": time + e.id,
+			"attack": 1.0 - age / 8.0 if age < 8 else 0.0, "hurt": trail.hurt > time, "slowed": e.slowed,
+			"at": at, "hp": float(e.hp) / def.health,
+		})
+	if _trails.size() > alive.size():
+		for id: int in _trails.keys():
+			if not alive.has(id):
+				_trails.erase(id)
+
+
+## Follows the rig field downhill from a tile, for the wake-route line.
+func _route(from: int) -> Array[int]:
+	var dist := world.rig_all
+	var out: Array[int] = [from]
+	var t := from
+	while dist[t] > 0 and dist[t] < C.INF and out.size() < N:
+		var best := -1
+		for d in 4:
+			var n := C.nb(t, d)
+			if n >= 0 and dist[n] < dist[t] and (best < 0 or dist[n] < dist[best]):
+				best = n
+		if best < 0:
+			break
+		out.append(best)
+		t = best
+	return out
+
+
+## Splits a list of tiles into unbroken lines through their centers.
+static func _runs(tiles: Array[int]) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var run := PackedVector2Array()
+	for i in tiles.size():
+		if i > 0 and C.manhattan(tiles[i], tiles[i - 1]) != 1:
+			out.append(run)
+			run = PackedVector2Array()
+		run.append(Vector2(tiles[i] % W + 0.5, tiles[i] / W + 0.5))
+	out.append(run)
+	return out
+
+
+func _paint_actors_layer() -> void:
+	if world == null:
+		return
+	_pen.begin(_actors, origin + _shake, tile_px)
+	_paint_actors(_pen, true)
+
+
+func _paint_actors(p: Pen, with_labels: bool) -> void:
+	var w := world
+	var t := time
+
+	# Sleeper routes: where a waking nest is digging, and the road it will take.
+	for nest in w.nests:
+		var active := nest.state == World.STIRRING
+		if nest.state == World.AWAKE:
+			active = sticky_routes or _route_until.get(nest.id, 0.0) > t
+		if not active:
+			continue
+		var line: Array[int] = [nest.center]
+		for b in w.breaches:
+			if b.nest == nest.id:
+				line.append_array(b.path.slice(b.at))
+				break
+		var from := line[line.size() - 1]
+		if w.rig_all[from] < C.INF:
+			line.append_array(_route(from))
+		else:
+			for d in 4:
+				var n := C.nb(from, d)
+				if n >= 0 and w.rig_all[n] < C.INF:
+					line.append_array(_route(n))
+					break
+		p.alpha = 0.5 + 0.3 * sin(t * 8.0)
+		for run in _runs(line):
+			p.dashes(run, 0.3, 0.45, -t * 3.0, CYAN, 0.22)
+		p.alpha = 1.0
+	for b in w.breaches:
+		if b.nest >= 0 or b.at >= b.path.size():
+			continue
+		for run in _runs(b.path.slice(b.at)):
+			p.dashes(run, 0.3, 0.45, -t * 3.0, CYAN, 0.2)
+
+	# The plan: a dotted path the drill will dig in order.
+	if not w.plan.is_empty():
+		p.alpha = 0.55
+		for run in _runs(w.plan):
+			_dots(p, run, 0.34, 0.0, 0.06, S.YELLOW)
+		for tile in w.plan:
+			p.circle(tile % W + 0.5, tile / W + 0.5, 0.13, S.YELLOW)
+		p.alpha = 1.0
+	if not stroke.is_empty():
+		var pale := Color("#fff3ae")
+		for run in _runs(stroke):
+			_dots(p, run, 0.38, -t * 2.0, 0.1, pale)
+		var head := stroke[stroke.size() - 1]
+		p.circle(head % W + 0.5, head / W + 0.5, 0.3 + sin(t * 10.0) * 0.05, pale)
+
+	# Loose ore waiting for a hauler.
+	if w.loose_count > 0:
+		var loose := w.loose
+		for i in N:
+			if loose[i] != 0:
+				S.ore_gem(p, i % W + 0.5, i / W + 0.55 + sin(t * 3.0 + i) * 0.05, loose[i], 0.24, t)
+
+	# Sleeping and stirring nests.
+	for nest in w.nests:
+		if nest.state > World.STIRRING or (nest.state == World.DORMANT and w.revealed[nest.center] == 0):
+			continue
+		var nx := nest.center % W + 0.5
+		var ny := nest.center / W + 0.5
+		S.nest_pod(p, nx, ny, t, nest.core, nest.state == World.STIRRING)
+		if nest.state == World.DORMANT:
+			_zzz(p, nx + 0.9, ny - 1.4, t)
+
+	# Foam fields under everything that walks.
+	for d in w.devices:
+		if d.def.kind == Content.KIND_SLOW and d.build == 0:
+			p.circle(d.tile % W + 0.5, d.tile / W + 0.5, d.def.reach + 0.5, Color(1.0, 0.97, 0.9, 0.08))
+	for d in w.devices:
+		_paint_device(p, d, t)
+
+	# The tile being dug.
+	var drill := w.drill()
+	if drill.alive and drill.dig >= 0 and drill.dig_need > 0:
+		p.arc(
+			drill.dig % W + 0.5, drill.dig / W + 0.5, 0.36,
+			-PI / 2.0, -PI / 2.0 + float(drill.dig_prog) / drill.dig_need * TAU, S.YELLOW, 0.14)
+
+	for b in w.bots:
+		if not b.alive:
+			continue
+		var at := _mover(b)
+		if b.drill:
+			S.drill_bot(p, at.x, at.y, C.DX[b.dir], C.DY[b.dir], b.dig >= 0, t)
+		else:
+			S.hauler(p, at.x, at.y, C.DX[b.dir], b.cargo, t)
+		if b.hp < b.hp_max:
+			_bar(p, at.x, at.y - 0.6, 0.7, float(b.hp) / b.hp_max, S.ORANGE)
+
+	for pose in _poses:
+		var def: Content.EnemyDef = pose.def
+		S.enemy(p, def, pose.pts, pose.dir, pose.t, pose.attack, pose.hurt, pose.slowed)
+		if pose.hp < 1.0:
+			var at: Vector2 = pose.at
+			_bar(p, at.x, at.y - def.size * 0.5 - 0.25, maxf(0.5, def.size), pose.hp, Color("#7dffd0"))
+
+	# The rig, on the surface above its shaft.
+	var ex := w.entrance % W + 0.5
+	var ey := float(w.entrance / W)
+	var thrust := 0.0
+	if w.liftoff >= 0:
+		thrust = 0.3 + 0.7 * (1.0 - float(w.liftoff) / w.mods.lift_ticks)
+	elif lift > 0.0:
+		thrust = 1.0
+	var gun_angle := 0.0
+	if w.tick - w.gun_fired < 12:
+		gun_angle = atan2(w.gun_aim_y / UNIT + 0.5 - (ey - 1.05), w.gun_aim_x / UNIT + 0.5 - ex) - PI / 2.0
+	S.rig(p, ex, ey, {
+		"t": t,
+		"hull_frac": float(w.hull) / w.hull_max,
+		"gun_flash": 1.0 if w.tick - w.gun_fired < 4 else 0.0,
+		"gun_angle": gun_angle,
+		"thrust": thrust,
+		"lift": lift * lift * 40.0,
+		"alarm": w.hull * 10 < w.hull_max * 3 and sin(t * 8.0) > 0.0,
+	})
+
+	fx.draw(p)
+
+	# Selection and range previews.
+	if selected >= 0:
+		var def: Content.DeviceDef = null
+		if armed != "":
+			def = Content.device(armed)
+		elif w.device_at[selected] >= 0:
+			def = w.devices[w.device_at[selected]].def
+		if def != null:
+			_range_preview(p, selected, def)
+		var g := 0.08 + sin(t * 6.0) * 0.04
+		p.path(Pen.rrect(selected % W - g, selected / W - g, 1 + g * 2, 1 + g * 2, 0.25), Color.WHITE, 0.1, true)
+
+	if with_labels:
+		fx.draw_labels(p, 11.0 * dpr)
+
+
+static func _dots(p: Pen, run: PackedVector2Array, gap: float, phase: float, r: float, color: Color) -> void:
+	var pos := fposmod(phase, gap)
+	for i in run.size() - 1:
+		var a := run[i]
+		var b := run[i + 1]
+		var length := a.distance_to(b)
+		var d := gap - pos if pos > 0.0 else 0.0
+		while d < length:
+			var at := a.lerp(b, d / length)
+			p.circle(at.x, at.y, r, color)
+			d += gap
+		pos = fposmod(pos + length, gap)
+
+
+func _zzz(p: Pen, x: float, y: float, t: float) -> void:
+	for j in 2:
+		var f := fmod(t * 0.5 + j * 0.5, 1.0)
+		var z := 0.22 + f * 0.2
+		var zx := x + f * 0.7
+		var zy := y - f * 1.1
+		p.alpha = 1.0 - f
+		p.path(PackedVector2Array([
+			Vector2(zx - z, zy - z), Vector2(zx + z, zy - z), Vector2(zx - z, zy + z), Vector2(zx + z, zy + z),
+		]), Color("#7dffd0"), 0.09)
+	p.alpha = 1.0
+
+
+func _bar(p: Pen, x: float, y: float, width: float, frac: float, color: Color) -> void:
+	p.rect(x - width / 2.0 - 0.04, y - 0.09, width + 0.08, 0.18, S.OUTLINE)
+	p.rect(x - width / 2.0, y - 0.05, width * clampf(frac, 0.0, 1.0), 0.1, color)
+
+
+func _paint_device(p: Pen, d: World.Device, t: float) -> void:
+	var w := world
+	var x := d.tile % W + 0.5
+	var y := d.tile / W + 0.5
+	var building := d.build > 0
+	var total := maxi(1, (d.def.build_ticks * w.mods.build_pct) / 100)
+	var kind := d.def.kind
+	if building and kind != Content.KIND_CHARGE:
+		p.alpha = 0.55
+	var flash := 1.0 if w.tick - d.fired < 3 else 0.0
+	match kind:
+		Content.KIND_LANE:
+			var angle := PI / 2.0
+			if w.tick - d.fired < C.TPS:
+				angle = atan2(d.aim_y / UNIT + 0.5 - y, d.aim_x / UNIT + 0.5 - x)
+			else:
+				var best := 0
+				for j in range(1, 4):
+					if d.lanes[j] > d.lanes[best]:
+						best = j
+				angle = atan2(C.DY[best], C.DX[best]) + sin(t * 1.5 + d.id) * 0.15
+			S.sentry(p, x, y, angle, flash)
+		Content.KIND_AREA:
+			S.coil(p, x, y, t, flash)
+		Content.KIND_DOOR:
+			S.door(p, x, y, float(d.hp) / d.hp_max)
+		Content.KIND_SLOW:
+			S.foam(p, x, y, t)
+		_:
+			S.charge(p, x, y, t, 1.0 - float(d.build) / total)
+	p.alpha = 1.0
+	if building:
+		p.arc(
+			x, y, 0.52, -PI / 2.0, -PI / 2.0 + (1.0 - float(d.build) / total) * TAU,
+			S.RED if kind == Content.KIND_CHARGE else S.YELLOW, 0.1)
+	elif d.hp < d.hp_max:
+		_bar(p, x, y - 0.62, 0.8, float(d.hp) / d.hp_max, S.YELLOW)
+
+
+func _range_preview(p: Pen, tile: int, def: Content.DeviceDef) -> void:
+	var w := world
+	var x := tile % W + 0.5
+	var y := tile / W + 0.5
+	var wash := Color(1.0, 0.82, 0.25, 0.22)
+	match def.kind:
+		Content.KIND_LANE:
+			for d in 4:
+				var at := tile
+				for j in def.reach + w.mods.sentry_range:
+					at = C.nb(at, d)
+					if at < 0 or w.tiles[at] != C.OPEN:
+						break
+					if w.device_at[at] >= 0 and w.devices[w.device_at[at]].def.kind == Content.KIND_DOOR:
+						break
+					p.rect(at % W + 0.1, at / W + 0.1, 0.8, 0.8, wash)
+		Content.KIND_AREA, Content.KIND_SLOW:
+			var reach := def.reach + 0.5 + (w.mods.coil_range if def.kind == Content.KIND_AREA else 0)
+			p.circle(x, y, reach, wash)
+			p.ring(x, y, reach, Color(1.0, 0.82, 0.25, 0.7), 0.07)
+		Content.KIND_CHARGE:
+			var red := Color(1.0, 0.35, 0.3, 0.3)
+			var shown := 0
+			p.rect(x - 0.5, y - 0.5, 1, 1, red)
+			for d in 4:
+				var n := C.nb(tile, d)
+				if shown < def.collapse - 1 and n >= 0 and w.tiles[n] == C.OPEN:
+					p.rect(n % W, n / W, 1, 1, red)
+					shown += 1
+
+
+# ---------------------------------------------------------------------- loupe
+
+func _loupe_radius() -> float:
+	return 46.0 * dpr
+
+
+func _loupe_center() -> Vector2:
+	var r := _loupe_radius()
+	var finger: Vector2 = loupe.at * dpr
+	var c := finger - Vector2(0, 92.0 * dpr)
+	if c.y < r + 6.0:
+		# No room above the finger: move the loupe to the side.
+		c.y = maxf(r + 6.0, finger.y)
+		c.x += (1.0 if c.x < _px_size.x / 2.0 else -1.0) * 100.0 * dpr
+	c.x = clampf(c.x, r + 4.0, _px_size.x - r - 4.0)
+	return c
+
+
+func _paint_loupe_mask() -> void:
+	if loupe != null:
+		_loupe_mask.draw_circle(_loupe_center(), _loupe_radius(), Color.WHITE, true, -1.0, true)
+
+
+func _paint_loupe_rock() -> void:
+	if loupe == null:
+		return
+	var r := _loupe_radius()
+	var c := _loupe_center()
+	var src := 6.5 * tile_px
+	var focus: Vector2 = origin + loupe.tile * tile_px
+	var dest := Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0)
+	_loupe_rock.draw_rect(dest, SPACE)
+	_loupe_rock.draw_texture_rect_region(
+		_viewport.get_texture(), dest, Rect2(focus - Vector2(src, src) / 2.0, Vector2(src, src)))
+
+
+func _paint_loupe_actors() -> void:
+	if loupe == null or world == null:
+		return
+	var zoom := _loupe_radius() * 2.0 / 6.5
+	var pen := Pen.new()
+	pen.font = _pen.font
+	pen.begin(_loupe_actors, _loupe_center() - loupe.tile * zoom, zoom)
+	_paint_actors(pen, false)
+
+
+func _paint_loupe_rim() -> void:
+	if loupe == null:
+		return
+	var c := _loupe_center()
+	var r := _loupe_radius()
+	_loupe_rim.draw_circle(c, r, S.OUTLINE, false, 5.0 * dpr, true)
+	_loupe_rim.draw_circle(c, r, Color.WHITE, false, 2.0 * dpr, true)

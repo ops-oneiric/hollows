@@ -1,0 +1,412 @@
+extends RefCounted
+## Every sprite is drawn by code, in tile units (1 = one grid tile), so the
+## same art scales from a small phone to an iPad. The look is flat shapes,
+## chunky dark outlines and big eyes: warm orange and yellow for the player's
+## equipment, cool green and cyan for sleepers. Friend and foe never share a hue.
+
+const Pen = preload("res://game/pen.gd")
+const Content = preload("res://sim/content.gd")
+
+const OUTLINE := Pen.OUTLINE
+const LW := Pen.LW
+const ORANGE := Color("#ff9a3c")
+const ORANGE_DARK := Color("#d96a1d")
+const YELLOW := Color("#ffd23f")
+const METAL := Color("#544c66")
+const METAL_LIGHT := Color("#cfc8dc")
+const AMBER := Color("#ffb300")
+const GAS := Color("#b98cff")
+const WHITE := Color.WHITE
+const RED := Color("#ff5a4d")
+const RED_DARK := Color("#7a2a26")
+const FLASH := Color("#fff6c9")
+const ORE_COLORS: Array[Color] = [Color.BLACK, Color("#dccbbd"), Color("#7b93ff"), Color("#fff3ae")]
+const ORE_SHADE: Array[Color] = [Color.BLACK, Color("#8f7a6c"), Color("#3c4fd0"), Color("#ff8ad8")]
+
+# Shapes that never change are built once.
+static var _hull := PackedVector2Array()
+static var _hull_belly: Array[PackedVector2Array] = []
+static var _hull_stripes: Array[PackedVector2Array] = []
+static var _hull_shine: Array[PackedVector2Array] = []
+static var _door_plate := PackedVector2Array()
+static var _door_stripes: Array[PackedVector2Array] = []
+
+
+static func eye(p: Pen, x: float, y: float, r: float, look_x: float, look_y: float, lid: float = 0.0) -> void:
+	p.blob(x, y, r, WHITE, LW * 0.7)
+	p.circle(x + look_x * r * 0.4, y + look_y * r * 0.4, r * 0.52, OUTLINE)
+	if lid > 0.0:
+		# An angry or sleepy eyelid: a filled chord across the top of the eye.
+		p.fill(Pen.arc_points(x, y, r * 1.05, PI * (1.05 + lid * 0.2), PI * (1.95 - lid * 0.2), 8), OUTLINE)
+
+
+# ------------------------------------------------------------------------ ore
+
+## Ore differs by shape as well as color: nugget, diamond, star.
+static func ore_gem(p: Pen, x: float, y: float, kind: int, r: float, t: float = 0.0) -> void:
+	p.push()
+	p.move(x, y)
+	if kind == 1:
+		p.turn(0.3)
+		p.shape(Pen.rrect(-r, -r * 0.8, r * 2.0, r * 1.6, r * 0.45), ORE_COLORS[1], LW * 0.8)
+		p.fill(PackedVector2Array([
+			Vector2(-r * 0.2, 0), Vector2(r * 0.7, 0), Vector2(r * 0.7, r * 0.35), Vector2(-r * 0.2, r * 0.35),
+		]), ORE_SHADE[1], false)
+	elif kind == 2:
+		p.shape(PackedVector2Array([
+			Vector2(0, -r * 1.2), Vector2(r, 0), Vector2(0, r * 1.2), Vector2(-r, 0),
+		]), ORE_COLORS[2], LW * 0.8)
+		p.fill(PackedVector2Array([Vector2(0, -r * 1.05), Vector2(r * 0.82, 0), Vector2(0, 0)]), Color("#b9c6ff"), false)
+	else:
+		var pulse := 1.0 + 0.08 * sin(t * 4.0 + x * 3.0)
+		var star := PackedVector2Array()
+		for i in 10:
+			var a := i / 10.0 * TAU - PI / 2.0
+			var rad := (r * 0.55 if i % 2 == 1 else r * 1.3) * pulse
+			star.append(Vector2(cos(a) * rad, sin(a) * rad))
+		p.alpha *= 0.35
+		p.fill(star, ORE_SHADE[3], false)
+		p.alpha /= 0.35
+		p.zoom(0.8)
+		p.shape(star, ORE_COLORS[3], LW)
+	p.pop()
+
+
+static func amber_gem(p: Pen, x: float, y: float, r: float) -> void:
+	p.push()
+	p.move(x, y)
+	p.shape(PackedVector2Array([
+		Vector2(-r * 0.6, -r), Vector2(r * 0.6, -r), Vector2(r, 0), Vector2(0, r * 1.1), Vector2(-r, 0),
+	]), AMBER)
+	p.fill(PackedVector2Array([
+		Vector2(-r * 0.45, -r * 0.85), Vector2(r * 0.45, -r * 0.85), Vector2(0, -r * 0.25),
+	]), Color("#ffe08a"), false)
+	p.pop()
+
+
+# ----------------------------------------------------------------------- bots
+
+static func drill_bot(p: Pen, x: float, y: float, dir_x: float, dir_y: float, digging: bool, t: float) -> void:
+	p.push()
+	var shake := 0.04 if digging else 0.0
+	p.move(x + sin(t * 60.0) * shake, y + cos(t * 47.0) * shake)
+	p.push()
+	p.turn(atan2(dir_y, dir_x))
+	# Treads.
+	p.shape(Pen.rrect(-0.34, -0.42, 0.62, 0.2, 0.08), METAL, LW * 0.7)
+	p.shape(Pen.rrect(-0.34, 0.22, 0.62, 0.2, 0.08), METAL, LW * 0.7)
+	# Drill bit: a striped cone that spins while digging.
+	var cone := PackedVector2Array([Vector2(0.2, -0.26), Vector2(0.78, 0), Vector2(0.2, 0.26)])
+	p.fill(cone, METAL_LIGHT, false)
+	var spin := fmod(t * 9.0, 0.2) if digging else 0.0
+	for j in range(-1, 5):
+		var stripe := PackedVector2Array([Vector2(0.14 + j * 0.2 + spin, -0.3), Vector2(0.3 + j * 0.2 + spin, 0.3)])
+		for part in Geometry2D.intersect_polyline_with_polygon(stripe, cone):
+			p.path(part, METAL, 0.07)
+	p.path(cone, OUTLINE, LW, true)
+	p.pop()
+	# Body.
+	p.blob(0, 0, 0.36, ORANGE)
+	p.arc(-0.06, -0.1, 0.2, PI, PI * 1.7, Color("#ffd3a1"), 0.07)
+	var ex := dir_x * 0.1
+	var ey := dir_y * 0.1
+	eye(p, -0.14 + ex, -0.04 + ey, 0.13, dir_x, dir_y)
+	eye(p, 0.14 + ex, -0.04 + ey, 0.13, dir_x, dir_y)
+	p.pop()
+
+
+static func hauler(p: Pen, x: float, y: float, dir_x: float, cargo: Array[int], t: float) -> void:
+	p.push()
+	p.move(x, y + sin(t * 12.0 + x) * 0.015)
+	var face := -1.0 if dir_x < 0.0 else 1.0
+	# Wheels.
+	p.blob(-0.22, 0.26, 0.13, METAL, LW * 0.7)
+	p.blob(0.22, 0.26, 0.13, METAL, LW * 0.7)
+	# Cargo sits in the hopper.
+	for i in mini(cargo.size(), 8):
+		ore_gem(p, -0.2 + (i % 4) * 0.13, -0.3 - (i / 4) * 0.14, cargo[i], 0.11, t)
+	p.shape(Pen.rrect(-0.4, -0.22, 0.8, 0.46, 0.14), YELLOW)
+	p.rect(-0.3, -0.16, 0.6, 0.07, Color("#fff1a8"))
+	eye(p, face * 0.2, 0.02, 0.11, face, 0)
+	eye(p, face * -0.02, 0.02, 0.11, face, 0)
+	p.pop()
+
+
+# ------------------------------------------------------------------------ rig
+
+static func _build_hull() -> void:
+	_hull = PackedVector2Array([Vector2(-1.5, -1.2), Vector2(-1.75, -2.2)])
+	_hull.append_array(Pen.curve(Vector2(-1.75, -2.2), Vector2(-1.7, -3.5), Vector2(0, -3.55), 10))
+	_hull.append_array(Pen.curve(Vector2(0, -3.55), Vector2(1.7, -3.5), Vector2(1.75, -2.2), 10))
+	_hull.append(Vector2(1.5, -1.2))
+	var band := PackedVector2Array([Vector2(-2, -1.75), Vector2(2, -1.75), Vector2(2, -1.15), Vector2(-2, -1.15)])
+	_hull_belly = Geometry2D.intersect_polygons(_hull, band)
+	for j in range(-5, 6):
+		var stripe := PackedVector2Array([
+			Vector2(j * 0.5, -1.72), Vector2(j * 0.5 + 0.25, -1.72), Vector2(j * 0.5 + 0.05, -1.4), Vector2(j * 0.5 - 0.2, -1.4),
+		])
+		_hull_stripes.append_array(Geometry2D.intersect_polygons(_hull, stripe))
+	_hull_shine = Geometry2D.intersect_polygons(_hull, Pen.ellipse(-0.7, -3.0, 0.7, 0.28, -0.4))
+
+
+## The lander. (x, y) is the top center of the entrance tile.
+## `pose` holds t, hull_frac, gun_flash, gun_angle, thrust, lift and alarm.
+static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
+	if _hull.is_empty():
+		_build_hull()
+	var t: float = pose.t
+	var thrust: float = pose.thrust
+	p.push()
+	p.move(x + (sin(t * 70.0) * 0.03 * thrust if thrust > 0.0 else 0.0), y - pose.lift)
+	# Legs and feet.
+	for s: float in [-1.0, 1.0]:
+		p.line(s * 1.1, -1.2, s * 2.1, -0.12, OUTLINE, 0.3)
+		p.line(s * 1.1, -1.2, s * 2.1, -0.12, METAL_LIGHT, 0.14)
+		p.shape(Pen.rrect(s * 2.1 - 0.42, -0.2, 0.84, 0.22, 0.1), METAL)
+	# Thruster bells and flame.
+	for s: float in [-0.8, 0.8]:
+		if thrust > 0.0:
+			var length := (0.7 + sin(t * 40.0 + s) * 0.2) * thrust
+			var outer := PackedVector2Array([Vector2(s - 0.22, -0.9)])
+			outer.append_array(Pen.curve(Vector2(s - 0.22, -0.9), Vector2(s, -0.9 + length * 2.2), Vector2(s + 0.22, -0.9)))
+			p.fill(outer, YELLOW)
+			var inner := PackedVector2Array([Vector2(s - 0.12, -0.9)])
+			inner.append_array(Pen.curve(Vector2(s - 0.12, -0.9), Vector2(s, -0.9 + length * 1.3), Vector2(s + 0.12, -0.9)))
+			p.fill(inner, WHITE)
+		p.shape(PackedVector2Array([
+			Vector2(s - 0.2, -1.25), Vector2(s + 0.2, -1.25), Vector2(s + 0.32, -0.88), Vector2(s - 0.32, -0.88),
+		]), METAL)
+	# Gun under the hull, pointing into the shaft.
+	p.push()
+	p.move(0, -1.05)
+	p.turn(pose.gun_angle)
+	p.shape(Pen.rrect(-0.13, 0, 0.26, 0.85, 0.08), METAL_LIGHT)
+	if pose.gun_flash > 0.0:
+		p.circle(0, 1.0, 0.3 * pose.gun_flash, FLASH)
+	p.pop()
+	# Hull, with a belly stripe and a highlight.
+	p.fill(_hull, ORANGE, false)
+	for part in _hull_belly:
+		p.fill(part, ORANGE_DARK, false)
+	for part in _hull_stripes:
+		p.fill(part, YELLOW, false)
+	for part in _hull_shine:
+		p.fill(part, Color(1, 1, 1, 0.22), false)
+	p.path(_hull, OUTLINE, 0.13, true)
+	# The assistant's window: one big eye that watches the tunnels.
+	var blink := 0.9 if sin(t * 0.9) > 0.985 else 0.0
+	var alarm: bool = pose.alarm
+	p.blob(0, -2.45, 0.62, RED if alarm else Color("#2b2440"), 0.12)
+	p.fill(Pen.ellipse(0, -2.45, 0.4, 0.4 * (1.0 - blink)), Color("#ffe0dc") if alarm else Color("#ffe9a3"))
+	p.circle(0, -2.36, 0.17 * (1.0 - blink), OUTLINE)
+	# Antenna with a blinking light.
+	p.line(1.0, -3.3, 1.35, -4.25, OUTLINE, 0.09)
+	p.blob(1.37, -4.3, 0.15, RED if sin(t * 5.0) > 0.0 else RED_DARK, 0.07)
+	# Damage: scorch marks as the hull drops.
+	var scorch := Color(0.09, 0.05, 0.07, 0.55)
+	if pose.hull_frac < 0.6:
+		p.circle(-1.05, -1.95, 0.22, scorch)
+	if pose.hull_frac < 0.3:
+		p.circle(1.0, -2.7, 0.3, scorch)
+	p.pop()
+
+
+# -------------------------------------------------------------------- devices
+
+static func sentry(p: Pen, x: float, y: float, angle: float, flash: float) -> void:
+	p.push()
+	p.move(x, y)
+	p.blob(0, 0, 0.4, METAL)
+	p.turn(angle)
+	p.shape(Pen.rrect(0.05, -0.11, 0.58, 0.22, 0.06), METAL_LIGHT)
+	if flash > 0.0:
+		p.circle(0.78, 0, 0.26 * flash, FLASH)
+	p.blob(0, 0, 0.25, ORANGE)
+	p.blob(0, 0, 0.09, YELLOW, 0.05)
+	p.pop()
+
+
+static func coil(p: Pen, x: float, y: float, t: float, flash: float) -> void:
+	p.push()
+	p.move(x, y)
+	p.blob(0, 0, 0.4, METAL)
+	p.arc(0, 0, 0.26, t * 2.0, t * 2.0 + PI * 1.4, ORANGE, 0.09)
+	p.blob(0, 0, 0.15 + flash * 0.08, WHITE if flash > 0.0 else YELLOW, 0.06)
+	p.pop()
+
+
+static func door(p: Pen, x: float, y: float, hp_frac: float) -> void:
+	if _door_plate.is_empty():
+		_door_plate = Pen.rrect(-0.5, -0.5, 1, 1, 0.14)
+		for j in range(-3, 4):
+			var stripe := PackedVector2Array([
+				Vector2(j * 0.36, -0.5), Vector2(j * 0.36 + 0.18, -0.5), Vector2(j * 0.36 - 0.32, 0.5), Vector2(j * 0.36 - 0.5, 0.5),
+			])
+			_door_stripes.append_array(Geometry2D.intersect_polygons(_door_plate, stripe))
+	p.push()
+	p.move(x, y)
+	p.fill(_door_plate, YELLOW, false)
+	for part in _door_stripes:
+		p.fill(part, OUTLINE, false)
+	p.path(_door_plate, OUTLINE, 0.11, true)
+	p.shape(Pen.rrect(-0.22, -0.22, 0.44, 0.44, 0.1), METAL, 0.06)
+	if hp_frac < 0.66:
+		p.path(PackedVector2Array([Vector2(-0.4, -0.3), Vector2(-0.1, -0.05), Vector2(-0.3, 0.2)]), OUTLINE, 0.06)
+		if hp_frac < 0.33:
+			p.path(PackedVector2Array([Vector2(0.42, 0.35), Vector2(0.15, 0.1), Vector2(0.35, -0.2)]), OUTLINE, 0.06)
+	p.pop()
+
+
+static func foam(p: Pen, x: float, y: float, t: float) -> void:
+	p.push()
+	p.move(x, y)
+	p.blob(0, 0, 0.36, METAL)
+	p.blob(0, 0, 0.22, ORANGE, 0.06)
+	for j in 5:
+		var a := t * 1.5 + j * TAU / 5.0
+		var r := 0.3 + 0.1 * sin(t * 3.0 + j)
+		p.circle(cos(a) * r, sin(a) * r, 0.08, Color("#fff7e6"))
+	p.pop()
+
+
+static func charge(p: Pen, x: float, y: float, t: float, frac: float) -> void:
+	p.push()
+	p.move(x, y)
+	p.shape(Pen.rrect(-0.3, -0.34, 0.6, 0.68, 0.12), Color("#e8502f"))
+	p.rect(-0.26, -0.08, 0.52, 0.16, YELLOW)
+	var fast := 4.0 + frac * 22.0
+	p.blob(0, -0.36, 0.1, WHITE if sin(t * fast) > 0.0 else RED_DARK, 0.05)
+	p.pop()
+
+
+## Small icons for the tray, drawn with the same sprites as the game.
+static func device_icon(p: Pen, id: String, t: float) -> void:
+	match id:
+		"sentry":
+			sentry(p, 0, 0, -0.6, 0)
+		"coil":
+			coil(p, 0, 0, t, 0)
+		"door":
+			door(p, 0, 0, 1)
+		"foam":
+			foam(p, 0, 0, t)
+		_:
+			charge(p, 0, 0.05, 0, 0)
+
+
+# -------------------------------------------------------------------- enemies
+
+## `pts` runs head first, then one point per body segment.
+static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: Vector2, t: float, attack: float, hurt: bool, slowed: bool) -> void:
+	var id := def.id
+	var r := def.size * 0.5
+	var head := pts[0]
+	var perp := Vector2(-dir.y, dir.x)
+	var body := WHITE if hurt else def.body
+	var accent := def.accent
+
+	# Soft glow: sleepers give off their own light.
+	p.circle(head.x, head.y, r * 2.1, Color(def.body, 0.16))
+
+	if id == "screecher":
+		for j in 2:
+			var f := fmod(t * 1.5 + j * 0.5, 1.0)
+			p.ring(head.x, head.y, r * (1.2 + f * 2.0), Color(accent, 1.0 - f), 0.05)
+
+	# Tail to head, so the head draws on top.
+	var count := pts.size()
+	for j in range(count - 1, 0, -1):
+		var s := pts[j]
+		var wob := sin(t * 9.0 + j * 1.3) * r * 0.12
+		var sr := r * (0.92 - float(j) / count * 0.45)
+		# Little legs.
+		var kick := dir * (sin(t * 16.0 + j * 2.0) * sr * 0.5)
+		var a0 := s + perp * sr
+		var a1 := s + perp * (sr + r * 0.4) + kick
+		var b0 := s - perp * sr
+		var b1 := s - perp * (sr + r * 0.4) - kick
+		p.line(a0.x, a0.y, a1.x, a1.y, OUTLINE, LW * 0.8, false)
+		p.line(b0.x, b0.y, b1.x, b1.y, OUTLINE, LW * 0.8, false)
+		p.blob(s.x + perp.x * wob, s.y + perp.y * wob, sr, body)
+
+	var h := head + dir * (attack * r * 0.5)
+	var facing := atan2(dir.y, dir.x)
+
+	if id == "matriarch":
+		# A crown of spines.
+		for j in range(-2, 3):
+			var a := facing + PI + j * 0.45
+			p.shape(PackedVector2Array([
+				h + Vector2.from_angle(a - 0.2) * r * 0.8,
+				h + Vector2.from_angle(a) * r * 1.55,
+				h + Vector2.from_angle(a + 0.2) * r * 0.8,
+			]), accent, LW * 0.8)
+	if id == "sprinter":
+		# Speed streaks.
+		for s: float in [-1.0, 1.0]:
+			var a := h + perp * (r * 0.7 * s) - dir * r
+			var b := h + perp * (r * 0.7 * s) - dir * (r * 2.6)
+			p.line(a.x, a.y, b.x, b.y, Color(accent, 0.7), 0.05, false)
+
+	p.blob(h.x, h.y, r, body)
+
+	if id == "shellback":
+		# An armored dome over the front.
+		var dome := Pen.arc_points(h.x, h.y, r * 1.12, facing - 1.25, facing + 1.25, 10)
+		dome.append_array(Pen.arc_points(h.x, h.y, r * 0.55, facing + 1.25, facing - 1.25, 8))
+		p.shape(dome, Color("#0f6f66"))
+		p.arc(h.x, h.y, r * 0.86, facing - 0.9, facing + 0.9, accent, 0.05)
+	elif id == "carrier":
+		# A swollen sac with something moving inside.
+		for j in 5:
+			var a := t * 2.0 + j * 1.3
+			p.circle(h.x + cos(a) * r * 0.45, h.y + sin(a * 1.3) * r * 0.45, r * 0.16, Color(accent, 0.75))
+	else:
+		# Belly highlight.
+		p.arc(h.x - r * 0.2, h.y - r * 0.25, r * 0.5, PI, PI * 1.6, accent, LW * 0.8)
+
+	# Face.
+	var er := r * (0.5 if id == "swarmling" else 0.36)
+	var f := h + dir * (r * 0.3)
+	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" else 0.0
+	if id == "swarmling" or id == "stalker":
+		eye(p, f.x, f.y, er * (1.3 if id == "stalker" else 1.0), dir.x, dir.y, lid)
+	else:
+		var side := perp * (r * 0.42)
+		eye(p, f.x + side.x, f.y + side.y, er, dir.x, dir.y, lid)
+		eye(p, f.x - side.x, f.y - side.y, er, dir.x, dir.y, lid)
+	if id == "gnawer" or id == "matriarch":
+		# Teeth.
+		for s: float in [-1.0, 1.0]:
+			var b := h + dir * (r * 0.85) + perp * (r * 0.3 * s)
+			p.shape(PackedVector2Array([
+				b + perp * (r * 0.16), b + dir * (r * 0.45), b - perp * (r * 0.16),
+			]), WHITE, LW * 0.6)
+	if id == "spitter":
+		var m := h + dir * (r * 1.05)
+		p.blob(m.x, m.y, r * 0.3, accent, LW * 0.7)
+	if id == "rustmite":
+		for s: float in [-1.0, 1.0]:
+			var a := h + perp * (r * 0.6 * s) + dir * (r * 0.6)
+			var b := h + perp * (r * 0.25 * s) + dir * (r * 1.5)
+			p.line(a.x, a.y, b.x, b.y, OUTLINE, LW)
+	if slowed:
+		for j in 3:
+			p.circle(h.x + cos(j * 2.1 + t) * r * 0.8, h.y + sin(j * 2.1 + t) * r * 0.8, r * 0.22, Color(1.0, 0.97, 0.9, 0.8))
+
+
+## A sleeping nest: a pod of eggs that breathes, with one eye half open.
+static func nest_pod(p: Pen, x: float, y: float, t: float, core: bool, stirring: bool) -> void:
+	p.push()
+	p.move(x, y)
+	p.zoom(1.0 + sin(t * (9.0 if stirring else 1.6)) * (0.06 if stirring else 0.03))
+	p.circle(0, 0, 2.0, Color(0.25, 0.88, 0.63, 0.22))
+	p.blob(0, 0, 1.38, Color("#12332f"), 0.12)
+	var eggs := 7 if core else 5
+	for j in eggs:
+		var a := float(j) / eggs * TAU + 0.4
+		var glow := 0.5 + 0.5 * sin(t * 2.0 + j * 1.7)
+		p.blob(cos(a) * 0.78, sin(a) * 0.78, 0.3, Color("#5ff0c0") if glow > 0.5 else Color("#2fb894"), 0.07)
+	p.blob(0, 0, 0.46, Color("#b4ffe6") if core else Color("#7ce8d8"), 0.08)
+	eye(p, 0, 0, 0.3, 0, 0.4, 0.0 if stirring else 1.6)
+	p.pop()

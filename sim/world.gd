@@ -1,0 +1,1742 @@
+extends RefCounted
+## The run simulation: a deterministic state machine on a 36 x 56 grid.
+##
+## Rules of this file:
+##   - Integer math only. No randf, no clocks, no floating point state.
+##   - All change comes from tick_once() or from a logged command passed to
+##     apply().
+##   - A run can be rebuilt exactly from its config and its command log.
+##
+## Nothing in here touches nodes or drawing, so the same code runs in the game
+## and headless for tests and the balance simulation.
+
+const C = preload("res://sim/consts.gd")
+const Content = preload("res://sim/content.gd")
+const Gen = preload("res://sim/gen.gd")
+const Rng = preload("res://sim/rng.gd")
+
+const W := C.W
+const H := C.H
+const N := C.N
+const TPS := C.TPS
+const UNIT := C.UNIT
+const INF := C.INF
+const OPEN := C.OPEN
+
+# Nest states.
+const DORMANT := 0
+const STIRRING := 1
+const AWAKE := 2
+const CLEARED := 3
+
+# Wave strength budget. Each enemy has a cost; a nest spends its budget on
+# enemies its depth allows. These are the main difficulty dials.
+const WAVE_BASE := 10
+const WAVE_PER_DEPTH := 8
+const WAVE_PER_WAVE := 5
+const WAVE_CORE_BONUS := 10
+
+const SCAN_RADIUS := 9
+const SCAN_TICKS := 20 * TPS
+const GAS_DAMAGE := 40
+## Ticks a brood needs to chew through each tile type.
+const BREACH_TICKS: Array[int] = [12, 6, 12, 24, 12, 12, 12, 12, 12, 12, 12]
+## Route cost of each tile type for a breach. 0 means it cannot pass.
+const BREACH_COST: Array[int] = [0, 2, 4, 8, 4, 4, 4, 12, 1, 0, 6]
+
+const BIG := 1 << 30
+
+
+class Mover:
+	var tile: int
+	## Tile being moved into, or -1 when standing.
+	var next: int = -1
+	## Progress toward next, 0..UNIT.
+	var prog: int = 0
+	## Last direction moved (index into DX/DY).
+	var dir: int = 0
+
+
+class Enemy extends Mover:
+	var id: int
+	var def: Content.EnemyDef
+	var hp: int
+	var cd: int
+	var nest: int
+	var spawn_cd: int
+	var slowed: bool = false
+	## Tick of the last attack, for drawing.
+	var acted: int = -99
+
+
+class Device:
+	var id: int
+	var def: Content.DeviceDef
+	var tile: int
+	var hp: int
+	var hp_max: int
+	## Ticks of construction left. A device does nothing until this is zero.
+	var build: int
+	var cd: int = 0
+	## Open tiles visible in each direction (sentries only).
+	var lanes: Array[int] = [0, 0, 0, 0]
+	var aim_x: int = 0
+	var aim_y: int = 0
+	var fired: int = -99
+
+
+class Bot extends Mover:
+	var id: int
+	var drill: bool
+	var hp: int
+	var hp_max: int
+	var alive: bool = true
+	var respawn: int = 0
+	var path: Array[int] = []
+	var wait: int = 0
+	# Drill only.
+	var dig: int = -1
+	var dig_prog: int = 0
+	var dig_need: int = 0
+	# Hauler only.
+	var cargo: Array[int] = []
+	var home: bool = false
+
+
+class Nest:
+	var id: int
+	var tiles: Array[int]
+	var center: int
+	var depth: int
+	var core: bool
+	var state: int = 0
+	var breached: bool = false
+	var queue: Array[String] = []
+	var spawn_cd: int = 0
+	var alive: int = 0
+
+
+class Breach:
+	var path: Array[int]
+	var at: int = 0
+	var prog: int = 0
+	var nest: int
+
+
+## Numbers that upgrades change. Field names match the keys in upgrades.json
+## (written there in camelCase).
+class Mods:
+	var dig_pct: int = 100
+	var hard_ticks: int = 75
+	var tremor_pct: int = 100
+	var drill_hp_pct: int = 100
+	var respawn_ticks: int = 300
+	var scan_radius_pct: int = 100
+	var scan_cd_pct: int = 100
+	var haulers: int = 0
+	var haul_cap_pct: int = 100
+	var haul_speed_pct: int = 100
+	var haul_hp_pct: int = 100
+	var rare_pct: int = 0
+	var damage_pct: int = 100
+	var sentry_range: int = 0
+	var power: int = 0
+	var door_hp_pct: int = 100
+	var coil_range: int = 0
+	var foam_slow_pct: int = 0
+	var build_pct: int = 100
+	var hull_pct: int = 100
+	var gun_cd_pct: int = 100
+	var repair_pct: int = 0
+	var lift_ticks: int = 450
+	var eject_keep_pct: int = 25
+	var window_ticks: int = 18000
+	var amber_pct: int = 100
+
+
+var seed_value: int
+var asteroid_id: String
+var rig_id: String
+var asteroid: Content.AsteroidDef
+var rig: Content.RigDef
+var rng: Rng
+var tick: int = 0
+
+var tiles: PackedByteArray
+## Nest id per tile, or -1. Kept after a chamber opens, for drawing.
+var nest_at: PackedInt32Array
+var revealed: PackedByteArray
+## Loose ore lying on an open tile (an ore kind), or 0.
+var loose: PackedByteArray
+var loose_count: int = 0
+## Stroke id of a planned tile, or 0.
+var planned: PackedInt32Array
+var plan: Array[int] = []
+var stroke_seq: int = 0
+
+var entrance: int
+var top: int
+var bottom: int
+
+## Passable for everyone / passable for enemies (built doors block them).
+var pass_all: PackedByteArray
+var pass_e: PackedByteArray
+## Flow fields: steps to the rig, to loose ore, to a device, to a bot.
+var rig_dist: PackedInt32Array
+var rig_all: PackedInt32Array
+var ore_dist: PackedInt32Array
+var dev_dist: PackedInt32Array
+var bot_dist: PackedInt32Array
+var _tmp_dist: PackedInt32Array
+var _queue: PackedInt32Array
+var dirty_tiles: bool = true
+var dirty_ore: bool = true
+var dirty_dev: bool = true
+var dirty_bots: bool = true
+
+var hull: int
+var hull_max: int
+## Hold value in hundredths of an ore unit.
+var hold_centi: int = 0
+var hold_count: Array[int] = [0, 0, 0, 0]
+var amber: int = 0
+## Tremor in hundredths.
+var tremor: int = 0
+var threshold_idx: int = 0
+var power_spent: int = 0
+var window_left: int
+var liftoff: int = -1
+var recalled: bool = false
+var scan_cd: int = 0
+var gun_cd: int = 0
+
+## "play", "pick" or "over".
+var phase: String = "play"
+## "", "lifted", "ejected" or "stranded".
+var result: String = ""
+var banked: int = 0
+var offer: Array[String] = []
+var pending_offers: int = 0
+var owned: Array[String] = []
+var mods := Mods.new()
+
+var enemies: Array[Enemy] = []
+var devices: Array[Device] = []
+var device_at: PackedInt32Array
+var bots: Array[Bot] = []
+var nests: Array[Nest] = []
+var breaches: Array[Breach] = []
+var waves_woken: int = 0
+var next_id: int = 1
+
+## The rig's short-range gun covers its own entrance.
+var gun_aim_x: int = 0
+var gun_aim_y: int = 0
+var gun_fired: int = -99
+
+## Things that happened, for drawing and sound. Drained by the client.
+var events: Array[Dictionary] = []
+var emit: bool = true
+## Every command applied, as {t = tick, c = command}.
+var history: Array[Dictionary] = []
+## Bumps whenever the terrain needs redrawing.
+var gfx: int = 0
+var stat_dug: int = 0
+var stat_kills: int = 0
+var stat_waves: int = 0
+var stat_ore_dropped: int = 0
+
+
+func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector") -> void:
+	Content.ensure()
+	seed_value = p_seed
+	asteroid_id = p_asteroid
+	rig_id = p_rig
+	asteroid = Content.asteroid(p_asteroid)
+	rig = Content.rig(p_rig)
+	var rock := Gen.generate(p_seed, asteroid)
+	rng = Rng.new(Rng.mix_seed(p_seed, 0x5EED))
+	tiles = rock.tiles
+	entrance = rock.entrance
+	top = rock.top
+	bottom = rock.bottom
+	nest_at = _ints(-1)
+	device_at = _ints(-1)
+	planned = _ints(0)
+	revealed = _bytes()
+	loose = _bytes()
+	pass_all = _bytes()
+	pass_e = _bytes()
+	rig_dist = _ints(0)
+	rig_all = _ints(0)
+	ore_dist = _ints(0)
+	dev_dist = _ints(0)
+	bot_dist = _ints(0)
+	_tmp_dist = _ints(0)
+	_queue = _ints(0)
+	for i in rock.nests.size():
+		var seed_nest := rock.nests[i]
+		var nest := Nest.new()
+		nest.id = i
+		nest.tiles = seed_nest.tiles
+		nest.center = seed_nest.center
+		nest.depth = seed_nest.depth
+		nest.core = seed_nest.core
+		for t in nest.tiles:
+			nest_at[t] = i
+		nests.append(nest)
+	hull = rig.hull
+	hull_max = rig.hull
+	window_left = mods.window_ticks
+	for i in rig.drill_bots:
+		bots.append(_make_bot(true))
+	for i in rig.haulers:
+		bots.append(_make_bot(false))
+	_reveal(entrance, 6)
+	_rebuild()
+
+
+static func _ints(fill: int) -> PackedInt32Array:
+	var a := PackedInt32Array()
+	a.resize(N)
+	if fill != 0:
+		a.fill(fill)
+	return a
+
+
+static func _bytes() -> PackedByteArray:
+	var a := PackedByteArray()
+	a.resize(N)
+	return a
+
+
+# -------------------------------------------------------------------- queries
+
+func drill() -> Bot:
+	return bots[0]
+
+
+func config() -> Dictionary:
+	return {"seed": seed_value, "asteroid": asteroid_id, "rig": rig_id}
+
+
+func power_total() -> int:
+	return rig.power + mods.power - power_spent
+
+
+func power_used() -> int:
+	var p := 0
+	for d in devices:
+		p += d.def.power
+	return p
+
+
+func hold_value() -> int:
+	return hold_centi / 100
+
+
+## True while any nest is awake or digging its way out.
+func wave_active() -> bool:
+	for n in nests:
+		if n.state == STIRRING or n.state == AWAKE:
+			return true
+	return false
+
+
+func thresholds() -> Array[int]:
+	return asteroid.thresholds
+
+
+func is_connected_tile(tile: int) -> bool:
+	return rig_all[tile] < INF
+
+
+## Position of a mover in sub-tile units.
+func pos_x(m: Mover) -> int:
+	var x := (m.tile % W) * UNIT
+	if m.next >= 0:
+		x += (m.next % W - m.tile % W) * m.prog
+	return x
+
+
+func pos_y(m: Mover) -> int:
+	var y := (m.tile / W) * UNIT
+	if m.next >= 0:
+		y += (m.next / W - m.tile / W) * m.prog
+	return y
+
+
+## Why a device cannot be placed on a tile, or "" if it can.
+func place_error(tile: int, dev_id: String) -> String:
+	var def := Content.device(dev_id)
+	if phase != "play":
+		return "Not now"
+	if tile < 0 or tile >= N or tiles[tile] != OPEN:
+		return "Needs an open tunnel"
+	if not is_connected_tile(tile):
+		return "Not connected to the rig"
+	if device_at[tile] >= 0:
+		return "Tile already has a device"
+	if nest_at[tile] >= 0:
+		return "Not inside a nest"
+	var from_rig := C.manhattan(tile, entrance)
+	if from_rig == 0 or ((def.kind == Content.KIND_DOOR or def.kind == Content.KIND_CHARGE) and from_rig < 2):
+		return "Too close to the rig"
+	if power_used() + def.power > power_total():
+		return "Not enough power"
+	return ""
+
+
+# ------------------------------------------------------------------- commands
+
+## Logs a command at the current tick and executes it.
+##
+## Commands are dictionaries with a kind `k`:
+##   {k = "plan", tiles = [...]}    {k = "cancel", tile = n}
+##   {k = "place", tile = n, dev = id}    {k = "remove", tile = n}
+##   {k = "scan"}  {k = "recall"}  {k = "liftoff"}
+##   {k = "pick", i = n, again = bool}  {k = "reroll"}  {k = "skip"}
+func apply(c: Dictionary) -> void:
+	if phase == "over":
+		return
+	history.append({"t": tick, "c": c})
+	_exec(c)
+
+
+func _exec(c: Dictionary) -> void:
+	var k: String = c.k
+	if phase == "pick":
+		if k == "pick":
+			_pick(int(c.i), bool(c.get("again", false)))
+		elif k == "reroll":
+			if amber >= 1:
+				amber -= 1
+				offer = _roll_offer()
+		elif k == "skip":
+			_close_offer()
+		return
+	if phase != "play":
+		return
+	match k:
+		"plan":
+			stroke_seq = (stroke_seq % 65000) + 1
+			for raw: Variant in c.tiles:
+				var tile := int(raw)
+				if tile < 0 or tile >= N:
+					continue
+				if planned[tile] != 0 or not C.is_solid_diggable(tiles[tile]):
+					continue
+				planned[tile] = stroke_seq
+				plan.append(tile)
+			recalled = false
+		"cancel":
+			var tile := int(c.tile)
+			if tile < 0 or tile >= N:
+				return
+			var stroke := planned[tile]
+			if stroke == 0:
+				return
+			var from := plan.find(tile)
+			var keep: Array[int] = []
+			for i in plan.size():
+				var t := plan[i]
+				if i >= from and planned[t] == stroke:
+					planned[t] = 0
+				else:
+					keep.append(t)
+			plan = keep
+		"place":
+			var tile := int(c.tile)
+			var dev_id: String = c.dev
+			if place_error(tile, dev_id) != "":
+				return
+			var def := Content.device(dev_id)
+			var dev := Device.new()
+			dev.id = next_id
+			next_id += 1
+			dev.def = def
+			dev.tile = tile
+			dev.hp_max = (def.health * mods.door_hp_pct) / 100 if def.kind == Content.KIND_DOOR else def.health
+			dev.hp = dev.hp_max
+			dev.build = (def.build_ticks * mods.build_pct) / 100
+			if def.kind == Content.KIND_CHARGE:
+				dev.build = maxi(1, dev.build)
+			devices.append(dev)
+			_devices_changed()
+		"remove":
+			var tile := int(c.tile)
+			if tile < 0 or tile >= N:
+				return
+			var at := device_at[tile]
+			if at < 0:
+				return
+			devices.remove_at(at)
+			_devices_changed()
+		"scan":
+			if scan_cd > 0:
+				return
+			var center := drill().tile if drill().alive else entrance
+			var radius := (SCAN_RADIUS * mods.scan_radius_pct) / 100
+			_reveal(center, radius)
+			scan_cd = (SCAN_TICKS * mods.scan_cd_pct) / 100
+			if emit:
+				events.append({"e": "scan", "tile": center, "radius": radius})
+		"recall":
+			recalled = not recalled
+			var d := drill()
+			d.dig = -1
+			d.path = []
+		"liftoff":
+			if liftoff < 0:
+				liftoff = mods.lift_ticks
+				if emit:
+					events.append({"e": "liftoff"})
+
+
+# ----------------------------------------------------------------------- tick
+
+func tick_once() -> void:
+	if phase != "play":
+		return
+	if not emit:
+		events.clear()
+	_rebuild()
+
+	if scan_cd > 0:
+		scan_cd -= 1
+	_update_breaches()
+	_update_nests()
+	for b in bots:
+		_update_bot(b)
+	# A spawner adds to the list mid-loop; the newcomers act this tick too.
+	var i := 0
+	while i < enemies.size():
+		_update_enemy(enemies[i])
+		i += 1
+	_update_devices()
+	_update_gun()
+	_sweep_dead()
+	if tick % TPS == 0:
+		_rescue_stranded()
+	_check_thresholds()
+
+	tick += 1
+	if hull <= 0:
+		_end("ejected")
+		return
+	if liftoff >= 0:
+		liftoff -= 1
+		if liftoff <= 0:
+			_end("lifted")
+			return
+	window_left -= 1
+	if window_left <= 0 and liftoff < 0:
+		_end("stranded")
+		return
+	if pending_offers > 0 and phase == "play":
+		_open_offer()
+
+
+func _end(how: String) -> void:
+	phase = "over"
+	result = how
+	var value := hold_value()
+	banked = value if how == "lifted" else (value * mods.eject_keep_pct) / 100
+	if emit:
+		events.append({"e": "over", "result": how})
+
+
+# ---------------------------------------------------------------- flow fields
+
+## Breadth-first distances from a set of source tiles across passable tiles.
+func _bfs(dist: PackedInt32Array, passable: PackedByteArray, sources: Array[int]) -> void:
+	dist.fill(INF)
+	var queue := _queue
+	var head := 0
+	var tail := 0
+	for s in sources:
+		if dist[s] != 0:
+			dist[s] = 0
+			queue[tail] = s
+			tail += 1
+	while head < tail:
+		var i := queue[head]
+		head += 1
+		var d := dist[i] + 1
+		var x := i % W
+		var n := i - W
+		if n >= 0 and passable[n] != 0 and dist[n] > d:
+			dist[n] = d
+			queue[tail] = n
+			tail += 1
+		n = i + 1
+		if x < W - 1 and passable[n] != 0 and dist[n] > d:
+			dist[n] = d
+			queue[tail] = n
+			tail += 1
+		n = i + W
+		if n < N and passable[n] != 0 and dist[n] > d:
+			dist[n] = d
+			queue[tail] = n
+			tail += 1
+		n = i - 1
+		if x > 0 and passable[n] != 0 and dist[n] > d:
+			dist[n] = d
+			queue[tail] = n
+			tail += 1
+
+
+func _rebuild() -> void:
+	if dirty_tiles:
+		for i in N:
+			var open := 1 if tiles[i] == OPEN else 0
+			pass_all[i] = open
+			pass_e[i] = 1 if open == 1 and not _door_blocks(i) else 0
+		_bfs(rig_dist, pass_e, [entrance])
+		_bfs(rig_all, pass_all, [entrance])
+		# Anything joined to the network is visible, such as a cavern just reached.
+		for i in N:
+			if rig_all[i] < INF and revealed[i] == 0:
+				revealed[i] = 1
+				gfx += 1
+		_compute_lanes()
+		dirty_tiles = false
+		dirty_ore = true
+		dirty_dev = true
+		dirty_bots = true
+	if dirty_ore:
+		var src: Array[int] = []
+		if loose_count > 0:
+			for i in N:
+				if loose[i] != 0 and pass_e[i] != 0:
+					src.append(i)
+		_bfs(ore_dist, pass_e, src)
+		dirty_ore = false
+	if dirty_dev:
+		var src: Array[int] = []
+		for d in devices:
+			if d.build == 0:
+				src.append(d.tile)
+		_bfs(dev_dist, pass_e, src)
+		dirty_dev = false
+	if dirty_bots:
+		var src: Array[int] = []
+		for b in bots:
+			if b.alive and pass_e[b.tile] != 0:
+				src.append(b.tile)
+		_bfs(bot_dist, pass_e, src)
+		dirty_bots = false
+
+
+func _door_blocks(tile: int) -> bool:
+	var at := device_at[tile]
+	if at < 0:
+		return false
+	var d := devices[at]
+	return d.def.kind == Content.KIND_DOOR and d.build == 0
+
+
+func _devices_changed() -> void:
+	device_at.fill(-1)
+	for i in devices.size():
+		device_at[devices[i].tile] = i
+	dirty_tiles = true
+
+
+## Each sentry stores the straight runs it can see.
+func _compute_lanes() -> void:
+	for dev in devices:
+		if dev.def.kind != Content.KIND_LANE:
+			continue
+		var reach := dev.def.reach + mods.sentry_range
+		for d in 4:
+			var count := 0
+			var at := dev.tile
+			while count < reach:
+				at = C.nb(at, d)
+				if at < 0 or pass_e[at] == 0:
+					break
+				count += 1
+			dev.lanes[d] = count
+
+
+## The neighbor one step closer in a field, or -1. `salt` varies tie-breaks.
+func _downhill(dist: PackedInt32Array, tile: int, salt: int) -> int:
+	var best := -1
+	var bd := dist[tile]
+	for k in 4:
+		var n := C.nb(tile, (k + salt) & 3)
+		if n >= 0 and dist[n] < bd and tiles[n] == OPEN:
+			bd = dist[n]
+			best = n
+	return best
+
+
+func _reveal(center: int, radius: int) -> void:
+	var cx := center % W
+	var cy := center / W
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			if dx * dx + dy * dy > radius * radius + radius:
+				continue
+			var x := cx + dx
+			var y := cy + dy
+			if x < 0 or y < 0 or x >= W or y >= H:
+				continue
+			revealed[y * W + x] = 1
+	gfx += 1
+
+
+# ---------------------------------------------------------------------- tiles
+
+func _open_tile(i: int, by_drill: bool) -> void:
+	var was := tiles[i]
+	tiles[i] = OPEN
+	if planned[i] != 0:
+		planned[i] = 0
+		plan.remove_at(plan.find(i))
+	dirty_tiles = true
+	var ore := C.ore_of_tile(was)
+	if ore != 0:
+		loose[i] = ore
+		loose_count += 1
+		dirty_ore = true
+		stat_ore_dropped += C.ORE_VALUE[ore]
+		if emit:
+			events.append({"e": "ore", "tile": i, "kind": ore})
+	_reveal(i, 1)
+	if by_drill:
+		stat_dug += 1
+		tremor += ((200 if was == C.HARD else 100) * mods.tremor_pct) / 100
+		if was == C.AMBER:
+			var nest := nests[nest_at[i]]
+			var amount := ((2 + nest.depth) * mods.amber_pct) / 100
+			amber += amount
+			if emit:
+				events.append({"e": "amber", "tile": i, "amount": amount})
+		if emit:
+			events.append({"e": "dig", "tile": i, "was": was})
+		# Touching a sleeping nest wakes it at once, and angrier.
+		for d in 4:
+			var n := C.nb(i, d)
+			if n >= 0 and tiles[n] == C.NEST:
+				var nest := nests[nest_at[n]]
+				if nest.state == DORMANT:
+					_wake(nest, true)
+	elif emit:
+		events.append({"e": "breach", "tile": i})
+	if was == C.GAS:
+		_burst(i)
+
+
+func _near(t: int, x: int, y: int) -> bool:
+	var dx := t % W - x
+	var dy := t / W - y
+	return dx * dx + dy * dy <= 5
+
+
+func _burst(tile: int) -> void:
+	var x := tile % W
+	var y := tile / W
+	for e in enemies:
+		if _near(e.tile, x, y):
+			e.hp -= GAS_DAMAGE
+	for b in bots:
+		if b.alive and _near(b.tile, x, y):
+			b.hp -= GAS_DAMAGE
+	for d in devices:
+		if _near(d.tile, x, y):
+			d.hp -= GAS_DAMAGE
+	if emit:
+		events.append({"e": "gas", "tile": tile})
+
+
+## A seismic charge turns open tunnel back into rock.
+func _collapse(dev: Device) -> void:
+	var out: Array[int] = []
+	var seen := {dev.tile: true}
+	var frontier: Array[int] = [dev.tile]
+	var q := 0
+	while q < frontier.size() and out.size() < dev.def.collapse:
+		var t := frontier[q]
+		q += 1
+		if nest_at[t] < 0 and C.manhattan(t, entrance) >= 2:
+			out.append(t)
+		for d in 4:
+			var n := C.nb(t, d)
+			if n >= 0 and tiles[n] == OPEN and not seen.has(n):
+				seen[n] = true
+				frontier.append(n)
+	var gone := {}
+	for t in out:
+		gone[t] = true
+		tiles[t] = C.ROCK
+		if loose[t] != 0:
+			loose[t] = 0
+			loose_count -= 1
+			dirty_ore = true
+	var kept: Array[Device] = []
+	for d in devices:
+		if d == dev or not gone.has(d.tile):
+			kept.append(d)
+	devices = kept
+	# Anything caught in the collapse is shoved to the nearest open tile.
+	for e in enemies:
+		_shove(e, gone)
+	for b in bots:
+		_shove(b, gone)
+		b.path = []
+		b.dig = -1
+	tremor += out.size() * 100
+	power_spent += dev.def.power
+	gfx += 1
+	if emit:
+		events.append({"e": "collapse", "tiles": out})
+
+
+func _shove(m: Mover, gone: Dictionary) -> void:
+	if not gone.has(m.tile) and not (m.next >= 0 and gone.has(m.next)):
+		return
+	m.next = -1
+	m.prog = 0
+	if gone.has(m.tile):
+		m.tile = _nearest_open(m.tile)
+
+
+func _nearest_open(from: int) -> int:
+	var seen := _bytes()
+	var q: Array[int] = [from]
+	seen[from] = 1
+	var h := 0
+	while h < q.size():
+		var t := q[h]
+		h += 1
+		if tiles[t] == OPEN:
+			return t
+		for d in 4:
+			var n := C.nb(t, d)
+			if n >= 0 and seen[n] == 0:
+				seen[n] = 1
+				q.append(n)
+	return entrance
+
+
+# ---------------------------------------------------------------------- nests
+
+func _check_thresholds() -> void:
+	var marks := asteroid.thresholds
+	while threshold_idx < marks.size() and tremor >= marks[threshold_idx] * 100:
+		threshold_idx += 1
+		var nest := next_to_wake()
+		if nest != null:
+			_wake(nest, false)
+
+
+## The dormant nest that the next threshold will wake, or null.
+func next_to_wake() -> Nest:
+	var from := drill().tile if drill().alive else entrance
+	var best: Nest = null
+	var best_d := BIG
+	for n in nests:
+		if n.state != DORMANT:
+			continue
+		# The core sleeps until every other nest has woken.
+		var d := C.manhattan(n.center, from) + (10000 if n.core else 0)
+		if d < best_d:
+			best_d = d
+			best = n
+	return best
+
+
+func _wake(nest: Nest, breached: bool) -> void:
+	nest.state = STIRRING
+	nest.breached = breached
+	for t in nest.tiles:
+		tiles[t] = OPEN
+	_reveal(nest.center, 2)
+	nest.queue = _compose_wave(nest)
+	waves_woken += 1
+	dirty_tiles = true
+	if emit:
+		events.append({"e": "wake", "nest": nest.id, "breached": breached})
+
+
+## Spends a strength budget on enemies the nest's depth allows.
+func _compose_wave(nest: Nest) -> Array[String]:
+	var budget := WAVE_BASE + nest.depth * WAVE_PER_DEPTH + waves_woken * WAVE_PER_WAVE
+	if nest.core:
+		budget += WAVE_CORE_BONUS
+	if nest.breached:
+		budget = (budget * 150) / 100
+	var pool: Array[Content.EnemyDef] = []
+	for e in Content.enemies:
+		if not e.boss and e.cost > 0 and e.first_depth <= nest.depth:
+			pool.append(e)
+	var out: Array[String] = []
+	if nest.core:
+		out.append("matriarch")
+	var misses := 0
+	while budget > 0 and misses < 8:
+		var def := pool[rng.below(pool.size())]
+		if def.cost > budget + 1:
+			misses += 1
+			continue
+		budget -= def.cost
+		for g in def.group:
+			out.append(def.id)
+	if out.is_empty():
+		out.append("crawler")
+	return out
+
+
+func _update_nests() -> void:
+	for nest in nests:
+		if nest.state == STIRRING:
+			if dirty_tiles:
+				continue
+			if rig_all[nest.center] < INF:
+				nest.state = AWAKE
+				nest.spawn_cd = TPS
+				if emit:
+					events.append({"e": "connect", "nest": nest.id})
+			else:
+				var digging := false
+				for b in breaches:
+					if b.nest == nest.id:
+						digging = true
+				if not digging:
+					_start_breach(nest.center, nest.id)
+		elif nest.state == AWAKE:
+			if not nest.queue.is_empty():
+				nest.spawn_cd -= 1
+				if nest.spawn_cd <= 0:
+					var def := Content.enemy(nest.queue.pop_front())
+					_spawn(def, nest.tiles[rng.below(nest.tiles.size())], nest.id)
+					nest.spawn_cd = 5 if def.group > 1 else 15
+			elif nest.alive <= 0:
+				_clear_nest(nest)
+
+
+func _clear_nest(nest: Nest) -> void:
+	nest.state = CLEARED
+	# The chamber can now be mined for amber.
+	tiles[nest.center] = C.AMBER
+	for b in bots:
+		if b.tile == nest.center:
+			b.tile = _nearest_open(b.tile)
+	for e in enemies:
+		if e.tile == nest.center:
+			e.tile = _nearest_open(e.tile)
+	dirty_tiles = true
+	gfx += 1
+	stat_waves += 1
+	pending_offers += 1
+	if mods.repair_pct != 0:
+		hull = mini(hull_max, hull + (hull_max * mods.repair_pct) / 100)
+	if emit:
+		events.append({"e": "cleared", "nest": nest.id})
+
+
+func _spawn(def: Content.EnemyDef, tile: int, nest: int) -> void:
+	var e := Enemy.new()
+	e.id = next_id
+	next_id += 1
+	e.def = def
+	e.hp = def.health
+	e.tile = tile
+	e.cd = def.attack_ticks
+	e.nest = nest
+	e.spawn_cd = def.spawner_ticks
+	enemies.append(e)
+	if nest >= 0:
+		nests[nest].alive += 1
+	if emit:
+		events.append({"e": "spawn", "tile": tile, "def": def.id})
+
+
+# ------------------------------------------------------------------- breaches
+
+## Sleepers move only through open tiles. A nest woken by tremor has no tunnel
+## yet, so the brood digs one: the cheapest route from the chamber to the
+## player's network. Where it comes out depends on where the player dug.
+func _start_breach(from: int, nest: int) -> void:
+	var path := _breach_path(from)
+	if not path.is_empty():
+		var b := Breach.new()
+		b.path = path
+		b.nest = nest
+		breaches.append(b)
+
+
+func _breach_path(from: int) -> Array[int]:
+	var dist := _ints(BIG)
+	var parent := _ints(-1)
+	var q: Array[int] = [from]
+	dist[from] = 0
+	var h := 0
+	while h < q.size():
+		var t := q[h]
+		h += 1
+		if rig_all[t] < INF:
+			continue  # Reached the network; no need to go on.
+		for d in 4:
+			var n := C.nb(t, d)
+			if n < 0:
+				continue
+			var cost := BREACH_COST[tiles[n]]
+			if cost == 0:
+				continue
+			if dist[t] + cost < dist[n]:
+				dist[n] = dist[t] + cost
+				parent[n] = t
+				q.append(n)
+	var goal := -1
+	for i in N:
+		if rig_all[i] < INF and dist[i] < (BIG if goal < 0 else dist[goal]):
+			goal = i
+	var path: Array[int] = []
+	if goal < 0:
+		return path
+	var t := parent[goal]
+	while t >= 0 and t != from:
+		path.append(t)
+		t = parent[t]
+	path.reverse()
+	return path
+
+
+func _update_breaches() -> void:
+	if breaches.is_empty():
+		return
+	var done := false
+	for b in breaches:
+		while b.at < b.path.size() and tiles[b.path[b.at]] == OPEN:
+			b.at += 1
+		if b.at >= b.path.size():
+			done = true
+			continue
+		var tile := b.path[b.at]
+		b.prog += 1
+		if b.prog >= BREACH_TICKS[tiles[tile]]:
+			b.prog = 0
+			b.at += 1
+			if tiles[tile] != C.VOID and tiles[tile] != C.NEST:
+				_open_tile(tile, false)
+			if b.at >= b.path.size():
+				done = true
+	if done:
+		var kept: Array[Breach] = []
+		for b in breaches:
+			if b.at < b.path.size():
+				kept.append(b)
+		breaches = kept
+
+
+## If a collapse cut sleepers off from the rig, they dig a way back.
+func _rescue_stranded() -> void:
+	if dirty_tiles:
+		return
+	for b in breaches:
+		if b.nest < 0:
+			return
+	for e in enemies:
+		if rig_all[e.tile] >= INF:
+			_start_breach(e.tile, -1)
+			return
+
+
+# ----------------------------------------------------------------------- bots
+
+func _make_bot(is_drill: bool) -> Bot:
+	var base := rig.drill_health if is_drill else rig.hauler_health
+	var pct := mods.drill_hp_pct if is_drill else mods.haul_hp_pct
+	var b := Bot.new()
+	b.id = next_id
+	next_id += 1
+	b.drill = is_drill
+	b.tile = entrance
+	b.dir = 2
+	b.hp_max = (base * pct) / 100
+	b.hp = b.hp_max
+	return b
+
+
+func _lose_bot(b: Bot) -> void:
+	b.alive = false
+	b.respawn = mods.respawn_ticks
+	b.cargo = []
+	b.path = []
+	b.dig = -1
+	b.next = -1
+	b.prog = 0
+	dirty_bots = true
+	if emit:
+		events.append({"e": "botlost", "tile": b.tile, "drill": b.drill})
+
+
+## Advances a mover along its current step. Returns true on arrival.
+func _step(m: Mover, speed: int) -> bool:
+	if m.next < 0:
+		return false
+	if tiles[m.next] != OPEN:
+		m.next = -1
+		m.prog = 0
+		return false
+	m.prog += speed
+	if m.prog < UNIT:
+		return false
+	m.prog -= UNIT
+	m.tile = m.next
+	m.next = -1
+	return true
+
+
+func _set_next(m: Mover, n: int) -> void:
+	m.next = n
+	var dx := n % W - m.tile % W
+	var dy := n / W - m.tile / W
+	if dy < 0:
+		m.dir = 0
+	elif dx > 0:
+		m.dir = 1
+	elif dy > 0:
+		m.dir = 2
+	else:
+		m.dir = 3
+
+
+func _update_bot(b: Bot) -> void:
+	if not b.alive:
+		b.respawn -= 1
+		if b.respawn <= 0:
+			b.alive = true
+			b.hp = b.hp_max
+			b.tile = entrance
+			b.home = false
+			dirty_bots = true
+		return
+	if b.hp <= 0:
+		_lose_bot(b)
+		return
+	# Cut off from the rig by a collapse: written off and replaced.
+	if not dirty_tiles and b.next < 0 and rig_all[b.tile] >= INF:
+		_lose_bot(b)
+		return
+	if b.wait > 0:
+		b.wait -= 1
+	var before := b.tile
+	if b.drill:
+		_update_drill(b)
+	else:
+		_update_hauler(b)
+	if b.tile != before:
+		dirty_bots = true
+
+
+func _update_drill(b: Bot) -> void:
+	var speed := rig.drill_speed_u
+	if recalled:
+		if b.next < 0 and b.tile != entrance:
+			var n := _downhill(rig_all, b.tile, 0)
+			if n >= 0:
+				_set_next(b, n)
+		if b.next < 0:
+			b.prog = 0
+		_step(b, speed)
+		return
+	if b.dig >= 0:
+		if planned[b.dig] == 0 or not C.is_solid_diggable(tiles[b.dig]) or C.manhattan(b.dig, b.tile) != 1:
+			b.dig = -1
+		else:
+			b.dig_prog += mods.dig_pct
+			if b.dig_prog >= b.dig_need:
+				var tile := b.dig
+				b.dig = -1
+				_open_tile(tile, true)
+			return
+	if b.next >= 0:
+		if not _step(b, speed):
+			return
+	if not b.path.is_empty():
+		var n: int = b.path.pop_front()
+		if C.manhattan(n, b.tile) == 1 and tiles[n] == OPEN:
+			_set_next(b, n)
+			return
+		b.path = []
+	b.prog = 0
+	if not plan.is_empty() and b.wait == 0:
+		_assign_dig(b)
+
+
+## Picks the first planned tile the drill can reach and heads for it.
+func _assign_dig(b: Bot) -> void:
+	_bfs(_tmp_dist, pass_all, [b.tile])
+	var p := 0
+	while p < plan.size():
+		var tile := plan[p]
+		var t := tiles[tile]
+		if not C.is_solid_diggable(t):
+			# Opened by something else, or no longer diggable.
+			planned[tile] = 0
+			plan.remove_at(p)
+			continue
+		var stand := -1
+		for d in 4:
+			var n := C.nb(tile, d)
+			if n >= 0 and _tmp_dist[n] < INF and (stand < 0 or _tmp_dist[n] < _tmp_dist[stand]):
+				stand = n
+		if stand < 0:
+			p += 1
+			continue
+		if stand == b.tile:
+			b.dig = tile
+			b.dig_prog = 0
+			b.dig_need = (mods.hard_ticks if t == C.HARD else C.DIG_TICKS[t]) * 100
+			# Face the rock without moving into it.
+			_set_next(b, tile)
+			b.next = -1
+		else:
+			b.path = _path_back(stand, b.tile)
+		return
+	b.wait = 10
+
+
+## Walks _tmp_dist from `to` back to `from` and returns the forward path.
+func _path_back(to: int, from: int) -> Array[int]:
+	var path: Array[int] = []
+	var t := to
+	while t != from and path.size() < N:
+		path.append(t)
+		var n := _downhill(_tmp_dist, t, 0)
+		if n < 0:
+			return []
+		t = n
+	path.reverse()
+	return path
+
+
+func _update_hauler(b: Bot) -> void:
+	var speed := (rig.hauler_speed_u * mods.haul_speed_pct) / 100
+	if b.next >= 0:
+		if not _step(b, speed):
+			return
+	var cap := (rig.hauler_capacity * mods.haul_cap_pct) / 100
+	if loose[b.tile] != 0 and b.cargo.size() < cap:
+		var kind := loose[b.tile]
+		b.cargo.append(kind)
+		loose[b.tile] = 0
+		loose_count -= 1
+		dirty_ore = true
+		if emit:
+			events.append({"e": "pickup", "tile": b.tile, "kind": kind})
+	if b.tile == entrance:
+		for kind in b.cargo:
+			hold_count[kind] += 1
+			hold_centi += C.ORE_VALUE[kind] * (100 + mods.rare_pct if kind > 1 else 100)
+			if emit:
+				events.append({"e": "bank", "kind": kind})
+		b.cargo = []
+		b.home = false
+	if b.cargo.size() >= cap:
+		b.home = true
+	if not b.home and not b.path.is_empty():
+		var n: int = b.path.pop_front()
+		var target: int = n if b.path.is_empty() else b.path[b.path.size() - 1]
+		if C.manhattan(n, b.tile) == 1 and tiles[n] == OPEN and loose[target] != 0:
+			_set_next(b, n)
+			return
+		b.path = []
+	if not b.home and b.wait == 0:
+		b.path = _find_ore(b)
+		if not b.path.is_empty():
+			_set_next(b, b.path.pop_front())
+			return
+		b.home = true
+		b.wait = 15
+	if b.home:
+		if b.tile == entrance:
+			b.home = false
+			b.prog = 0
+			return
+		var n := _downhill(rig_all, b.tile, 0)
+		if n >= 0:
+			_set_next(b, n)
+			return
+	b.prog = 0
+
+
+## Path to the nearest loose ore no other hauler is already fetching.
+func _find_ore(b: Bot) -> Array[int]:
+	if loose_count <= 0:
+		return []
+	_bfs(_tmp_dist, pass_all, [b.tile])
+	var best := -1
+	for i in N:
+		if loose[i] == 0 or _tmp_dist[i] >= INF:
+			continue
+		if best >= 0 and _tmp_dist[i] >= _tmp_dist[best]:
+			continue
+		var claimed := false
+		for o in bots:
+			if o != b and not o.drill and o.alive and not o.path.is_empty() and o.path[o.path.size() - 1] == i:
+				claimed = true
+		if not claimed:
+			best = i
+	if best < 0 or best == b.tile:
+		return []
+	return _path_back(best, b.tile)
+
+
+# -------------------------------------------------------------------- enemies
+
+func _damage_enemy(e: Enemy, amount: int, from_tile: int) -> void:
+	if e.def.front_armor != 0:
+		var sx := from_tile % W - e.tile % W
+		var sy := from_tile / W - e.tile / W
+		if C.DX[e.dir] * sx + C.DY[e.dir] * sy > 0:
+			amount = maxi(1, (amount * (100 - e.def.front_armor)) / 100)
+	e.hp -= amount
+
+
+func _update_enemy(e: Enemy) -> void:
+	if e.hp <= 0:
+		return
+	var def := e.def
+	if def.spawner_ticks > 0:
+		e.spawn_cd -= 1
+		if e.spawn_cd <= 0:
+			e.spawn_cd = def.spawner_ticks
+			_spawn(Content.enemy(def.spawner_spawn), e.tile, e.nest)
+	if def.tremor_per_second != 0 and tick % TPS == 0:
+		tremor += def.tremor_per_second * 100
+	if e.cd > 0:
+		e.cd -= 1
+
+	var speed := def.speed_u
+	e.slowed = false
+	var ex := e.tile % W
+	var ey := e.tile / W
+	for d in devices:
+		if d.def.kind != Content.KIND_SLOW or d.build > 0:
+			continue
+		var dx := d.tile % W - ex
+		var dy := d.tile / W - ey
+		var r := d.def.reach
+		if dx * dx + dy * dy <= r * r + r:
+			var pct := mods.foam_slow_pct if mods.foam_slow_pct != 0 else d.def.slow_percent
+			speed = (speed * (100 - pct)) / 100
+			e.slowed = true
+			break
+
+	if e.next >= 0:
+		if _door_blocks(e.next):
+			e.next = -1
+			e.prog = 0
+		elif not _step(e, speed):
+			return
+
+	# Standing on a tile: act on the target if it is in reach, else move on.
+	var t := e.tile
+	var want := Content.TARGET_RIG
+	var field := rig_dist
+	if def.target == Content.TARGET_ORE and ore_dist[t] < INF:
+		want = Content.TARGET_ORE
+		field = ore_dist
+	elif def.target == Content.TARGET_DEVICE and dev_dist[t] < INF:
+		want = Content.TARGET_DEVICE
+		field = dev_dist
+	elif def.target == Content.TARGET_BOTS and bot_dist[t] < INF:
+		want = Content.TARGET_BOTS
+		field = bot_dist
+	elif rig_dist[t] >= INF:
+		field = rig_all  # Only a door stands in the way.
+
+	var dist := field[t]
+	if want == Content.TARGET_ORE:
+		if dist == 0:
+			if e.cd == 0 and loose[t] != 0:
+				loose[t] = 0
+				loose_count -= 1
+				dirty_ore = true
+				e.hp = mini(def.health, e.hp + def.heal_per_ore)
+				e.cd = def.attack_ticks
+				e.acted = tick
+				if emit:
+					events.append({"e": "eat", "tile": t})
+			e.prog = 0
+			return
+	elif want == Content.TARGET_DEVICE:
+		if dist <= maxi(1, def.reach):
+			if e.cd == 0:
+				_hit_device(e, _source_of(dev_dist, t))
+			e.prog = 0
+			return
+	elif want == Content.TARGET_BOTS:
+		if dist <= 1:
+			if e.cd == 0:
+				var at := t if dist == 0 else _downhill(bot_dist, t, 0)
+				for b in bots:
+					if b.alive and b.tile == at:
+						b.hp -= def.damage
+						e.cd = def.attack_ticks
+						e.acted = tick
+						break
+			e.prog = 0
+			return
+	elif dist == 0:
+		if e.cd == 0:
+			hull -= def.damage
+			e.cd = def.attack_ticks
+			e.acted = tick
+			if emit:
+				events.append({"e": "hull", "amount": def.damage})
+		e.prog = 0
+		return
+	var n := _downhill(field, t, e.id)
+	if n < 0:
+		e.prog = 0
+		return
+	if _door_blocks(n):
+		if e.cd == 0:
+			_hit_device(e, n)
+		e.prog = 0
+		return
+	_set_next(e, n)
+
+
+## Follows a field downhill to the source tile it leads to.
+func _source_of(dist: PackedInt32Array, tile: int) -> int:
+	var t := tile
+	while dist[t] > 0:
+		var best := -1
+		for d in 4:
+			var n := C.nb(t, d)
+			if n >= 0 and dist[n] < dist[t] and (best < 0 or dist[n] < dist[best]):
+				best = n
+		if best < 0:
+			break
+		t = best
+	return t
+
+
+func _hit_device(e: Enemy, tile: int) -> void:
+	var at := device_at[tile]
+	e.cd = e.def.attack_ticks
+	if at < 0:
+		return
+	e.acted = tick
+	devices[at].hp -= e.def.damage
+	if e.def.reach > 1 and emit:
+		events.append({"e": "spit", "x": pos_x(e), "y": pos_y(e), "to": tile})
+
+
+func _sweep_dead() -> void:
+	var died := false
+	var i := 0
+	while i < enemies.size():
+		var e := enemies[i]
+		i += 1
+		if e.hp > 0:
+			continue
+		died = true
+		stat_kills += 1
+		if e.nest >= 0:
+			nests[e.nest].alive -= 1
+		if emit:
+			events.append({"e": "die", "x": pos_x(e), "y": pos_y(e), "def": e.def.id})
+		if e.def.on_death_count > 0:
+			var child := Content.enemy(e.def.on_death_spawn)
+			for c in e.def.on_death_count:
+				_spawn(child, e.tile, e.nest)
+	if died:
+		var alive: Array[Enemy] = []
+		for e in enemies:
+			if e.hp > 0:
+				alive.append(e)
+		enemies = alive
+
+	var lost := false
+	for d in devices:
+		if d.hp <= 0:
+			lost = true
+			if emit:
+				events.append({"e": "devlost", "tile": d.tile})
+	if lost:
+		var kept: Array[Device] = []
+		for d in devices:
+			if d.hp > 0:
+				kept.append(d)
+		devices = kept
+		_devices_changed()
+
+
+# -------------------------------------------------------------------- devices
+
+func _update_devices() -> void:
+	var changed := false
+	# A collapse replaces the device list; this pass still walks the old one.
+	var list := devices
+	for dev in list:
+		var def := dev.def
+		if dev.build > 0:
+			dev.build -= 1
+			if dev.build == 0:
+				changed = true
+				if emit:
+					events.append({"e": "built", "tile": dev.tile, "def": def.id})
+				if def.kind == Content.KIND_CHARGE:
+					_collapse(dev)
+					dev.hp = -999  # Spent.
+			continue
+		if dev.cd > 0:
+			dev.cd -= 1
+			continue
+		if def.kind == Content.KIND_LANE:
+			var target := _lane_target(dev)
+			if target != null:
+				# Fast sleepers outrun a sentry lane: some shots land behind them.
+				var miss := target.def.evade_lane > 0 and rng.chance(target.def.evade_lane)
+				if not miss:
+					_damage_enemy(target, (def.damage * mods.damage_pct) / 100, dev.tile)
+				dev.cd = def.fire_ticks
+				dev.aim_x = pos_x(target)
+				dev.aim_y = pos_y(target)
+				dev.fired = tick
+				if emit:
+					events.append({"e": "shot", "from": dev.tile, "x": dev.aim_x, "y": dev.aim_y, "gun": false})
+		elif def.kind == Content.KIND_AREA:
+			var r := def.reach + mods.coil_range
+			var sx := dev.tile % W
+			var sy := dev.tile / W
+			var hit := false
+			for e in enemies:
+				if e.hp <= 0:
+					continue
+				var t := _near_tile(e)
+				var dx := t % W - sx
+				var dy := t / W - sy
+				if dx * dx + dy * dy <= r * r + r:
+					_damage_enemy(e, (def.damage * mods.damage_pct) / 100, dev.tile)
+					hit = true
+			if hit:
+				dev.cd = def.fire_ticks
+				dev.fired = tick
+				if emit:
+					events.append({"e": "zap", "tile": dev.tile, "range": r})
+	var spent := false
+	for d in devices:
+		if d.hp == -999:
+			spent = true
+	if spent:
+		var kept: Array[Device] = []
+		for d in devices:
+			if d.hp != -999:
+				kept.append(d)
+		devices = kept
+		changed = true
+	if changed:
+		_devices_changed()
+
+
+## The tile a mover is closest to.
+func _near_tile(m: Mover) -> int:
+	return m.next if m.next >= 0 and m.prog * 2 >= UNIT else m.tile
+
+
+## The closest enemy standing in one of a sentry's straight lanes.
+func _lane_target(dev: Device) -> Enemy:
+	var sx := dev.tile % W
+	var sy := dev.tile / W
+	var best: Enemy = null
+	var best_d := BIG
+	for e in enemies:
+		if e.hp <= 0:
+			continue
+		var t := _near_tile(e)
+		var dx := t % W - sx
+		var dy := t / W - sy
+		var ok := false
+		if dx == 0:
+			ok = -dy <= dev.lanes[0] if dy <= 0 else dy <= dev.lanes[2]
+		elif dy == 0:
+			ok = dx <= dev.lanes[1] if dx > 0 else -dx <= dev.lanes[3]
+		var d := absi(dx) + absi(dy)
+		if ok and d < best_d:
+			best_d = d
+			best = e
+	return best
+
+
+func _update_gun() -> void:
+	if rig.gun_range <= 0:
+		return
+	if gun_cd > 0:
+		gun_cd -= 1
+		return
+	var ex := entrance % W
+	var ey := entrance / W
+	var reach2 := rig.gun_range * rig.gun_range + rig.gun_range
+	var best: Enemy = null
+	for e in enemies:
+		if e.hp <= 0:
+			continue
+		var dx := e.tile % W - ex
+		var dy := e.tile / W - ey
+		if dx * dx + dy * dy > reach2:
+			continue
+		if best == null or rig_all[e.tile] < rig_all[best.tile]:
+			best = e
+	if best == null:
+		return
+	_damage_enemy(best, rig.gun_damage, entrance)
+	gun_cd = (rig.gun_fire_ticks * mods.gun_cd_pct) / 100
+	gun_aim_x = pos_x(best)
+	gun_aim_y = pos_y(best)
+	gun_fired = tick
+	if emit:
+		events.append({"e": "shot", "from": entrance - W, "x": gun_aim_x, "y": gun_aim_y, "gun": true})
+
+
+# ------------------------------------------------------------------- upgrades
+
+func _roll_offer() -> Array[String]:
+	var pool: Array[Content.UpgradeDef] = []
+	for u in Content.upgrades:
+		if not owned.has(u.id) and (u.needs == "" or owned.has(u.needs)):
+			pool.append(u)
+	var out: Array[String] = []
+	while out.size() < 3 and not pool.is_empty():
+		var u: Content.UpgradeDef = pool.pop_at(rng.below(pool.size()))
+		out.append(u.id)
+	return out
+
+
+func _open_offer() -> void:
+	pending_offers -= 1
+	offer = _roll_offer()
+	if offer.is_empty():
+		return
+	phase = "pick"
+	if emit:
+		events.append({"e": "offer"})
+
+
+func _close_offer() -> void:
+	offer = []
+	phase = "play"
+	if pending_offers > 0:
+		_open_offer()
+
+
+func _pick(i: int, again: bool) -> void:
+	if i < 0 or i >= offer.size():
+		return
+	_apply_upgrade(Content.upgrade(offer[i]))
+	# Amber buys a second pick from the same hand.
+	if again and amber >= 2 and offer.size() > 1:
+		amber -= 2
+		offer.remove_at(i)
+		return
+	_close_offer()
+
+
+func _apply_upgrade(u: Content.UpgradeDef) -> void:
+	var hull_pct := mods.hull_pct
+	var window_ticks := mods.window_ticks
+	var door_hp_pct := mods.door_hp_pct
+	for k: String in u.add:
+		mods.set(k, int(mods.get(k)) + int(u.add[k]))
+	for k: String in u.put:
+		mods.set(k, int(u.put[k]))
+	owned.append(u.id)
+
+	if mods.hull_pct != hull_pct:
+		var top_hull := (rig.hull * mods.hull_pct) / 100
+		hull += top_hull - hull_max
+		hull_max = top_hull
+	window_left += mods.window_ticks - window_ticks
+	while bots.size() < rig.drill_bots + rig.haulers + mods.haulers:
+		bots.append(_make_bot(false))
+	for b in bots:
+		var base := rig.drill_health if b.drill else rig.hauler_health
+		var top_hp := (base * (mods.drill_hp_pct if b.drill else mods.haul_hp_pct)) / 100
+		if top_hp != b.hp_max:
+			b.hp += top_hp - b.hp_max
+			b.hp_max = top_hp
+	if mods.door_hp_pct != door_hp_pct:
+		for d in devices:
+			if d.def.kind != Content.KIND_DOOR:
+				continue
+			var top_hp := (d.def.health * mods.door_hp_pct) / 100
+			d.hp += top_hp - d.hp_max
+			d.hp_max = top_hp
+	dirty_tiles = true  # Sentry lanes may have grown.
+	if emit:
+		events.append({"e": "upgrade", "id": u.id})
+
+
+# ----------------------------------------------------------------------- misc
+
+var _h: int
+
+
+func _mix(v: int) -> void:
+	_h = Rng.imul(_h ^ (v & 0xFFFF), 0x01000193)
+	_h = Rng.imul(_h ^ ((v & 0xFFFFFFFF) >> 16), 0x01000193)
+
+
+## A hash of the run state. Two runs with the same log must agree on it.
+func state_hash() -> int:
+	_h = 0x811C9DC5
+	_mix(tick)
+	_mix(hull)
+	_mix(hold_centi)
+	_mix(amber)
+	_mix(tremor)
+	_mix(rng.s)
+	_mix(window_left)
+	_mix(power_spent)
+	_mix(plan.size())
+	for i in N:
+		_mix(tiles[i] | (loose[i] << 4) | (revealed[i] << 8))
+	for e in enemies:
+		_mix(e.id)
+		_mix(e.tile)
+		_mix(e.next)
+		_mix(e.prog)
+		_mix(e.hp)
+	for b in bots:
+		_mix(b.tile)
+		_mix(b.next)
+		_mix(b.prog)
+		_mix(b.hp)
+		_mix(b.cargo.size())
+	for d in devices:
+		_mix(d.tile)
+		_mix(d.hp)
+		_mix(d.build)
+		_mix(d.cd)
+	for n in nests:
+		_mix(n.state)
+		_mix(n.alive)
+		_mix(n.queue.size())
+	return _h
+
+
+## Rebuilds a run from its config and command log. With no tick given the run
+## plays to its end; with one, it stops there (used to resume a saved run).
+static func replay(cfg: Dictionary, entries: Array, until_tick: int = -1) -> RefCounted:
+	var w := new(int(cfg.seed), String(cfg.asteroid), String(cfg.rig))
+	w.emit = false
+	var i := 0
+	while true:
+		while i < entries.size() and int(entries[i].t) == w.tick:
+			w.apply(entries[i].c)
+			i += 1
+		if w.phase == "over" or (until_tick >= 0 and w.tick >= until_tick):
+			break
+		if w.phase == "pick":
+			break  # Waiting for a pick that the log does not hold.
+		w.tick_once()
+	w.emit = true
+	return w

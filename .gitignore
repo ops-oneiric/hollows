@@ -1,4 +1,7 @@
-node_modules/
-dist/
+# Godot's import cache and editor state. The *.import and *.uid files beside
+# assets and scripts are kept: Godot needs them to be shared.
+.godot/
+/build/
 *.log
 .DS_Store
+/shots/

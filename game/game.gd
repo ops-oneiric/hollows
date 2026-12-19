@@ -1,0 +1,1077 @@
+extends Control
+## The client: owns the screen, turns touches into simulation commands, and
+## runs the fixed-rate simulation separately from drawing.
+##
+## The whole interface is built here in code: a status strip, the board, a
+## device tray, and one overlay card (title, upgrade pick or results).
+
+const C = preload("res://sim/consts.gd")
+const Content = preload("res://sim/content.gd")
+const World = preload("res://sim/world.gd")
+const Board = preload("res://game/board.gd")
+const Sound = preload("res://game/sound.gd")
+const Voice = preload("res://game/voice.gd")
+const Widgets = preload("res://game/widgets.gd")
+
+const INK := Color("#170d12")
+const PANEL := Color("#1d1a36")
+const PANEL_2 := Color("#2a2550")
+const TEXT := Color("#f4efff")
+const DIM := Color("#a79fc9")
+const ORANGE := Color("#ff9a3c")
+const YELLOW := Color("#ffd23f")
+const CYAN := Color("#5ff0c0")
+const RED := Color("#ff5a4d")
+const FAMILY_COLORS := {
+	"drill": ORANGE, "haul": YELLOW, "defense": RED, "rig": Color("#9fb4ff"), "relic": Color("#d59cff"),
+}
+
+const SAVE_PATH := "user://hollows.json"
+const MAX_WIDTH := 640.0
+const LIFT_HOLD := 0.65
+const LONG_PRESS := 0.45
+
+var world: World
+var board: Board
+var sound: Sound
+var voice := Voice.new()
+var meta := {"bank": 0, "runs": 0, "best": 0}
+var settings := {"sound": true, "loupe": true, "sticky": false}
+
+## "title", "play" or "over".
+var screen := "title"
+var speed := 1
+var paused := false
+
+var _now := 0.0
+var _acc := 0.0
+var _over_at := -1.0
+var _overlay_kind := ""
+var _pick_two := false
+var _save_at := 0.0
+var _lift_hold := -1.0
+var _toast_until := -1.0
+var _hit_flash := 0.0
+var _saved_run: Variant = null
+## With "-- --fresh" on the command line the save file is neither read nor
+## written (used by the screenshot tool).
+var _fresh := OS.get_cmdline_user_args().has("--fresh")
+## The finger or mouse button that is down on the board, or null.
+var _ptr: Variant = null
+
+var _column: VBoxContainer
+var _strip_style: StyleBoxFlat
+var _hull_bar: Widgets.Bar
+var _tremor_bar: Widgets.Bar
+var _ore_label: Label
+var _amber_label: Label
+var _power_label: Label
+var _time_label: Label
+var _says: Label
+var _coach: PanelContainer
+var _coach_label: Label
+var _toast: PanelContainer
+var _toast_label: Label
+var _pause_tag: PanelContainer
+var _device_row: HBoxContainer
+var _device_buttons := {}
+var _remove_button: Button
+var _actions := {}
+var _overlay: Control
+var _card: VBoxContainer
+
+
+func _ready() -> void:
+	Content.ensure()
+	_load()
+	var font: Font = load("res://fonts/Nunito-ExtraBold.ttf")
+	theme = Theme.new()
+	theme.default_font = font
+	theme.default_font_size = 14
+	theme.set_color("font_color", "Label", TEXT)
+
+	sound = Sound.new()
+	add_child(sound)
+	sound.on = settings.sound
+	world = World.new(randi())
+	_build()
+	board.world = world
+	board.sticky_routes = settings.sticky
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+	_show_title()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		# A phone call must not end the run.
+		_save()
+		if what == NOTIFICATION_APPLICATION_PAUSED and screen == "play":
+			paused = true
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_save()
+
+
+# ------------------------------------------------------------------ run state
+
+func new_run(seed_value: int = -1) -> void:
+	world = World.new(randi() if seed_value < 0 else seed_value)
+	_begin(int(meta.runs) == 0)
+
+
+func _resume(saved: Dictionary) -> void:
+	world = World.replay(saved.cfg, saved.log, int(saved.tick))
+	_begin(false)
+	paused = true
+
+
+func _begin(guided: bool) -> void:
+	screen = "play"
+	speed = 1
+	paused = false
+	_acc = 0.0
+	_lift_hold = -1.0
+	_ptr = null
+	board.world = world
+	board.reset()
+	_hide_overlay()
+	var marks := world.thresholds()
+	var top := float(marks[marks.size() - 1])
+	var spots: Array[float] = []
+	for m in marks:
+		spots.append(m / top)
+	_tremor_bar.marks = spots
+	voice.reset(guided)
+
+
+## The run in progress as plain data, or null when there is none to keep.
+func current_run() -> Variant:
+	if screen != "play" or world.phase == "over":
+		return null
+	return {"cfg": world.config(), "log": world.history, "tick": world.tick}
+
+
+func _cmd(c: Dictionary) -> void:
+	world.apply(c)
+
+
+func _load() -> void:
+	if _fresh or not FileAccess.file_exists(SAVE_PATH):
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if not data is Dictionary:
+		return
+	for k: String in meta:
+		meta[k] = int(data.get("meta", {}).get(k, meta[k]))
+	for k: String in settings:
+		settings[k] = bool(data.get("settings", {}).get(k, settings[k]))
+	var run: Variant = data.get("run")
+	if run is Dictionary and run.has("cfg") and run.has("log") and run.has("tick"):
+		_saved_run = run
+
+
+func _save() -> void:
+	if _fresh:
+		return
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file == null:
+		return  # Play on without saving.
+	file.store_string(JSON.stringify({"meta": meta, "settings": settings, "run": current_run()}))
+
+
+# ----------------------------------------------------------------------- loop
+
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.1)
+	_now += dt
+	var w := world
+
+	if screen == "play" and not paused and w.phase == "play":
+		if speed > 1 and w.wave_active():
+			speed = 1
+		_acc += dt * C.TPS * speed
+		var n := 0
+		while _acc >= 1.0 and n < 6 and w.phase == "play":
+			w.tick_once()
+			_acc -= 1.0
+			n += 1
+			_drain()
+		if _acc > 3.0:
+			_acc = 0.0
+	_drain()
+
+	if screen == "play":
+		voice.update(w, dt)
+		if w.phase == "pick" and _overlay_kind != "pick":
+			_show_pick()
+		if w.phase == "over":
+			_finish()
+		if _now > _save_at:
+			_save_at = _now + 5.0
+			_save()
+		if _lift_hold >= 0.0 and _now - _lift_hold >= LIFT_HOLD:
+			_lift_hold = -1.0
+			_cmd({"k": "liftoff"})
+		if _ptr != null and not _ptr.moved and not _ptr.fired and _now - float(_ptr.since) >= LONG_PRESS:
+			_long_press()
+	elif screen == "over":
+		if w.result == "lifted":
+			board.lift = minf(1.0, board.lift + dt / 1.8)
+		if _over_at >= 0.0 and _now > _over_at:
+			_over_at = -1.0
+			_show_results()
+
+	# A selection that no longer makes sense is dropped.
+	if board.selected >= 0 and w.tiles[board.selected] != C.OPEN:
+		board.selected = -1
+	_update_hud(dt)
+
+
+## Passes simulation events to the board, the speaker and the assistant.
+func _drain() -> void:
+	var w := world
+	if w.events.is_empty():
+		return
+	for ev in w.events:
+		board.handle(ev)
+		sound.play(ev)
+		if screen == "play":
+			voice.on_event(ev, w)
+		if ev.e == "hull":
+			_hit_flash = 0.25
+	w.events.clear()
+
+
+func _finish() -> void:
+	var w := world
+	screen = "over"
+	paused = false
+	voice.stop()
+	meta.bank = int(meta.bank) + w.banked
+	meta.runs = int(meta.runs) + 1
+	meta.best = maxi(int(meta.best), w.banked)
+	_saved_run = null
+	_save()
+	_over_at = _now + (2.0 if w.result == "lifted" else 1.0)
+
+
+# ------------------------------------------------------------------------ hud
+
+func _update_hud(dt: float) -> void:
+	var w := world
+	_hull_bar.frac = float(w.hull) / w.hull_max
+	_hull_bar.color = RED if w.hull * 10 < w.hull_max * 3 else ORANGE
+	_ore_label.text = str(w.hold_value())
+	_amber_label.text = str(w.amber)
+	_power_label.text = "%d/%d" % [w.power_used(), w.power_total()]
+	var left := maxi(0, ceili(float(w.window_left) / C.TPS))
+	_time_label.text = "%d:%02d" % [left / 60, left % 60]
+	var beat := 0.72 + 0.28 * sin(_now * 10.0)
+	_time_label.modulate = Color(RED, beat) if left <= 60 else TEXT
+
+	var marks := w.thresholds()
+	var top := marks[marks.size() - 1]
+	_tremor_bar.frac = w.tremor / 100.0 / top
+	_tremor_bar.done = w.threshold_idx
+	var near := w.threshold_idx < marks.size() and w.tremor >= marks[w.threshold_idx] * 80
+	_tremor_bar.modulate.a = beat if near else 1.0
+	_hit_flash = maxf(0.0, _hit_flash - dt)
+	_strip_style.bg_color = PANEL.lerp(RED, _hit_flash / 0.25)
+
+	var sel := board.selected
+	var on_device := sel >= 0 and w.device_at[sel] >= 0
+	_device_row.visible = not on_device
+	_remove_button.visible = on_device
+	if on_device:
+		var d := w.devices[w.device_at[sel]]
+		_remove_button.text = "Remove %s  (power back: %d)" % [d.def.name.to_lower(), d.def.power]
+	var free := w.power_total() - w.power_used()
+	for id: String in _device_buttons:
+		var b: Button = _device_buttons[id]
+		b.modulate.a = 0.45 if Content.device(id).power > free else 1.0
+		_set_lit(b, board.armed == id, ORANGE)
+
+	var scan_total := maxf(1.0, 20.0 * C.TPS * w.mods.scan_cd_pct / 100.0)
+	_set_action("scan", "Scan", w.scan_cd / scan_total, false, 0.5 if w.scan_cd > 0 else 1.0)
+	_set_action("recall", "Resume" if w.recalled else "Recall", 0.0, w.recalled)
+	_set_action("speed", "%d×" % speed, 0.0, false, 0.5 if w.wave_active() else 1.0)
+	_set_action("pause", "Play" if paused else "Pause", 0.0, paused)
+	var lifting := w.liftoff >= 0
+	var hold := clampf((_now - _lift_hold) / LIFT_HOLD, 0.0, 1.0) if _lift_hold >= 0.0 else 0.0
+	_set_action("lift", "Lift %d" % ceili(float(w.liftoff) / C.TPS) if lifting else "Lift off", hold)
+	_set_lit(_actions.lift.button, true, RED if lifting else ORANGE)
+	_actions.lift.label.add_theme_color_override("font_color", Color.WHITE if lifting else INK)
+
+	_says.text = voice.line
+	_says.modulate.a = move_toward(_says.modulate.a, 1.0 if voice.line != "" and screen == "play" else 0.0, dt * 2.5)
+	_coach.visible = voice.prompt != "" and screen == "play"
+	if _coach.visible:
+		_coach_label.text = voice.prompt
+		_coach.position.y = _coach.get_parent_control().size.y - _coach.size.y - 8.0 - 2.0 - 2.0 * sin(_now * 5.0)
+		_coach.position.x = (_coach.get_parent_control().size.x - _coach.size.x) / 2.0
+	_pause_tag.visible = paused and screen == "play"
+	_toast.modulate.a = move_toward(_toast.modulate.a, 0.95 if _now < _toast_until else 0.0, dt * 4.0)
+
+
+func _set_action(id: String, text: String, fill: float, lit: bool = false, alpha: float = 1.0) -> void:
+	var a: Dictionary = _actions[id]
+	var label: Label = a.label
+	var bar: ColorRect = a.fill
+	var button: Button = a.button
+	label.text = text
+	bar.size = Vector2((button.size.x - 6.0) * clampf(fill, 0.0, 1.0), button.size.y - 9.0)
+	button.modulate.a = alpha
+	if id != "lift":
+		_set_lit(button, lit, CYAN)
+		label.add_theme_color_override("font_color", INK if lit else TEXT)
+
+
+func _toast_say(text: String) -> void:
+	_toast_label.text = text
+	_toast.reset_size()
+	_toast_until = _now + 1.4
+
+
+# ---------------------------------------------------------------- building ui
+
+static func _box(bg: Color, border: int = 3, radius: int = 14, heavy_bottom: bool = true) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = INK
+	s.set_border_width_all(border)
+	if heavy_bottom:
+		s.border_width_bottom = border * 2
+	s.set_corner_radius_all(radius)
+	s.set_content_margin_all(6)
+	s.anti_aliasing = true
+	return s
+
+
+static func _style_button(b: Button, bg: Color, font_color: Color = TEXT, border: int = 3, radius: int = 14) -> void:
+	var normal := _box(bg, border, radius)
+	var down := _box(bg.darkened(0.18), border, radius)
+	down.border_width_bottom = border
+	down.expand_margin_top = -float(border)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", normal)
+	b.add_theme_stylebox_override("pressed", down)
+	b.add_theme_stylebox_override("disabled", normal)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+		b.add_theme_color_override(state, font_color)
+	b.set_meta("bg", bg)
+	b.set_meta("lit", false)
+	b.focus_mode = Control.FOCUS_NONE
+
+
+## Recolors a button while a mode is on (an armed device, a held toggle).
+static func _set_lit(b: Button, lit: bool, color: Color) -> void:
+	var want: Color = color if lit else b.get_meta("bg")
+	var normal: StyleBoxFlat = b.get_theme_stylebox("normal")
+	if normal.bg_color != want:
+		normal.bg_color = want
+		var down: StyleBoxFlat = b.get_theme_stylebox("pressed")
+		down.bg_color = want.darkened(0.18)
+
+
+static func _label(text: String, px: int, color: Color = TEXT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", px)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+static func _centered(text: String, px: int, color: Color = TEXT) -> Label:
+	var l := _label(text, px, color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+static func _row(gap: int) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", gap)
+	return h
+
+
+static func _stack(gap: int) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", gap)
+	return v
+
+
+static func _tag(text: String, bg: Color, px: int) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := _box(bg, 2, 10, false)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 3
+	style.content_margin_bottom = 3
+	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(_label(text, px, INK))
+	return panel
+
+
+func _build() -> void:
+	var backdrop := ColorRect.new()
+	backdrop.color = Color("#0c0e22")
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
+
+	_column = _stack(0)
+	add_child(_column)
+
+	# Status strip.
+	var strip := PanelContainer.new()
+	_strip_style = StyleBoxFlat.new()
+	_strip_style.bg_color = PANEL
+	_strip_style.border_color = INK
+	_strip_style.border_width_bottom = 3
+	_strip_style.content_margin_left = 10
+	_strip_style.content_margin_right = 10
+	_strip_style.content_margin_top = 6
+	_strip_style.content_margin_bottom = 8
+	strip.add_theme_stylebox_override("panel", _strip_style)
+	_column.add_child(strip)
+	var rows := _stack(5)
+	strip.add_child(rows)
+	var stats := _row(10)
+	rows.add_child(stats)
+	var hull := _row(4)
+	hull.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hull.add_child(Widgets.Icon.new("hull"))
+	_hull_bar = Widgets.Bar.new()
+	_hull_bar.custom_minimum_size = Vector2(60, 14)
+	_hull_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hull_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hull.add_child(_hull_bar)
+	stats.add_child(hull)
+	_ore_label = _stat(stats, "ore")
+	_amber_label = _stat(stats, "amber")
+	_power_label = _stat(stats, "power")
+	_time_label = _label("10:00", 17)
+	_time_label.custom_minimum_size.x = 46
+	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	stats.add_child(_time_label)
+	var tremor := _row(10)
+	rows.add_child(tremor)
+	tremor.add_child(_label("TREMOR", 10, DIM))
+	_tremor_bar = Widgets.Bar.new()
+	_tremor_bar.color = Color("#4fe8c8")
+	_tremor_bar.frac = 0.0
+	_tremor_bar.custom_minimum_size = Vector2(60, 12)
+	_tremor_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tremor_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tremor.add_child(_tremor_bar)
+
+	# Stage: the board, with the assistant's line, prompts and toasts over it.
+	var stage := Control.new()
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.clip_contents = true
+	_column.add_child(stage)
+	board = Board.new()
+	board.set_anchors_preset(Control.PRESET_FULL_RECT)
+	board.gui_input.connect(_on_board_input)
+	stage.add_child(board)
+	_says = _label("", 13, Color("#ffe9a3"))
+	_says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_says.add_theme_color_override("font_outline_color", INK)
+	_says.add_theme_constant_override("outline_size", 5)
+	_says.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_says.offset_left = 8
+	_says.offset_right = -8
+	_says.offset_top = 6
+	_says.modulate.a = 0.0
+	stage.add_child(_says)
+	_coach = _tag("", YELLOW, 14)
+	_coach_label = _coach.get_child(0)
+	_coach.get_theme_stylebox("panel").border_width_bottom = 5
+	_coach.visible = false
+	stage.add_child(_coach)
+	_toast = _tag("", INK, 14)
+	_toast_label = _toast.get_child(0)
+	_toast_label.add_theme_color_override("font_color", TEXT)
+	_toast.modulate.a = 0.0
+	_toast.set_anchors_preset(Control.PRESET_CENTER)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast.anchor_top = 0.4
+	_toast.anchor_bottom = 0.4
+	stage.add_child(_toast)
+	_pause_tag = _tag("PLAN PAUSE  ·  draw and build freely", CYAN, 11)
+	_pause_tag.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_pause_tag.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_pause_tag.offset_top = 34
+	_pause_tag.visible = false
+	stage.add_child(_pause_tag)
+
+	# Tray: devices on top, actions below.
+	var tray := PanelContainer.new()
+	var tray_style := StyleBoxFlat.new()
+	tray_style.bg_color = PANEL
+	tray_style.border_color = INK
+	tray_style.border_width_top = 3
+	tray_style.set_content_margin_all(8)
+	tray_style.content_margin_bottom = 10
+	tray.add_theme_stylebox_override("panel", tray_style)
+	_column.add_child(tray)
+	var trays := _stack(8)
+	tray.add_child(trays)
+	_device_row = _row(6)
+	trays.add_child(_device_row)
+	for def in Content.devices:
+		_device_row.add_child(_device_button(def))
+	_remove_button = Button.new()
+	_remove_button.custom_minimum_size.y = 62
+	_remove_button.add_theme_font_size_override("font_size", 14)
+	_style_button(_remove_button, RED)
+	_remove_button.visible = false
+	_remove_button.pressed.connect(func() -> void:
+		if board.selected >= 0:
+			_cmd({"k": "remove", "tile": board.selected})
+		board.selected = -1)
+	trays.add_child(_remove_button)
+	var actions := _row(6)
+	trays.add_child(actions)
+	_action(actions, "scan", PANEL_2, CYAN).pressed.connect(func() -> void:
+		if _playing():
+			if world.scan_cd > 0:
+				_toast_say("Scanner recharging")
+			else:
+				_cmd({"k": "scan"}))
+	_action(actions, "recall", PANEL_2, CYAN).pressed.connect(func() -> void:
+		if _playing():
+			_cmd({"k": "recall"}))
+	_action(actions, "speed", PANEL_2, CYAN).pressed.connect(func() -> void:
+		if _playing():
+			if world.wave_active():
+				_toast_say("Normal speed during a wave")
+			else:
+				speed = 2 if speed == 1 else 1)
+	_action(actions, "pause", PANEL_2, CYAN).pressed.connect(func() -> void:
+		if _playing():
+			paused = not paused)
+	var lift := _action(actions, "lift", ORANGE, Color.WHITE)
+	lift.button_down.connect(func() -> void:
+		if _playing() and world.liftoff < 0:
+			_lift_hold = _now)
+	lift.button_up.connect(func() -> void:
+		if _lift_hold >= 0.0:
+			_toast_say("Hold to lift off")
+		_lift_hold = -1.0)
+
+	# One overlay card for the title, upgrade picks and results.
+	_overlay = Control.new()
+	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.visible = false
+	add_child(_overlay)
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.02, 0.08, 0.72)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(center)
+	var card := PanelContainer.new()
+	var card_style := _box(PANEL, 4, 22)
+	card_style.border_width_bottom = 10
+	card_style.set_content_margin_all(16)
+	card_style.content_margin_top = 18
+	card_style.content_margin_bottom = 20
+	card.add_theme_stylebox_override("panel", card_style)
+	center.add_child(card)
+	_card = _stack(8)
+	card.add_child(_card)
+
+
+func _stat(parent: Control, kind: String) -> Label:
+	var group := _row(4)
+	group.add_child(Widgets.Icon.new(kind))
+	var label := _label("0", 15)
+	group.add_child(label)
+	parent.add_child(group)
+	return label
+
+
+func _device_button(def: Content.DeviceDef) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size.y = 66
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.tooltip_text = def.hint
+	_style_button(b, PANEL_2)
+	var inside := _stack(0)
+	inside.set_anchors_preset(Control.PRESET_FULL_RECT)
+	inside.offset_top = 5
+	inside.offset_bottom = -8
+	inside.alignment = BoxContainer.ALIGNMENT_CENTER
+	inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(inside)
+	inside.add_child(Widgets.DeviceIcon.new(def.id))
+	var short := def.name
+	for cut: String in [" turret", "Seismic ", " emitter", "Blast ", "Arc "]:
+		short = short.replace(cut, "")
+	var name_label := _label(short.capitalize(), 10)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inside.add_child(name_label)
+	var cost := _row(0)
+	cost.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	cost.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	cost.offset_right = -5
+	cost.offset_top = 3
+	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost.add_child(Widgets.Icon.new("power", 11.0))
+	cost.add_child(_label(str(def.power), 11, YELLOW))
+	b.add_child(cost)
+	b.pressed.connect(_pick_device.bind(def.id))
+	_device_buttons[def.id] = b
+	return b
+
+
+func _action(parent: Control, id: String, bg: Color, fill_color: Color) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size.y = 44
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_button(b, bg)
+	var bar := ColorRect.new()
+	bar.color = Color(fill_color, 0.4)
+	bar.position = Vector2(3, 3)
+	bar.size = Vector2.ZERO
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(bar)
+	var label := _label("", 13, INK if id == "lift" else TEXT)
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.offset_bottom = -3
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	b.add_child(label)
+	parent.add_child(b)
+	_actions[id] = {"button": b, "label": label, "fill": bar}
+	return b
+
+
+## Keeps the interface in a centered column, clear of notches and home bars.
+func _layout() -> void:
+	var area := Rect2(Vector2.ZERO, size)
+	if OS.has_feature("mobile"):
+		var window := Vector2(DisplayServer.window_get_size())
+		var safe := Rect2(DisplayServer.get_display_safe_area())
+		if window.x > 0.0 and window.y > 0.0 and safe.size.x > 0.0:
+			var k := size.x / window.x
+			area = Rect2(safe.position * k, safe.size * k).intersection(area)
+	var width := minf(area.size.x, MAX_WIDTH)
+	_column.position = Vector2(area.position.x + (area.size.x - width) / 2.0, area.position.y)
+	_column.size = Vector2(width, area.size.y)
+	_card.custom_minimum_size.x = minf(388.0, width - 68.0)
+
+
+# ---------------------------------------------------------------------- input
+
+func _playing() -> bool:
+	return screen == "play" and world.phase == "play"
+
+
+## Tap a tile then a device, or a device then a tile. Both orders work.
+func _pick_device(id: String) -> void:
+	if screen != "play":
+		return
+	var w := world
+	var sel := board.selected
+	if sel >= 0 and w.device_at[sel] < 0:
+		var err := w.place_error(sel, id)
+		if err != "":
+			_toast_say(err)
+			return
+		_cmd({"k": "place", "tile": sel, "dev": id})
+		board.selected = -1
+		board.armed = ""
+		return
+	board.armed = "" if board.armed == id else id
+	if board.armed != "":
+		_toast_say("%s: tap a tunnel tile" % Content.device(id).name)
+
+
+func _on_board_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			_pointer_down(ev.position)
+		else:
+			_pointer_up(false)
+	elif ev is InputEventMouseMotion and _ptr != null:
+		_pointer_move(ev.position)
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if screen != "play" or not ev.pressed or ev.echo:
+		return
+	var key: int = ev.keycode
+	if key == KEY_SPACE:
+		paused = not paused
+	elif key >= KEY_1 and key < KEY_1 + Content.devices.size():
+		_pick_device(Content.devices[key - KEY_1].id)
+	elif key == KEY_S:
+		_cmd({"k": "scan"})
+	elif key == KEY_R:
+		_cmd({"k": "recall"})
+	elif key == KEY_ESCAPE:
+		board.armed = ""
+		board.selected = -1
+
+
+func _pointer_down(at: Vector2) -> void:
+	if not _playing() or _ptr != null:
+		return
+	_ptr = {
+		"at": at, "moved": false, "fired": false, "dead": false, "since": _now,
+		"touch": DisplayServer.is_touchscreen_available(),
+	}
+
+
+func _pointer_move(at: Vector2) -> void:
+	var ptr: Dictionary = _ptr
+	if not ptr.moved and at.distance_to(ptr.at) > 7.0:
+		ptr.moved = true
+		if not ptr.fired:
+			_start_stroke(ptr)
+	if ptr.moved and not ptr.dead and not ptr.fired:
+		var t := board.to_tile(at)
+		_extend_stroke(floori(t.x), floori(t.y))
+		board.loupe = null
+		if ptr.touch and settings.loupe and not board.stroke.is_empty():
+			var head: int = board.stroke[board.stroke.size() - 1]
+			board.loupe = {"tile": Vector2(head % C.W + 0.5, head / C.W + 0.5), "at": at}
+
+
+func _pointer_up(cancelled: bool) -> void:
+	if _ptr == null:
+		return
+	var ptr: Dictionary = _ptr
+	_ptr = null
+	var drawn := board.stroke
+	board.stroke = []
+	board.loupe = null
+	if cancelled or ptr.fired:
+		return
+	if ptr.moved:
+		if drawn.size() > 1:
+			_cmd({"k": "plan", "tiles": drawn})
+			board.selected = -1
+			board.armed = ""
+	else:
+		_tap(ptr.at)
+
+
+## A stroke may start on a connected tunnel tile or on an existing plan.
+func _is_anchor(tile: int) -> bool:
+	return (world.tiles[tile] == C.OPEN and world.is_connected_tile(tile)) or world.planned[tile] > 0
+
+
+## The tile nearest a point on the board that passes a test, or -1.
+func _snap(at: Vector2, radius: float, ok: Callable) -> int:
+	var p := board.to_tile(at)
+	var best := -1
+	var best_d := radius * radius
+	var r := ceili(radius)
+	for y in range(floori(p.y) - r, floori(p.y) + r + 1):
+		for x in range(floori(p.x) - r, floori(p.x) + r + 1):
+			if not C.in_bounds(x, y):
+				continue
+			var d := Vector2(x + 0.5, y + 0.5).distance_squared_to(p)
+			if d < best_d and ok.call(y * C.W + x):
+				best_d = d
+				best = y * C.W + x
+	return best
+
+
+func _start_stroke(ptr: Dictionary) -> void:
+	# Fingers are imprecise: begin from the nearest tunnel or plan tile.
+	var anchor := _snap(ptr.at, 2.6, _is_anchor)
+	if anchor < 0:
+		ptr.dead = true
+		_toast_say("Start from a tunnel")
+		return
+	board.stroke = [anchor]
+	var p := board.to_tile(ptr.at)
+	_extend_stroke(floori(p.x), floori(p.y))
+
+
+## Grows the stroke one grid step at a time toward a target cell.
+func _extend_stroke(tx: int, ty: int) -> void:
+	var line := board.stroke
+	var w := world
+	if line.is_empty():
+		return
+	tx = clampi(tx, 0, C.W - 1)
+	ty = clampi(ty, 0, C.H - 1)
+	for guard in 120:
+		var last := line[line.size() - 1]
+		var dx := tx - last % C.W
+		var dy := ty - last / C.W
+		if dx == 0 and dy == 0:
+			break
+		var next := last + signi(dx) if absi(dx) >= absi(dy) else last + signi(dy) * C.W
+		if line.size() >= 2 and next == line[line.size() - 2]:
+			line.pop_back()  # Dragging back along the path erases it.
+			continue
+		var seen := line.find(next)
+		if seen >= 0:
+			line.resize(seen + 1)
+			continue
+		if next < 0 or next >= C.N or w.tiles[next] == C.VOID or (w.tiles[next] == C.NEST and w.revealed[next] != 0):
+			break
+		if line.size() >= 240:
+			break
+		line.append(next)
+
+
+func _tap(at: Vector2) -> void:
+	var w := world
+	if board.armed != "":
+		var dev := board.armed
+		var tile := _snap(at, 1.6, func(t: int) -> bool: return w.place_error(t, dev) == "")
+		if tile >= 0:
+			_cmd({"k": "place", "tile": tile, "dev": dev})
+			board.armed = ""
+			board.selected = -1
+		else:
+			var p := board.to_tile(at)
+			var why := "Needs an open tunnel"
+			if C.in_bounds(floori(p.x), floori(p.y)):
+				why = w.place_error(floori(p.y) * C.W + floori(p.x), dev)
+			_toast_say(why if why != "" else "Needs an open tunnel")
+		return
+	var device := _snap(at, 1.1, func(t: int) -> bool: return w.device_at[t] >= 0)
+	if device >= 0:
+		board.selected = -1 if board.selected == device else device
+		return
+	var planned := _snap(at, 0.9, func(t: int) -> bool: return w.planned[t] > 0)
+	if planned >= 0:
+		_cmd({"k": "cancel", "tile": planned})
+		return
+	var open := _snap(at, 1.3, func(t: int) -> bool:
+		return w.tiles[t] == C.OPEN and w.is_connected_tile(t) and w.nest_at[t] < 0 and t != w.entrance)
+	board.selected = open if open >= 0 and open != board.selected else -1
+
+
+func _long_press() -> void:
+	var w := world
+	var device := _snap(_ptr.at, 1.1, func(t: int) -> bool: return w.device_at[t] >= 0)
+	if device < 0:
+		return
+	_ptr.fired = true
+	_cmd({"k": "remove", "tile": device})
+	board.selected = -1
+	_toast_say("Removed. Power refunded")
+
+
+# ------------------------------------------------------------------- overlays
+
+func _open_overlay(kind: String) -> void:
+	_overlay_kind = kind
+	for child in _card.get_children():
+		_card.remove_child(child)
+		child.queue_free()
+	_overlay.visible = true
+
+
+func _hide_overlay() -> void:
+	_overlay_kind = ""
+	_overlay.visible = false
+
+
+func _big_button(text: String, alt: bool = false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size.y = 46 if alt else 56
+	b.add_theme_font_size_override("font_size", 15 if alt else 20)
+	_style_button(b, PANEL_2 if alt else ORANGE, TEXT if alt else INK, 3, 16)
+	return b
+
+
+func _option(text: String, lit: bool, enabled: bool = true) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size.y = 40
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 12)
+	_style_button(b, CYAN if lit else PANEL_2, INK if lit else TEXT, 2, 12)
+	b.disabled = not enabled
+	b.modulate.a = 1.0 if enabled else 0.4
+	return b
+
+
+func _show_title() -> void:
+	_open_overlay("title")
+	var logo := _centered("HOLLOWS", 46, YELLOW)
+	logo.add_theme_color_override("font_outline_color", INK)
+	logo.add_theme_constant_override("outline_size", 10)
+	logo.add_theme_color_override("font_shadow_color", ORANGE)
+	logo.add_theme_constant_override("shadow_offset_x", 0)
+	logo.add_theme_constant_override("shadow_offset_y", 4)
+	logo.add_theme_constant_override("shadow_outline_size", 10)
+	_card.add_child(logo)
+	_card.add_child(_centered("Every tunnel is a road.", 15, CYAN))
+	var how := _stack(6)
+	_card.add_child(how)
+	for line: String in [
+		"[color=#ffd23f]Drag[/color] from the shaft to draw tunnels. The drill follows.",
+		"Digging shakes the rock. [color=#ffd23f]Nests wake[/color] and use your tunnels to reach the rig.",
+		"[color=#ffd23f]Tap a tunnel tile[/color], then a device. Sentries need straight lanes; coils like junctions.",
+		"[color=#ffd23f]Hold Lift off[/color] to leave with the ore. Stay longer for richer rock.",
+	]:
+		var item := _row(8)
+		var dot := Widgets.Icon.new("dot", 16.0)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		item.add_child(dot)
+		var text := RichTextLabel.new()
+		text.bbcode_enabled = true
+		text.fit_content = true
+		text.scroll_active = false
+		text.text = line
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text.add_theme_color_override("default_color", TEXT)
+		text.add_theme_font_size_override("normal_font_size", 14)
+		item.add_child(text)
+		how.add_child(item)
+	if _saved_run != null:
+		var resume := _big_button("Resume run")
+		resume.pressed.connect(func() -> void:
+			sound.cue("beep")
+			var saved: Dictionary = _saved_run
+			_saved_run = null
+			_resume(saved))
+		_card.add_child(resume)
+	var drop := _big_button("New drop" if _saved_run != null else "Drop", _saved_run != null)
+	drop.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_saved_run = null
+		new_run())
+	_card.add_child(drop)
+	var opts := _row(8)
+	_card.add_child(opts)
+	var names := {
+		"sound": ["Sound on", "Sound off"], "loupe": ["Magnifier on", "Magnifier off"], "sticky": ["Routes stay", "Routes flash"],
+	}
+	for key: String in names:
+		var on: bool = settings[key]
+		var b := _option(names[key][0] if on else names[key][1], on)
+		b.pressed.connect(func() -> void:
+			settings[key] = not settings[key]
+			sound.on = settings.sound
+			board.sticky_routes = settings.sticky
+			_save()
+			_show_title())
+		opts.add_child(b)
+	var runs := int(meta.runs)
+	var fine := "Prototype build. Iron asteroid, Prospector rig."
+	if runs > 0:
+		fine = "Banked %d ore over %d %s. Best haul %d." % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
+	_card.add_child(_centered(fine, 12, DIM))
+
+
+func _show_pick() -> void:
+	var w := world
+	_open_overlay("pick")
+	_card.add_child(_centered("Wave cleared", 26))
+	_card.add_child(_centered("Pick one upgrade%s. Amber: %d" % [", then a second" if _pick_two else "", w.amber], 14, DIM))
+	for i in w.offer.size():
+		var u := Content.upgrade(w.offer[i])
+		var b := Button.new()
+		b.custom_minimum_size.y = 64
+		_style_button(b, PANEL_2, TEXT, 3, 16)
+		var inside := _row(10)
+		inside.set_anchors_preset(Control.PRESET_FULL_RECT)
+		inside.offset_left = 12
+		inside.offset_right = -12
+		inside.offset_top = 9
+		inside.offset_bottom = -12
+		inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(inside)
+		var family := Panel.new()
+		family.custom_minimum_size.x = 12
+		family.add_theme_stylebox_override("panel", _box(FAMILY_COLORS.get(u.family, DIM), 2, 6, false))
+		family.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inside.add_child(family)
+		var words := _stack(0)
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		words.add_child(_label(u.name, 16))
+		words.add_child(_label(u.text, 13, DIM))
+		inside.add_child(words)
+		b.pressed.connect(func() -> void:
+			_cmd({"k": "pick", "i": i, "again": _pick_two})
+			_pick_two = false
+			_after_pick())
+		_card.add_child(b)
+	var opts := _row(8)
+	_card.add_child(opts)
+	var reroll := _option("Reroll (1 amber)", false, w.amber >= 1)
+	reroll.pressed.connect(func() -> void:
+		_cmd({"k": "reroll"})
+		_after_pick())
+	opts.add_child(reroll)
+	var two := _option("Take two (2 amber)", _pick_two, w.amber >= 2 and w.offer.size() >= 2)
+	two.pressed.connect(func() -> void:
+		_pick_two = not _pick_two
+		_after_pick())
+	opts.add_child(two)
+	var skip := _option("Skip", false)
+	skip.pressed.connect(func() -> void:
+		_cmd({"k": "skip"})
+		_after_pick())
+	opts.add_child(skip)
+
+
+func _after_pick() -> void:
+	_drain()
+	if world.phase == "pick":
+		_show_pick()
+	else:
+		_hide_overlay()
+
+
+func _show_results() -> void:
+	var w := world
+	_open_overlay("over")
+	var keep := w.mods.eject_keep_pct
+	var title := "Window closed"
+	var sub := "The rock drifted out of range. Emergency launch kept %d%%." % keep
+	if w.result == "lifted":
+		title = "Lifted off"
+		sub = "The whole hold made it out."
+	elif w.result == "ejected":
+		title = "Rig ejected"
+		sub = "Hull gone. The escape pod kept %d%% of the hold." % keep
+	_card.add_child(_centered(title, 26))
+	_card.add_child(_centered(sub, 14, DIM))
+	var score := _centered(str(w.banked), 54, YELLOW)
+	score.add_theme_color_override("font_shadow_color", INK)
+	score.add_theme_constant_override("shadow_offset_x", 0)
+	score.add_theme_constant_override("shadow_offset_y", 4)
+	_card.add_child(score)
+	_card.add_child(_centered("ore banked", 14, DIM))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	_card.add_child(grid)
+	var cells := [
+		[w.hold_count[1], C.ORE_NAME[1]], [w.hold_count[2], C.ORE_NAME[2]], [w.hold_count[3], C.ORE_NAME[3]],
+		[w.stat_waves, "nests cleared"], [w.stat_dug, "tiles dug"], [w.stat_kills, "sleepers"],
+	]
+	for cell: Array in cells:
+		var panel := PanelContainer.new()
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		panel.add_theme_stylebox_override("panel", _box(PANEL_2, 2, 12, false))
+		var inside := _stack(0)
+		inside.add_child(_centered(str(cell[0]), 18))
+		inside.add_child(_centered(cell[1], 11, DIM))
+		panel.add_child(inside)
+		grid.add_child(panel)
+	var again := _big_button("Drop again")
+	again.pressed.connect(func() -> void: new_run())
+	_card.add_child(again)
+	_card.add_child(_centered("Total banked %d. Best haul %d. Seed %d." % [meta.bank, meta.best, w.seed_value], 12, DIM))

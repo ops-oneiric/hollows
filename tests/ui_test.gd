@@ -1,0 +1,270 @@
+extends SceneTree
+## Drives the real game with synthetic pointer events and checks that the
+## controls do what a finger would expect.
+##
+##   godot --headless --path . --script res://tests/ui_test.gd -- --fresh
+##
+## Exits with status 1 if any check fails.
+
+const C = preload("res://sim/consts.gd")
+
+var _game: Control
+var _checks := 0
+var _failed := 0
+
+
+func _initialize() -> void:
+	seed(20261)  # The Drop button rolls a random asteroid; pin it.
+	_game = load("res://main.tscn").instantiate()
+	root.add_child(_game)
+	_run()
+
+
+func ok(cond: bool, what: String) -> void:
+	_checks += 1
+	if cond:
+		print("  ok    ", what)
+	else:
+		_failed += 1
+		print("  FAIL  ", what)
+
+
+func _frames(n: int = 2) -> void:
+	for i in n:
+		await process_frame
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func _button(at: Vector2, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = pressed
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	ev.position = at
+	ev.global_position = at
+	root.push_input(ev, true)
+
+
+func _motion(at: Vector2, from: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT
+	ev.position = at
+	ev.global_position = at
+	ev.relative = at - from
+	root.push_input(ev, true)
+
+
+func _click(at: Vector2) -> void:
+	_button(at, true)
+	await _frames()
+	_button(at, false)
+	await _frames()
+
+
+func _drag(points: Array[Vector2]) -> void:
+	_button(points[0], true)
+	await _frames()
+	var last := points[0]
+	for i in range(1, points.size()):
+		for s in range(1, 5):
+			var at := points[i - 1].lerp(points[i], s / 4.0)
+			_motion(at, last)
+			last = at
+			await process_frame
+	_button(last, false)
+	await _frames()
+
+
+func _press(control: Control) -> void:
+	await _click(control.get_global_rect().get_center())
+
+
+## Where a tile's center is on screen.
+func _tile(tile: int) -> Vector2:
+	var b: Control = _game.board
+	var px: Vector2 = b.origin + Vector2(tile % C.W + 0.5, tile / C.W + 0.5) * b.tile_px
+	return b.global_position + px / b.dpr
+
+
+func _find(node: Node, text: String) -> Button:
+	for child in node.get_children():
+		if child is Button and child.text == text:
+			return child
+		var deeper := _find(child, text)
+		if deeper != null:
+			return deeper
+	return null
+
+
+## Runs the world ahead until a test passes or the tick budget runs out.
+func _advance(max_ticks: int, done: Callable) -> bool:
+	var w = _game.world
+	for i in max_ticks:
+		if done.call():
+			return true
+		if w.phase != "play":
+			break
+		w.tick_once()
+	return done.call()
+
+
+func _planned() -> int:
+	var n := 0
+	for v in _game.world.planned:
+		if v > 0:
+			n += 1
+	return n
+
+
+func _run() -> void:
+	await _frames(4)
+	print("title")
+	ok(_game.screen == "title" and _game._overlay.visible, "the title card is showing")
+	var drop := _find(_game._card, "Drop")
+	ok(drop != null, "the title card has a Drop button")
+	await _press(drop)
+	ok(_game.screen == "play" and not _game._overlay.visible, "tapping Drop starts a run")
+	var w = _game.world
+	var e: int = w.entrance
+	await _frames(3)
+
+	print("drawing")
+	var before := _planned()
+	var line: Array[Vector2] = [_tile(e), _tile(e + 7 * C.W)]
+	await _drag(line)
+	ok(_planned() >= before + 5, "dragging down from the shaft plans a tunnel (%d tiles)" % (_planned() - before))
+	ok(w.history.size() == 1 and w.history[0].c.k == "plan", "one stroke is one logged command")
+
+	# A stroke that starts in solid rock far from any tunnel is refused.
+	var count := _planned()
+	var far: Array[Vector2] = [_tile(e + 20 * C.W + 6), _tile(e + 24 * C.W + 6)]
+	await _drag(far)
+	ok(_planned() == count, "a stroke that starts in solid rock is ignored")
+
+	print("speed and pause")
+	await _press(_game._actions.speed.button)
+	ok(_game.speed == 2, "the speed button switches to 2x")
+	await _press(_game._actions.speed.button)
+	ok(_game.speed == 1, "and back to 1x")
+	var tick_before: int = w.tick
+	await _wait(0.4)
+	ok(w.tick > tick_before, "the simulation advances on its own (%d ticks in 0.4 s)" % (w.tick - tick_before))
+	await _press(_game._actions.pause.button)
+	ok(_game.paused, "the pause button pauses")
+	tick_before = w.tick
+	await _wait(0.3)
+	ok(w.tick == tick_before, "no ticks pass while paused")
+
+	# Dig the planned shaft without waiting for real time.
+	ok(_dig_to(e + 6 * C.W), "the drill digs the planned shaft")
+
+	print("planning during the pause")
+	count = _planned()
+	var side: Array[Vector2] = [_tile(e + 4 * C.W), _tile(e + 4 * C.W + 5)]
+	await _drag(side)
+	ok(_planned() >= count + 4, "tunnels can be drawn while paused")
+	var mid := e + 4 * C.W + 3
+	ok(w.planned[mid] > 0, "the side tunnel is planned where it was drawn")
+	await _click(_tile(mid))
+	ok(w.planned[mid] == 0, "tapping a planned tile cancels the plan from there")
+
+	print("devices")
+	var a := e + 2 * C.W
+	await _click(_tile(a))
+	ok(_game.board.selected == a, "tapping a tunnel tile selects it")
+	await _press(_game._device_buttons.sentry)
+	ok(w.device_at[a] >= 0 and w.devices[w.device_at[a]].def.id == "sentry", "then tapping Sentry places one there")
+	ok(_game.board.selected == -1, "and clears the selection")
+
+	var b := e + 5 * C.W
+	await _press(_game._device_buttons.coil)
+	ok(_game.board.armed == "coil", "tapping Coil first arms it")
+	await _click(_tile(b))
+	ok(w.device_at[b] >= 0 and w.devices[w.device_at[b]].def.id == "coil", "then tapping a tile places it")
+	ok(_game.board.armed == "", "and disarms")
+
+	await _click(_tile(a))
+	await _frames()
+	ok(_game.board.selected == a and _game._remove_button.visible, "tapping a device shows the Remove button")
+	await _press(_game._remove_button)
+	ok(w.device_at[a] < 0, "Remove takes the device away")
+
+	var used: int = w.power_used()
+	_button(_tile(b), true)
+	await _wait(0.7)
+	_button(_tile(b), false)
+	await _frames()
+	ok(w.device_at[b] < 0 and w.power_used() < used, "a long press removes a device and refunds its power")
+
+	# Too little power: the button explains instead of placing.
+	var spare: int = w.power_total() - w.power_used()
+	var placed := 0
+	for i in 12:
+		var t := e + (1 + i % 6) * C.W
+		if w.place_error(t, "sentry") == "":
+			w.apply({"k": "place", "tile": t, "dev": "sentry"})
+			placed += 1
+	var blocked := -1
+	for i in range(1, 7):
+		if w.device_at[e + i * C.W] < 0:
+			blocked = e + i * C.W
+	if blocked >= 0:
+		var devices_before: int = w.devices.size()
+		await _click(_tile(blocked))
+		await _press(_game._device_buttons.sentry)
+		ok(w.devices.size() == devices_before, "no device is placed without the power for it (had %d spare)" % spare)
+
+	print("scan, recall, resume")
+	await _press(_game._actions.pause.button)
+	ok(not _game.paused, "pause toggles back to play")
+	await _press(_game._actions.scan.button)
+	ok(w.scan_cd > 0, "Scan starts the scanner")
+	await _press(_game._actions.recall.button)
+	ok(w.recalled, "Recall calls the drill home")
+	await _press(_game._actions.recall.button)
+	ok(not w.recalled, "and sends it back out")
+
+	print("save and resume")
+	await _press(_game._actions.pause.button)
+	var saved: Variant = JSON.parse_string(JSON.stringify(_game.current_run()))
+	var hash_before: int = w.state_hash()
+	var tick_saved: int = w.tick
+	_game._resume(saved)
+	w = _game.world
+	ok(w.tick == tick_saved and w.state_hash() == hash_before, "a saved run resumes to the identical state")
+	ok(_game.paused, "a resumed run starts paused")
+	await _press(_game._actions.pause.button)
+
+	print("lift off")
+	var lift: Button = _game._actions.lift.button
+	await _click(lift.get_global_rect().get_center())
+	ok(w.liftoff < 0, "a short tap on Lift off does nothing")
+	_button(lift.get_global_rect().get_center(), true)
+	await _wait(0.9)
+	_button(lift.get_global_rect().get_center(), false)
+	await _frames()
+	ok(w.liftoff >= 0, "holding Lift off starts the countdown")
+	_advance(2000, func() -> bool: return w.phase == "over")
+	ok(w.phase == "over" and w.result == "lifted", "the rig lifts off")
+	var again: Button = null
+	for i in 80:
+		await _wait(0.1)
+		again = _find(_game._card, "Drop again")
+		if again != null and _game._overlay.visible:
+			break
+	ok(again != null, "the results card appears")
+	ok(int(_game.meta.runs) == 1 and int(_game.meta.bank) == w.banked, "the haul is banked (%d ore)" % w.banked)
+	if again != null:
+		await _press(again)
+		ok(_game.screen == "play" and _game.world != w and _game.world.tick < 30, "Drop again starts a new run")
+
+	print("\n%d checks, %d failed" % [_checks, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+func _dig_to(tile: int) -> bool:
+	var w = _game.world
+	return _advance(3000, func() -> bool: return w.tiles[tile] == C.OPEN)

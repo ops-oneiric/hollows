@@ -1,0 +1,123 @@
+extends RefCounted
+## The rig's onboard assistant: dry one-line comments, and the guided prompts
+## of a player's first drop. Tone is blue-collar and wry.
+
+const World = preload("res://sim/world.gd")
+
+const LINES := {
+	"start": "Rig down. The rock is yours for ten minutes. Try not to wake it.",
+	"first_ore": "Ore in the hold. That is the whole job, really.",
+	"wake": "Something woke up. It heard the drilling. So did I.",
+	"breached": "You dug into a nest. Bold. Wrong, but bold.",
+	"core": "The core is awake. That is the big one.",
+	"connect": "They are in your tunnels now. Technically, you built them a road.",
+	"cleared": "Nest is quiet. There is amber in the chamber, if you want it.",
+	"hull_half": "Hull at half. I would like to file a complaint.",
+	"hull_low": "Hull critical. I am pointing at the lift-off button.",
+	"late": "Sixty seconds of window left. The rock does not wait.",
+	"gas": "That was a gas pocket. Scans are free, you know.",
+	"drill": "Drill bot is gone. A new one in ten seconds. Be nicer to it.",
+	"hauler": "We lost a hauler. And whatever it was carrying.",
+	"tremor": "Tremor is climbing. The next nest is a light sleeper.",
+	"liftoff": "Lift-off sequence started. Anything still in the tunnels stays there.",
+	"collapse": "Tunnel collapsed. On purpose, I assume.",
+	"devlost": "They ate one of your devices. It was not cheap.",
+}
+
+## The five prompts of the guided first drop.
+const STEPS: Array[String] = [
+	"Drag from the glowing shaft to draw a tunnel",
+	"Dig through ore. The hauler carries it home",
+	"Each mark on the tremor meter wakes a nest",
+	"Tap a tunnel tile, then tap Sentry to defend",
+	"Hold LIFT OFF to leave with your haul",
+]
+
+## Line to show, or "" to show nothing.
+var line := ""
+## Prompt to show, or "".
+var prompt := ""
+var step := -1
+var _said := {}
+var _hide_in := 0.0
+
+
+func reset(guided: bool) -> void:
+	_said.clear()
+	_say("start")
+	step = 0 if guided else -1
+
+
+func stop() -> void:
+	step = -1
+	prompt = ""
+
+
+func _say(key: String, repeat: bool = false) -> void:
+	if not repeat and _said.has(key):
+		return
+	_said[key] = true
+	line = LINES[key]
+	_hide_in = 5.0
+
+
+func on_event(ev: Dictionary, w: World) -> void:
+	match ev.e:
+		"bank":
+			_say("first_ore")
+		"wake":
+			_say("core" if w.nests[ev.nest].core else ("breached" if ev.breached else "wake"), true)
+		"connect":
+			_say("connect")
+		"cleared":
+			_say("cleared")
+		"gas":
+			_say("gas")
+		"botlost":
+			_say("drill" if ev.drill else "hauler", true)
+		"liftoff":
+			_say("liftoff")
+		"collapse":
+			_say("collapse")
+		"devlost":
+			_say("devlost")
+
+
+func update(w: World, dt: float) -> void:
+	if w.hull * 4 < w.hull_max:
+		_say("hull_low")
+	elif w.hull * 2 < w.hull_max:
+		_say("hull_half")
+	if w.window_left < 60 * 30:
+		_say("late")
+	var marks := w.thresholds()
+	if w.threshold_idx < marks.size() and w.tremor >= marks[w.threshold_idx] * 80 and not w.wave_active():
+		_say("tremor")
+	if _hide_in > 0.0:
+		_hide_in -= dt
+		if _hide_in <= 0.0:
+			line = ""
+
+	prompt = ""
+	if step < 0 or step >= STEPS.size():
+		return
+	# The lift-off prompt waits until there is something worth leaving with.
+	if step == 4 and w.stat_waves < 1:
+		return
+	if _step_done(w):
+		step += 1
+	if step < STEPS.size():
+		prompt = STEPS[step]
+
+
+func _step_done(w: World) -> bool:
+	match step:
+		0:
+			return w.stat_dug >= 4
+		1:
+			return w.hold_value() > 0
+		2:
+			return w.threshold_idx > 0 or w.waves_woken > 0
+		3:
+			return not w.devices.is_empty() or w.stat_waves > 0
+	return w.liftoff >= 0
