@@ -399,7 +399,12 @@ func _run() -> void:
 		var from := flame.get_global_rect().get_center()
 		await _drag([from, from + Vector2(0, -110), from + Vector2(0, -220)])
 		await _frames(2)
-		ok(list.scroll_vertical >= 150, "dragging on a row scrolls the list (%d px)" % list.scroll_vertical)
+		# As far as the drag went, or to the end of the list if that is nearer:
+		# how much the list can scroll depends on the window.
+		var bar := list.get_v_scroll_bar()
+		var room := int(bar.max_value - bar.page)
+		ok(list.scroll_vertical >= mini(150, room - 2) and list.scroll_vertical > 0,
+			"dragging on a row scrolls the list (%d px of %d)" % [list.scroll_vertical, room])
 		ok(int(_game.meta.ore) == ore_before and not _game.meta.devices.has("flame"), "a drag buys nothing")
 		var now := list.get_global_rect().get_center()
 		await _drag([now, now + Vector2(0, 220)])
