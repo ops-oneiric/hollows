@@ -99,7 +99,7 @@ Phase 2 finishes the systems and ends at Gate 2:
 2. **Bosses.** Done: the Matriarch (Iron, Hive and, for now, Lava), the bore worm (Hollow) and the rime queen (Ice).
 3. **Rigs.** Done: the Prospector, Mole, Bastion and Ghost, each opened by a feat and then ore, with a choice at the drop.
 4. **Missing systems.** Done: wide bore, backfill, conveyor, ore magnet, priority haul, charge crate, auto-repair, seismograph, shockwave, and the four relics (live cargo, echo chamber, fault line, lullaby).
-5. **Smarter bots** that react to waves, then a full rebalance.
+5. **Smarter bots.** Done: the bots move devices to meet each wave, hold the drill near a tremor mark and pick upgrades by rank; hazard levels and the Bastion were retuned against them (see Balance).
 6. **Gate 2:** every rock, rig and boss plays fair and differently.
 
 Phase 3 is polish and beta (final art per rock, audio and music, accessibility settings, TestFlight). Phase 4 is launch (the $4.99 unlock and restore purchases, daily asteroid and weekly deep core with Game Center, iCloud saves, iPad landscape, localization, store work).
@@ -132,10 +132,10 @@ These are decisions the document left open. Each is a starting point and easy to
   | --- | --- | --- | --- | --- | --- | --- |
   | Prospector | 100 | 6 | 3, 5 every 0.5 s | one | 100% | Owned from the start |
   | Mole | 70 | 6 | 3, 5 every 0.5 s | two | 100% | 700 ore, after digging 250 tiles in a run and lifting off |
-  | Bastion | 120 | 8 | 4, 6 every 0.5 s | one, slow (1.5 times as long a tile, moves at 2.4) | 120% | 900 ore, after clearing 3 nests in a run and lifting off |
+  | Bastion | 120 | 7 | 4, 6 every 0.5 s | one, slow (1.5 times as long a tile, moves at 2.4) | 120% | 900 ore, after clearing 3 nests in a run and lifting off |
   | Ghost | 80 | 6 | none | one | 60% | 1,100 ore, after lifting off with 80 ore having woken 2 nests or fewer |
 
-  Where the build departs from the document's rig table, it is for balance; the numbers are under Balance below. The Mole's tremor is the usual amount a tile, and it builds twice as fast because two drills dig: the document's "twice as fast" applied to each tile as well left it lifting off in 3% to 20% of runs. A slow drill turned out to be a strength, not a weakness: tremor marks come further apart, so waves rarely overlap, and a Bastion with only the document's slow drill lifted off in 90% to 96% of runs. Its heavy drill now shakes the rock 20% more a tile, and its hull and gun are a step above the Prospector's rather than a leap. The Ghost, with the document's 40% less tremor and no gun, also beat the Prospector, so it carries a light hull. Only the hull, power, gun, drill and tremor differ; every rig has one hauler.
+  Where the build departs from the document's rig table, it is for balance; the numbers are under Balance below. The Mole's tremor is the usual amount a tile, and it builds twice as fast because two drills dig: the document's "twice as fast" applied to each tile as well left it lifting off in 3% to 20% of runs. A slow drill turned out to be a strength, not a weakness: tremor marks come further apart, so waves rarely overlap, and a Bastion with only the document's slow drill lifted off in 90% to 96% of runs. Its heavy drill now shakes the rock 20% more a tile, and its hull and gun are a step above the Prospector's rather than a leap. Once the bots learned to move devices to meet a wave, power turned out to be what counts: with 8 power (the document's figure) the Bastion lifted off in 89% of runs at hazard 3 against the Prospector's 74%, whatever its hull; with 7 it is 78%. Sentries and coils cost 2, so the odd unit buys a door or a charge, not another gun. The Ghost, with the document's 40% less tremor and no gun, also beat the Prospector, so it carries a light hull. Only the hull, power, gun, drill and tremor differ; every rig has one hauler.
 - **Rig feats.** A feat counts when the run that meets it lifts off, and stays done; the results say so, and the rig then shows in the workshop's Rigs list at its price. Before that the row shows the feat. Rigs belong to the full game (which this prototype owns). Once a player owns two, the drop card shows a rig picker with the chosen rig's strength and weakness; the pick is saved, and the home screen parks the chosen rig. The workshop's old "Rig" section (hull, power, starting amber) is now "Fittings", and applies to every rig.
 - **Two drills share a plan.** The Mole's drills each take the nearest planned tile that is not within one tile of the other's, so they split a forked plan and work two faces rather than queueing on one. The Ghost is never offered gun upgrades.
 - **The last thirteen upgrades.** New ones join the end of the pool's unlock order, so contracts hand out the older ones first.
@@ -183,10 +183,12 @@ These are decisions the document left open. Each is a starting point and easy to
   | Level | Change | Ore worth |
   | --- | --- | --- |
   | 1 | Baseline | 100% |
-  | 2 | Wave budgets 25% larger; the first nest to wake can hold depth-2 sleepers | 110% |
-  | 3 | One modifier on every rock; the window drops to 9 minutes | 120% |
-  | 4 | Two modifiers; the last ordinary nest wakes the core with it | 130% |
-  | 5 | The core boss has 50% more health; ejecting keeps 10% of the hold | 140% |
+  | 2 | Wave budgets 40% larger; the first nest to wake can hold depth-2 sleepers | 110% |
+  | 3 | Wave budgets 50% larger; one modifier on every rock; the window drops to 9 minutes | 120% |
+  | 4 | Wave budgets 60% larger; two modifiers | 130% |
+  | 5 | The last ordinary nest wakes the core with it, with wave budgets back to 25% larger; the core boss has 50% more health; ejecting keeps 10% of the hold | 140% |
+
+  Wave budgets were 25% larger at every level from 2 up, with the core waking early from level 4, until the bots learned to react (see Balance): reactive bots then lifted off in 87% or more of runs up to hazard 3 and fell to half at 4. Bigger budgets level by level smooth that, and the core waking early moved to level 5, whose waves are kept smaller so that one change does not halve the lift-off rate again.
 
 - **Higher levels pay more.** The document gives no reward for hazard, and without one the best place to earn ore would always be hazard 1. Each level above 1 adds 10% to ore value. The modifiers' own bonuses (Rich veins +50%, Short window +40%) add on top.
 - **Hazard 5's "core boss on every asteroid".** In this build every core already holds a boss, so at hazard 5 the boss is tougher instead: 50% more health.
@@ -202,6 +204,70 @@ These are decisions the document left open. Each is a starting point and easy to
 - **A run carries its loadout and its terms.** The devices, bonuses, hazard level and modifiers a run started with are saved with its seed and log, so a saved run resumes, and a recorded run replays, with the loadout it had even after the player buys more.
 
 ## Balance, as it stands
+
+### Reactive bots
+
+The first bots placed three devices when a run started and never touched them again, so they were a floor for any player who reacts. The bots in `sim/bots.gd` now react, and `tools/balance.gd` uses them unless given `--bots static`. On top of its layout, a reactive bot:
+
+- works out the road every waking brood and every loose sleeper will take to the rig (the same road the game draws), and every half second puts a sentry or coil where it covers the most of that road, moving one that covers none when power is short;
+- stops digging while a wave is on and the next tremor mark is within six tiles' worth of tremor, so two nests do not wake on top of each other, and goes back to work when the tunnels are quiet;
+- takes upgrades from a ranked list (relics, then hull and defense, then hauling, then digging) instead of the first card.
+
+It reacts instantly and never misjudges a road, so it is an upper bound: a person sits between the two kinds of bot. The recorded hashes in `tests/golden.txt` still come from the static bots.
+
+Iron, hazard 1, Prospector, 100 seeds; lifted off and mean ore:
+
+| Policy | Reactive | Static |
+| --- | --- | --- |
+| Straight shaft | 98%, 134 | 77%, 107 |
+| Comb | 96%, 133 | 78%, 96 |
+| Spiral | 95%, 124 | 67%, 76 |
+| Wide loop | 91%, 98 | 74%, 74 |
+| Combination | 95%, 113 | 70%, 70 |
+
+Reacting lifts every layout, the winding ones most: the spiral goes from 21 points behind the shaft to 3, as Gate 1's players found. The shaft still leads both columns, but by 2 points of survival and 1% of ore, which is no dominant layout. Hazard 1 is the teaching level, so a player who reacts well should rarely lose there.
+
+Every rock at hazard 1, reactive bots, 100 seeds:
+
+| Policy | Iron | Ice | Hollow | Hive | Lava |
+| --- | --- | --- | --- | --- | --- |
+| Straight shaft | 98%, 134 | 98%, 94 | 96%, 125 | 96%, 186 | 99%, 119 |
+| Comb | 96%, 133 | 100%, 89 | 97%, 122 | 100%, 158 | 98%, 123 |
+| Spiral | 95%, 124 | 98%, 78 | 99%, 119 | 99%, 148 | 99%, 105 |
+| Wide loop | 91%, 98 | 99%, 67 | 91%, 101 | 93%, 115 | 92%, 84 |
+| Combination | 95%, 113 | 98%, 83 | 96%, 113 | 97%, 154 | 93%, 110 |
+
+The rocks differ more in ore than in danger once the bot reacts: Ice is the lean one, the Hive the rich one. Reactive bots now reach the core in up to 11% of runs, so the bosses are met at last.
+
+Hazard levels on Iron, reactive bots, 60 seeds (100 at hazard 1), with the levels as now set (see Hazard levels above):
+
+| Policy | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Straight shaft | 98%, 134 | 93%, 142 | 68%, 108 | 47%, 98 | 35%, 75 |
+| Comb | 96%, 133 | 88%, 116 | 85%, 136 | 82%, 143 | 40%, 72 |
+| Spiral | 95%, 124 | 92%, 118 | 78%, 117 | 77%, 125 | 47%, 76 |
+| Wide loop | 91%, 98 | 87%, 97 | 70%, 91 | 57%, 86 | 40%, 63 |
+| Combination | 95%, 113 | 88%, 115 | 70%, 103 | 68%, 102 | 47%, 77 |
+| Mean | 95% | 90% | 74% | 66% | 42% |
+
+With the old levels the reactive bots lifted off in 95%, 94%, 87%, 49% and 42% of runs: no real change until 4, then half the runs lost at once. Mean ore per run stays between 110 and 120 up to hazard 4 because the higher levels pay more, so a player who survives them is paid for it. The straight shaft suffers most as waves grow: one road, so every brood meets every device in the same place, and a big enough brood walks through.
+
+Rigs at hazard 3 on Iron, reactive bots, 60 seeds:
+
+| Policy | Prospector | Mole | Bastion | Ghost |
+| --- | --- | --- | --- | --- |
+| Straight shaft | 68%, 108 | 65%, 112 | 68%, 119 | 78%, 148 |
+| Comb | 85%, 136 | 67%, 114 | 85%, 117 | 88%, 134 |
+| Spiral | 78%, 117 | 67%, 100 | 75%, 96 | 82%, 126 |
+| Wide loop | 70%, 91 | 68%, 86 | 78%, 117 | 78%, 102 |
+| Combination | 70%, 103 | 78%, 114 | 82%, 125 | 80%, 118 |
+| Mean | 74%, 111 | 69%, 105 | 78%, 115 | 81%, 125 |
+
+Within about 7 points of the Prospector each. The Ghost comes out a little ahead, and this time the bot does use its strength: holding the drill near a mark and waking fewer nests (1.4 waves a run against 2.1). The Mole is the riskiest and the Bastion the steadiest.
+
+### Static bots
+
+The figures from here on were measured with the static bots, before they learned to react.
 
 The balance run on 200 seeds, hazard 1, Iron asteroid, Prospector rig:
 

@@ -54,10 +54,10 @@
   {
     "id": "bastion",
     "name": "Bastion",
-    "strength": "Strong hull and gun, 8 power",
+    "strength": "Strong hull and gun, 7 power",
     "weakness": "Slow, heavy drill: 20% more tremor a tile",
     "hull": 120,
-    "power": 8,
+    "power": 7,
     "drillBots": 1,
     "haulers": 1,
     "tremorPct": 120,

@@ -1,13 +1,13 @@
 {
   "levels": [
     { "level": 1, "text": "Baseline" },
-    { "level": 2, "text": "Waves 25% larger; deeper sleepers in the first nest; ore worth 10% more",
-      "wavePct": 125, "firstNestDepth": 2, "orePct": 10 },
-    { "level": 3, "text": "One modifier; 9-minute window; ore worth 20% more",
-      "wavePct": 125, "firstNestDepth": 2, "orePct": 20, "modifiers": 1, "windowSeconds": 540, "fullGame": true },
-    { "level": 4, "text": "Two modifiers; the last nest wakes with the core; ore worth 30% more",
-      "wavePct": 125, "firstNestDepth": 2, "orePct": 30, "modifiers": 2, "windowSeconds": 540, "lastTwoTogether": true, "fullGame": true },
-    { "level": 5, "text": "A tougher core boss; ejecting keeps 10%; ore worth 40% more",
+    { "level": 2, "text": "Waves 40% larger; deeper sleepers in the first nest; ore worth 10% more",
+      "wavePct": 140, "firstNestDepth": 2, "orePct": 10 },
+    { "level": 3, "text": "Waves 50% larger; one modifier; 9-minute window; ore worth 20% more",
+      "wavePct": 150, "firstNestDepth": 2, "orePct": 20, "modifiers": 1, "windowSeconds": 540, "fullGame": true },
+    { "level": 4, "text": "Waves 60% larger; two modifiers; ore worth 30% more",
+      "wavePct": 160, "firstNestDepth": 2, "orePct": 30, "modifiers": 2, "windowSeconds": 540, "fullGame": true },
+    { "level": 5, "text": "The last nest wakes with the core; waves 25% larger; a tougher core boss; ejecting keeps 10%; ore worth 40% more",
       "wavePct": 125, "firstNestDepth": 2, "orePct": 40, "modifiers": 2, "windowSeconds": 540, "lastTwoTogether": true,
       "bossHealthPct": 150, "ejectKeepPct": 10, "fullGame": true }
   ],

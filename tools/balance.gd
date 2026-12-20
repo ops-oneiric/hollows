@@ -6,6 +6,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/balance.gd -- --policy comb --seeds 50 --verbose
 ##   godot --headless --path . --script res://tools/balance.gd -- --asteroid ice
 ##   godot --headless --path . --script res://tools/balance.gd -- --rig mole
+##   godot --headless --path . --script res://tools/balance.gd -- --bots static
 ##   godot --headless --path . --script res://tools/balance.gd -- --hazard 4
 ##   godot --headless --path . --script res://tools/balance.gd -- --hazard 3 --mods dense,dark
 ##   godot --headless --path . --script res://tools/balance.gd -- --contracts
@@ -17,6 +18,10 @@ extends SceneTree
 ## At hazard 3 and up, rocks carry modifiers. Without --mods each seed draws
 ## its own, as the drop screen would; with --mods every rock carries those.
 ##
+## The bots react to waves by default (see `sim/bots.gd`): `--bots static`
+## plays the first bots, which lay their devices at the start and never move
+## them, for comparison with older tables.
+##
 ## Reports survival rate, ore banked and run length for each tunnel policy.
 ## A policy that wins everywhere is a dominant strategy; retune until none is.
 ## Runs are split across one process per processor core (`--jobs N` to choose).
@@ -25,6 +30,9 @@ const Content = preload("res://sim/content.gd")
 const Bots = preload("res://sim/bots.gd")
 const Rng = preload("res://sim/rng.gd")
 const Contracts = preload("res://sim/contracts.gd")
+
+## Whether the bots react to waves.
+var _smart := true
 
 
 
@@ -59,7 +67,7 @@ func _work(path: String, policies: Array[String], first: int, seeds: int, stride
 	for policy in policies:
 		for s in seeds:
 			if n % stride == offset:
-				out.store_line(JSON.stringify(Bots.run_bot(first + s, policy, asteroid, terms_for(first + s, hazard, mods), rig)))
+				out.store_line(JSON.stringify(Bots.run_bot(first + s, policy, asteroid, terms_for(first + s, hazard, mods), rig, _smart)))
 				out.flush()
 			n += 1
 	out.close()
@@ -80,7 +88,8 @@ func _farm(policies: Array[String], first: int, seeds: int, jobs: int, asteroid:
 			"--script", "res://tools/balance.gd", "--",
 			"--worker", path, "--policy", ",".join(policies), "--from", str(first),
 			"--seeds", str(seeds), "--stride", str(jobs), "--offset", str(k), "--asteroid", asteroid,
-			"--hazard", str(hazard), "--mods", mods if mods != "" else "-", "--rig", rig]))
+			"--hazard", str(hazard), "--mods", mods if mods != "" else "-", "--rig", rig,
+			"--bots", "smart" if _smart else "static"]))
 	var by_policy := {}
 	for policy in policies:
 		by_policy[policy] = []
@@ -129,6 +138,7 @@ func _init() -> void:
 	var hazard := int(_flag(args, "hazard", "1"))
 	var mods := _flag(args, "mods", "")
 	var rig := _flag(args, "rig", "prospector")
+	_smart = _flag(args, "bots", "smart") != "static"
 	if mods == "-":
 		mods = ""
 	var wanted := only.split(",")
@@ -147,15 +157,15 @@ func _init() -> void:
 	if jobs <= 0:
 		jobs = OS.get_processor_count()
 	jobs = clampi(jobs, 1, maxi(1, seeds * policies.size()))
-	print("DrillBot balance run: %d seeds x %d policies (%s asteroid, hazard %d%s, %s rig), %d at a time\n" % [
-		seeds, policies.size(), asteroid, hazard, (", " + mods) if mods != "" else "", rig, jobs])
+	print("DrillBot balance run: %d seeds x %d policies (%s asteroid, hazard %d%s, %s rig, %s bots), %d at a time\n" % [
+		seeds, policies.size(), asteroid, hazard, (", " + mods) if mods != "" else "", rig, "smart" if _smart else "static", jobs])
 	var started := Time.get_ticks_msec()
 	var by_policy := {}
 	if jobs == 1:
 		for policy in policies:
 			by_policy[policy] = []
 			for s in seeds:
-				by_policy[policy].append(Bots.run_bot(first + s, policy, asteroid, terms_for(first + s, hazard, mods), rig))
+				by_policy[policy].append(Bots.run_bot(first + s, policy, asteroid, terms_for(first + s, hazard, mods), rig, _smart))
 	else:
 		by_policy = _farm(policies, first, seeds, jobs, asteroid, hazard, mods, rig)
 		if by_policy.is_empty():

@@ -673,8 +673,8 @@ func test_hazard_levels_set_the_terms_of_a_run() -> void:
 	eq(deep[0], 0, "hazard 1: a depth-1 first nest holds only depth-1 sleepers")
 	ok(deep[1] > 0, "hazard 2: depth-2 sleepers in the first nest (%d)" % deep[1])
 	ok(cost[1] * 100 >= cost[0] * 115, "hazard 2 waves are bigger (%d vs %d)" % [cost[1], cost[0]])
-	# Hazard 4: the last ordinary nest wakes the core with it.
-	for level in [3, 4]:
+	# Hazard 5: the last ordinary nest wakes the core with it.
+	for level in [4, 5]:
 		var w := World.new(9, "iron", "prospector", {}, {"hazard": level})
 		var core: World.Nest = null
 		for n in w.nests:
@@ -683,7 +683,7 @@ func test_hazard_levels_set_the_terms_of_a_run() -> void:
 		for n in w.nests:
 			if not n.core:
 				w._wake(n, false)
-		eq(core.state != World.DORMANT, level == 4, "hazard %d: core wakes with the last nest" % level)
+		eq(core.state != World.DORMANT, level == 5, "hazard %d: core wakes with the last nest" % level)
 	# Hazard 5: a tougher boss.
 	h5._spawn(Content.enemy("matriarch"), h5.entrance + 3 * W, -1)
 	h1._spawn(Content.enemy("matriarch"), h1.entrance + 3 * W, -1)
@@ -1145,7 +1145,7 @@ func test_each_rig_plays_to_its_strength() -> void:
 	# Bastion: strong hull, more power, a longer and harder gun, a slow drill.
 	var bastion := World.new(11, "iron", "bastion")
 	eq(bastion.hull_max, 120, "Bastion: a strong hull")
-	eq(bastion.power_total(), 8, "Bastion: 8 power")
+	eq(bastion.power_total(), 7, "Bastion: 7 power")
 	ok(bastion.rig.gun_range > 3 and bastion.rig.gun_damage > 5, "Bastion: a stronger gun")
 	var slow := _dug_on("bastion", 15)
 	ok(slow * 100 <= plain * 80, "Bastion: a slow drill (%d tiles to %d)" % [slow, plain])
@@ -1655,3 +1655,38 @@ func test_relics_are_rare_and_one_a_hand() -> void:
 		ok(relics <= 1, "at most one relic")
 		with_relic += relics
 	ok(with_relic > hands * 30 / 100 and with_relic < hands * 50 / 100, "about two hands in five (%d of %d)" % [with_relic, hands])
+
+
+func test_smart_bots_meet_a_wave_on_its_road() -> void:
+	var w := _dug(12)
+	# A sleeper walking up the shaft: the road is the shaft above it.
+	w._spawn(Content.enemy("crawler"), w.entrance + 11 * W, -1)
+	w.enemies[0].stun = 1000
+	w.tick_once()
+	var road := Bots.threat_road(w)
+	ok(road[w.entrance + 6 * W] > 0 and road[w.entrance] > 0, "the road runs up the shaft to the rig")
+	eq(road[w.entrance + 12 * W], 0, "and not below the sleeper")
+	Bots.meet_wave(w)
+	eq(w.devices.size(), 1, "a device goes down")
+	var d: World.Device = w.devices[0]
+	ok(Bots.cover(w, d.tile, d.def.id, road) >= Bots.MIN_COVER, "covering the road")
+
+
+func test_smart_bots_pick_by_rank_and_hold_the_drill() -> void:
+	eq(Bots.choose(["wide_bore", "plating", "assay"] as Array[String]), 1, "plating over the others")
+	eq(Bots.choose(["backfill", "seismograph", "lullaby"] as Array[String]), 2, "a relic first")
+	var w := _dug(8)
+	ok(not Bots.should_hold(w), "no hold without a wave")
+	w._spawn(Content.enemy("crawler"), w.entrance + 7 * W, -1)
+	w.tremor = w.thresholds()[0] * 100 - 300
+	ok(Bots.should_hold(w), "hold with a sleeper out and a mark two tiles off")
+	w.tremor = 0
+	ok(not Bots.should_hold(w), "no hold far from a mark")
+
+
+func test_smart_bot_runs_replay_exactly() -> void:
+	var a := Bots.play_bot(31, "spiral", 40, -1, "iron", {}, "prospector", true)
+	var b := Bots.play_bot(31, "spiral", 40, -1, "iron", {}, "prospector", true)
+	eq(a.state_hash(), b.state_hash(), "same seed, same smart run")
+	var again: World = World.replay(a.config(), a.history)
+	eq(again.state_hash(), a.state_hash(), "and its log replays to the same end")

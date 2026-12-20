@@ -5,6 +5,7 @@ extends RefCounted
 ## which the content should be retuned to remove.
 
 const C = preload("res://sim/consts.gd")
+const Content = preload("res://sim/content.gd")
 const World = preload("res://sim/world.gd")
 const Contracts = preload("res://sim/contracts.gd")
 
@@ -242,10 +243,183 @@ static func plan_tiles(w: World, lay: Dictionary) -> Array[int]:
 	return order
 
 
+# ------------------------------------------------------------- reactive play
+#
+# A static bot lays its devices when the run starts and never touches them.
+# A smart bot also reacts the way a person does: when a nest wakes it works
+# out the road that brood will take to the rig and moves sentries and coils
+# onto it, it stops digging during a wave when one more tile would wake the
+# next nest, and it picks upgrades from a ranked list instead of the first
+# card.
+
+## Upgrades a smart bot prefers, best first. Anything unlisted comes last.
+const PICK_ORDER: Array[String] = [
+	"echo_chamber", "live_cargo", "fault_line", "lullaby",
+	"plating", "field_repairs", "overcharge", "capacitors", "shockwave", "twin_gun",
+	"long_barrels", "wide_arc", "auto_repair", "second_hauler", "third_hauler",
+	"conveyor", "big_hoppers", "fast_treads", "ore_magnet", "priority_haul", "assay",
+	"quiet_bit", "tempered_bit", "hard_rock_bit", "armored_haulers", "armored_drill",
+	"spare_bot", "extended_window", "bigger_hold", "hot_start", "amber_press",
+	"deep_scan", "fast_scan", "quick_build", "reinforced_doors", "sticky_foam",
+]
+## The devices a smart bot moves to meet a wave.
+const MOVABLE: Array[String] = ["sentry", "coil"]
+## A new spot must cover at least this much road to be worth a device.
+const MIN_COVER := 4
+
+
+## Each tile's weight on the roads the waking broods will take to the rig:
+## how many nests or loose sleepers will walk over it.
+static func threat_road(w: World) -> PackedInt32Array:
+	var road := PackedInt32Array()
+	road.resize(N)
+	for nest in w.nests:
+		if nest.state != World.STIRRING and nest.state != World.AWAKE:
+			continue
+		var from := nest.center
+		for b in w.breaches:
+			if b.nest == nest.id and b.at < b.path.size():
+				for t in b.path.slice(b.at):
+					road[t] += 1
+				from = b.path[b.path.size() - 1]
+		_walk_down(w, from, road)
+	for e in w.enemies:
+		if e.hp > 0 and not (e.def.guard and not e.roused) and e.def.bore_ticks == 0 and e.def.loop_laps == 0:
+			_walk_down(w, e.tile, road)
+	return road
+
+
+## Follows the sleepers' field from a tile to the rig, marking the way.
+static func _walk_down(w: World, from: int, road: PackedInt32Array) -> void:
+	var field := w.rig_dist if w.rig_dist[from] < C.INF else w.rig_all
+	var t := from
+	if field[t] >= C.INF:
+		# Not joined yet: start from the open tile beside it nearest the rig.
+		var best := -1
+		for d in 4:
+			var n := C.nb(t, d)
+			if n >= 0 and field[n] < C.INF and (best < 0 or field[n] < field[best]):
+				best = n
+		if best < 0:
+			return
+		t = best
+	for guard in N:
+		road[t] += 1
+		if t == w.entrance:
+			return
+		var n := w._downhill(field, t, 0)
+		if n < 0:
+			return
+		t = n
+
+
+## How much road a device on `tile` would cover: a sentry down its four
+## lanes, a coil within its radius.
+static func cover(w: World, tile: int, dev_id: String, road: PackedInt32Array) -> int:
+	var def := Content.device(dev_id)
+	var sum := road[tile]
+	if def.kind == Content.KIND_LANE:
+		var reach := def.reach + w.mods.sentry_range
+		for d in 4:
+			var t := tile
+			for k in reach:
+				t = C.nb(t, d)
+				if t < 0 or w.tiles[t] != C.OPEN:
+					break
+				sum += road[t]
+	elif def.kind == Content.KIND_AREA:
+		var r := def.reach + w.mods.coil_range
+		var x0 := tile % W
+		var y0 := tile / W
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if dx * dx + dy * dy <= r * r + r and C.in_bounds(x0 + dx, y0 + dy):
+					sum += road[(y0 + dy) * W + x0 + dx]
+	return sum
+
+
+## One reactive step: put a sentry or coil where it covers the most road,
+## moving one that covers none if power is short. At most one change a call.
+static func meet_wave(w: World) -> void:
+	var road := threat_road(w)
+	var any := false
+	for t in N:
+		if road[t] > 0:
+			any = true
+			break
+	if not any:
+		return
+	var free := w.power_total() - w.power_used()
+	var idle: World.Device = null
+	for d in w.devices:
+		if MOVABLE.has(d.def.id) and d.build == 0 and cover(w, d.tile, d.def.id, road) == 0:
+			if idle == null or d.def.power > idle.def.power:
+				idle = d
+	var best_tile := -1
+	var best_id := ""
+	var best := MIN_COVER - 1
+	for id in MOVABLE:
+		if not w.can_use(id):
+			continue
+		var cost := Content.device(id).power
+		if cost > free + (idle.def.power if idle != null else 0):
+			continue
+		for t in N:
+			if road[t] == 0 or w.rig_dist[t] < 2:
+				continue
+			var spots: Array[int] = [t]
+			if id == "coil":
+				for d in 4:
+					var n := C.nb(t, d)
+					if n >= 0:
+						spots.append(n)
+			for s in spots:
+				if w.device_at[s] >= 0 or w.tiles[s] != C.OPEN or w.nest_at[s] >= 0 or not w.is_connected_tile(s):
+					continue
+				var c := cover(w, s, id, road)
+				# Nearer the rig breaks ties: every road ends there.
+				if c > best or (c == best and best_tile >= 0 and w.rig_all[s] < w.rig_all[best_tile]):
+					best = c
+					best_tile = s
+					best_id = id
+	if best_tile < 0:
+		return
+	if Content.device(best_id).power > free:
+		w.apply({"k": "remove", "tile": idle.tile})
+	if w.place_error(best_tile, best_id) == "":
+		w.apply({"k": "place", "tile": best_tile, "dev": best_id})
+
+
+## The card a smart bot takes from a hand.
+static func choose(offer: Array[String]) -> int:
+	var best := 0
+	var rank := PICK_ORDER.size()
+	for i in offer.size():
+		var r := PICK_ORDER.find(offer[i])
+		if r < 0:
+			r = PICK_ORDER.size()
+		if r < rank:
+			rank = r
+			best = i
+	return best
+
+
+## True when a wave is on and the next tremor mark is close enough that a few
+## more tiles would wake another nest on top of it.
+static func should_hold(w: World) -> bool:
+	if not w.wave_active() and not w.hostiles():
+		return false
+	var marks := w.thresholds()
+	if w.threshold_idx >= marks.size():
+		return false
+	return w.tremor + 600 >= marks[w.threshold_idx] * 100
+
+
 ## Plays one whole run with a policy and returns the world for inspection.
 ## `bail_hull_pct`: leave when the hull drops to this percentage.
 ## `max_ticks`: stop after this many ticks even if the run is not over.
-static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, max_ticks: int = -1, asteroid: String = "iron", terms: Dictionary = {}, rig: String = "prospector") -> World:
+## `smart`: react to waves (see above) instead of only following the layout.
+static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, max_ticks: int = -1, asteroid: String = "iron", terms: Dictionary = {}, rig: String = "prospector", smart: bool = false) -> World:
 	var w := World.new(seed_value, asteroid, rig, {}, terms)
 	w.emit = false
 	var lay := layout(policy, w.entrance % W, w.entrance / W)
@@ -258,10 +432,18 @@ static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, m
 	# Scans in a row that turned up nothing new to mine.
 	var dry := 0
 	var scans := 0
+	var held := false
 	while w.phase != "over" and (max_ticks < 0 or w.tick < max_ticks):
 		if w.phase == "pick":
-			w.apply({"k": "pick", "i": 0})
+			w.apply({"k": "pick", "i": choose(w.offer) if smart else 0})
 			continue
+		if smart and w.tick % 15 == 0 and w.liftoff < 0:
+			meet_wave(w)
+			var hold := should_hold(w)
+			if hold != held:
+				# Recall toggles: the drill comes home, then goes back to work.
+				w.apply({"k": "recall"})
+				held = hold
 		if w.tick % 5 == 0:
 			laid = laid or w.plan.is_empty()
 			var i := 0
@@ -299,8 +481,8 @@ static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, m
 
 
 ## One run, summarised.
-static func run_bot(seed_value: int, policy: String, asteroid: String = "iron", terms: Dictionary = {}, rig: String = "prospector") -> Dictionary:
-	var w := play_bot(seed_value, policy, 40, -1, asteroid, terms, rig)
+static func run_bot(seed_value: int, policy: String, asteroid: String = "iron", terms: Dictionary = {}, rig: String = "prospector", smart: bool = false) -> Dictionary:
+	var w := play_bot(seed_value, policy, 40, -1, asteroid, terms, rig, smart)
 	return {
 		"policy": policy,
 		"seed": seed_value,
