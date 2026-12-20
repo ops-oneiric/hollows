@@ -46,11 +46,20 @@ const DECOY_REACH := 8
 const SCAN_TICKS := 20 * TPS
 const GAS_DAMAGE := 40
 ## Ticks a brood needs to chew through each tile type.
-const BREACH_TICKS: Array[int] = [12, 6, 12, 24, 12, 12, 12, 12, 12, 12, 12, 6]
+const BREACH_TICKS: Array[int] = [12, 6, 12, 24, 12, 12, 12, 12, 12, 12, 12, 6, 12, 12]
 ## Route cost of each tile type for a breach. 0 means it cannot pass.
-const BREACH_COST: Array[int] = [0, 2, 4, 8, 4, 4, 4, 12, 1, 0, 6, 2]
+const BREACH_COST: Array[int] = [0, 2, 4, 8, 4, 4, 4, 12, 1, 0, 6, 2, 12, 0]
 
 const BIG := 1 << 30
+## Lava: how many tiles a pocket floods, ticks for it to run one tile, ticks a
+## tile stays molten, and what it does to a sleeper or device it reaches.
+const LAVA_VOLUME := 10
+const LAVA_STEP := 4
+const LAVA_HOT := 12 * TPS
+const LAVA_BURN := 70
+const LAVA_DEVICE := 50
+const LAVA_BURST: Array[int] = [0, 1, 2, 3]
+const LAVA_RUN: Array[int] = [2, 1, 3]
 ## Cosine and sine for 32 steps round a circle, times 1000. Integers, so the
 ## same on every device.
 const COS32: Array[int] = [1000, 981, 924, 831, 707, 556, 383, 195, 0, -195, -383, -556, -707, -831, -924, -981, -1000, -981, -924, -831, -707, -556, -383, -195, 0, 195, 383, 556, 707, 831, 924, 981]
@@ -140,6 +149,13 @@ class Nest:
 	var alive: int = 0
 	## Times this nest has woken. A Hive core wakes once per stage.
 	var stage: int = 0
+
+
+## Lava running out of an opened pocket, one tile at a time.
+class Flow:
+	var order: Array[int] = []
+	var at: int = 0
+	var cd: int = 0
 
 
 class Breach:
@@ -283,6 +299,12 @@ var device_at: PackedInt32Array
 var bots: Array[Bot] = []
 var nests: Array[Nest] = []
 var breaches: Array[Breach] = []
+## Lava: flows still running, molten tiles and the ticks each has left.
+var flows: Array[Flow] = []
+var hot: Array[int] = []
+var hot_left: PackedInt32Array
+var lava_bursts: int = 0
+var ore_burned: int = 0
 var waves_woken: int = 0
 var next_id: int = 1
 
@@ -353,6 +375,7 @@ func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector
 	device_at = _ints(-1)
 	planned = _ints(0)
 	warm = _ints(0)
+	hot_left = _ints(0)
 	revealed = _bytes()
 	loose = _bytes()
 	pass_all = _bytes()
@@ -683,6 +706,8 @@ func tick_once() -> void:
 		i += 1
 	_update_devices()
 	_update_gun()
+	if not flows.is_empty() or not hot.is_empty():
+		_update_lava()
 	_sweep_dead()
 	if tick % TPS == 0:
 		if asteroid.refreeze_ticks > 0:
@@ -910,6 +935,96 @@ func _open_tile(i: int, by_drill: bool) -> void:
 		events.append({"e": "breach", "tile": i})
 	if was == C.GAS:
 		_burst(i)
+	elif was == C.MAGMA:
+		_erupt(i)
+
+
+## An opened lava pocket. The lava bursts out one tile every way, so whatever
+## dug into it is caught, then runs only down and sideways along open tunnel,
+## never up, until it has flooded LAVA_VOLUME tiles. The rig's entrance and
+## nest chambers are spared.
+func _erupt(source: int) -> void:
+	var f := Flow.new()
+	var seen := {source: true}
+	f.order.append(source)
+	var h := 0
+	while h < f.order.size() and f.order.size() < LAVA_VOLUME:
+		var t := f.order[h]
+		h += 1
+		# Out of the pocket every way; after that down and sideways only.
+		for d: int in (LAVA_BURST if t == source else LAVA_RUN):
+			var n := C.nb(t, d)
+			if n < 0 or seen.has(n) or tiles[n] != OPEN or n == entrance or nest_at[n] >= 0:
+				continue
+			seen[n] = true
+			f.order.append(n)
+			if f.order.size() >= LAVA_VOLUME:
+				break
+	flows.append(f)
+	lava_bursts += 1
+	if emit:
+		events.append({"e": "lava", "tile": source})
+
+
+func _update_lava() -> void:
+	var kept: Array[Flow] = []
+	for f in flows:
+		f.cd -= 1
+		if f.cd <= 0:
+			f.cd = LAVA_STEP
+			var t := f.order[f.at]
+			f.at += 1
+			if tiles[t] == OPEN:
+				_melt(t)
+		if f.at < f.order.size():
+			kept.append(f)
+	flows = kept
+	var still: Array[int] = []
+	for t in hot:
+		hot_left[t] -= 1
+		if hot_left[t] > 0:
+			still.append(t)
+		elif tiles[t] == C.LAVA:
+			# Cooled: the tunnel is open again.
+			tiles[t] = OPEN
+			warm[t] = tick
+			dirty_tiles = true
+			gfx += 1
+	hot = still
+
+
+## Lava reaches a tile: loose ore there is gone, a bot there is lost, a
+## sleeper is burned and pushed out, and a device is scorched.
+func _melt(t: int) -> void:
+	tiles[t] = C.LAVA
+	hot.append(t)
+	hot_left[t] = LAVA_HOT
+	dirty_tiles = true
+	gfx += 1
+	if loose[t] != 0:
+		ore_burned += C.ORE_VALUE[loose[t]]
+		loose[t] = 0
+		loose_count -= 1
+		dirty_ore = true
+	var gone := {t: true}
+	for b in bots:
+		if not b.alive:
+			continue
+		if b.tile == t:
+			b.hp = 0
+			b.next = -1
+			b.prog = 0
+		elif b.next == t:
+			b.next = -1
+			b.prog = 0
+	for e in enemies:
+		if e.tile == t:
+			e.hp -= LAVA_BURN
+		_shove(e, gone)
+	if device_at[t] >= 0:
+		devices[device_at[t]].hp -= LAVA_DEVICE
+	if emit:
+		events.append({"e": "melt", "tile": t})
 
 
 func _near(t: int, x: int, y: int) -> bool:
@@ -1254,6 +1369,8 @@ func _update_breaches() -> void:
 			done = true
 			continue
 		var tile := b.path[b.at]
+		if tiles[tile] == C.LAVA:
+			continue  # Wait for it to cool.
 		b.prog += 1
 		if b.prog >= BREACH_TICKS[tiles[tile]]:
 			b.prog = 0
@@ -1861,7 +1978,7 @@ func worm_route(e: Enemy) -> PackedInt32Array:
 
 
 static func _worm_can(kind: int) -> bool:
-	return kind != C.VOID and kind != C.NEST and kind != C.AMBER
+	return kind != C.VOID and kind != C.NEST and kind != C.AMBER and kind != C.LAVA
 
 
 ## Something now stands where the route went (a cleared nest, a shove): find
@@ -2359,6 +2476,10 @@ func state_hash() -> int:
 	_mix(window_left)
 	_mix(power_spent)
 	_mix(plan.size())
+	if lava_bursts > 0:
+		_mix(lava_bursts)
+		_mix(hot.size())
+		_mix(ore_burned)
 	for i in N:
 		_mix(tiles[i] | (loose[i] << 4) | (revealed[i] << 8))
 	for e in enemies:

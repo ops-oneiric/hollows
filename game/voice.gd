@@ -18,6 +18,8 @@ const LINES := {
 	"hull_low": "Hull critical. I am pointing at the lift-off button.",
 	"late": "Sixty seconds of window left. The rock does not wait.",
 	"gas": "That was a gas pocket. Scans are free, you know.",
+	"lava": "Lava. It runs downhill, and so does everything it lands on.",
+	"start_lava": "Lava rock. Scan before you dig. The orange seams are lava, and lava does not care whose tunnel it is.",
 	"drill": "Drill bot is gone. A new one in ten seconds. Be nicer to it.",
 	"hauler": "We lost a hauler. And whatever it was carrying.",
 	"tremor": "Tremor is climbing. The next nest is a light sleeper.",
@@ -110,6 +112,8 @@ func on_event(ev: Dictionary, w: World) -> void:
 			_say("hive_rest", true)
 		"gas":
 			_say("gas")
+		"lava":
+			_say("lava")
 		"botlost":
 			_say("drill" if ev.drill else "hauler", true)
 		"liftoff":

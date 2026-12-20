@@ -174,7 +174,7 @@ func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary 
 
 
 ## Asteroid types that exist in this build, in drop order.
-const DROP_TYPES: Array[String] = ["iron", "ice", "hollow", "hive"]
+const DROP_TYPES: Array[String] = ["iron", "ice", "lava", "hollow", "hive"]
 
 
 ## Types the player has unlocked.
@@ -1522,6 +1522,7 @@ func _show_help() -> void:
 			"Sleepers walk only where you dug, so your tunnels are their roads. Make the roads long, and make them pass your devices.",
 			"Borers dig their own way in. A brood guard stays in its nest unless you go near it.",
 			"The core holds the boss. On a Hollow rock it is a [color=#ff8cc6]bore worm[/color]: it digs wide loops before it comes up, and a pink line shows its way. Put devices on that line.",
+			"On a [color=#ff8a4a]Lava[/color] rock, scan before you dig. Opening a lava pocket floods a few tiles of tunnel below it: loose ore there is lost, a bot there is lost, sleepers there burn. The lava cools after 12 seconds.",
 			"A [color=#ffd27a]Hive[/color] rock has one giant nest. It wakes a stage at every tremor mark and goes back to sleep when that brood is dead; its boss comes out in the last stage.",
 		]],
 		["Devices", [
@@ -1803,21 +1804,29 @@ func _show_workshop(back: Callable) -> void:
 	purse.add_child(Widgets.Icon.new("ore", 18.0))
 	purse.add_child(_label("%d ore to spend" % int(meta.ore), 15, TEXT))
 	_card.add_child(purse)
+	# The list scrolls once it is taller than the screen; title and Back stay.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = maxf(240.0, safe_area().size.y - 230.0)
+	_card.add_child(scroll)
+	var list := _stack(6)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
 
-	_card.add_child(_label("Devices", 13, DIM))
+	list.add_child(_label("Devices", 13, DIM))
 	for def in Content.devices:
 		if Progress.device_price(def.id) <= 0:
 			continue
-		_card.add_child(_shop_row(Widgets.DeviceIcon.new(def.id, 30.0), def.name, def.hint, "device/" + def.id, back))
+		list.add_child(_shop_row(Widgets.DeviceIcon.new(def.id, 30.0), def.name, def.hint, "device/" + def.id, back))
 
-	_card.add_child(_label("Rocks", 13, DIM))
+	list.add_child(_label("Rocks", 13, DIM))
 	for id: String in Progress.data().get("asteroids", {}):
 		var def := Content.rock(id, [])
 		var rock := Gen.generate(7, def)
 		var thumb := Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 30.0)
-		_card.add_child(_shop_row(thumb, def.name, def.twist, "asteroid/" + id, back))
+		list.add_child(_shop_row(thumb, def.name, def.twist, "asteroid/" + id, back))
 
-	_card.add_child(_label("Rig", 13, DIM))
+	list.add_child(_label("Rig", 13, DIM))
 	for item: Dictionary in Progress.data().workshop:
 		var lv := Progress.level(meta, item.id)
 		var tiers: Array = item.tiers
@@ -1830,10 +1839,10 @@ func _show_workshop(back: Callable) -> void:
 		else:
 			text = "%s now. Next: %s" % [tiers[lv - 1].text, next.text]
 		var name := "%s  %d/%d" % [item.name, lv, tiers.size()] if tiers.size() > 1 else String(item.name)
-		_card.add_child(_shop_row(Widgets.Icon.new(String(item.icon), 26.0), name, text, "workshop/" + String(item.id), back))
+		list.add_child(_shop_row(Widgets.Icon.new(String(item.icon), 26.0), name, text, "workshop/" + String(item.id), back))
 
 	var pool := _centered("Upgrade pool: %d of %d. Contracts add the rest." % [meta.upgrades.size(), Content.upgrades.size()], 12, DIM)
-	_card.add_child(pool)
+	list.add_child(pool)
 	var done := _big_button("Back", true)
 	done.pressed.connect(func() -> void:
 		sound.cue("beep")

@@ -92,6 +92,14 @@ func _drag(points: Array[Vector2]) -> void:
 
 
 func _press(control: Control) -> void:
+	# Scroll it into view first, as a player would.
+	var up := control.get_parent()
+	while up != null:
+		if up is ScrollContainer:
+			(up as ScrollContainer).ensure_control_visible(control)
+			await _frames(2)
+			break
+		up = up.get_parent()
 	await _click(control.get_global_rect().get_center())
 
 
@@ -362,7 +370,11 @@ func _run() -> void:
 			break
 	ok(again != null, "the results card appears")
 	ok(not _game._shade.visible and _game.board.cam > 20.0, "over open space, with the rock out of sight")
-	await _wait(2.5)
+	# About three seconds of counting; allow five.
+	for i in 50:
+		if _game._tallies.is_empty():
+			break
+		await _wait(0.1)
 	ok(_game._tallies.is_empty(), "its numbers finish counting up")
 	ok(int(_game.meta.runs) == _runs_before + 1 and int(_game.meta.bank) == _bank_before + w.banked,
 		"the haul is banked (%d ore)" % w.banked)

@@ -1053,6 +1053,8 @@ func test_the_hollow_rock_is_bought_with_ore() -> void:
 	ok(Progress.buy(m, "asteroid/hollow") and m.asteroids.has("hollow"), "bought")
 	eq(int(m.ore), 0, "at its price")
 	ok(not Progress.buy(m, "asteroid/hollow"), "only once")
+	m.ore = Progress.asteroid_price("lava")
+	ok(Progress.buy(m, "asteroid/lava") and m.asteroids.has("lava"), "the Lava rock is bought with ore too")
 	m.ore = Progress.asteroid_price("hive")
 	ok(Progress.asteroid_price("hive") > Progress.asteroid_price("hollow"), "the Hive costs more")
 	ok(Progress.buy(m, "asteroid/hive") and m.asteroids.has("hive"), "and is bought the same way")
@@ -1109,6 +1111,83 @@ func test_a_hive_core_wakes_in_stages_and_brings_its_boss_last() -> void:
 	_finish_stage(w2, c2)
 	eq(c2.stage, 2, "the mark is not lost")
 	ok(c2.state == World.STIRRING or c2.state == World.AWAKE, "the next stage is already stirring")
+
+
+func test_lava_pockets_are_hidden_and_only_on_lava_rocks() -> void:
+	var pockets := 0
+	var hidden := 0
+	for seed_value in range(1, 21):
+		var w := World.new(seed_value, "lava")
+		for i in World.N:
+			if w.tiles[i] == C.MAGMA:
+				pockets += 1
+				if w.revealed[i] == 0:
+					hidden += 1
+				ok(C.manhattan(i, w.entrance) >= 10, "no pocket by the rig's shaft")
+		var iron := World.new(seed_value)
+		ok(not iron.tiles.has(C.MAGMA), "no lava on Iron")
+	ok(pockets >= 20 * 8, "pockets on every lava rock (%d)" % pockets)
+	eq(hidden, pockets, "all hidden until scanned")
+	ok(C.is_solid_diggable(C.MAGMA) and not C.is_solid_diggable(C.LAVA), "a pocket can be dug; molten lava cannot")
+
+
+func test_an_opened_lava_pocket_floods_down_and_cools() -> void:
+	var w := World.new(3, "lava")
+	var ex := w.entrance % W
+	var ey := w.entrance / W
+	var top := ey + 12
+	# A clean column: shaft from the rig down to a pocket, tunnel below it.
+	for y in range(top - 3, top + 12):
+		for x in range(ex - 2, ex + 3):
+			w.tiles[y * W + x] = C.ROCK
+	for y in range(ey + 1, top):
+		w.tiles[y * W + ex] = C.OPEN
+	var pocket := top * W + ex
+	w.tiles[pocket] = C.MAGMA
+	for y in range(top + 1, top + 11):
+		w.tiles[y * W + ex] = C.OPEN
+	var side := (top + 3) * W + ex + 1
+	w.tiles[side] = C.OPEN
+	for i in World.N:
+		if w.tiles[i] == C.MAGMA and i != pocket:
+			w.tiles[i] = C.ROCK
+	w.dirty_tiles = true
+	w.tick_once()
+	var ore_at := (top + 3) * W + ex
+	w.loose[ore_at] = C.ORE_COBALT
+	w.loose_count += 1
+	var drill := w.drill()
+	drill.tile = pocket - W
+	drill.path = []
+	drill.dig = -1
+	var crawler := Content.enemy("crawler")
+	w._spawn(crawler, (top + 4) * W + ex, -1)
+	var sleeper := w.enemies[w.enemies.size() - 1]
+	var far := (top + 10) * W + ex
+
+	w._open_tile(pocket, true)
+	var max_hot := 0
+	var reached_above := false
+	for i in 4 * TPS:
+		w.tick_once()
+		max_hot = maxi(max_hot, w.hot.size())
+		if w.tiles[pocket - 2 * W] == C.LAVA:
+			reached_above = true
+	eq(w.lava_bursts, 1, "the pocket erupts")
+	ok(w.drills_lost >= 1, "the drill that opened it is lost")
+	eq(w.loose[ore_at], 0, "loose ore in its path is gone")
+	ok(w.ore_burned >= C.ORE_VALUE[C.ORE_COBALT], "and counted as burned")
+	ok(sleeper.hp <= 0 or not w.enemies.has(sleeper), "a sleeper in its path burns")
+	ok(not reached_above, "it never climbs past the tile above the pocket")
+	ok(max_hot <= World.LAVA_VOLUME, "it floods at most %d tiles (%d)" % [World.LAVA_VOLUME, max_hot])
+	ok(w.tiles[side] == C.LAVA, "it runs sideways into a branch")
+	ok(w.tiles[far] == C.OPEN, "and stops before the far end of the tunnel")
+	ok(w.place_error(pocket + W, "sentry") != "", "nothing can be built on molten lava")
+	for i in 12 * TPS:
+		w.tick_once()
+	eq(w.hot.size(), 0, "it cools")
+	eq(w.tiles[pocket + W], C.OPEN, "back to open tunnel")
+	eq(w.tiles[pocket], C.OPEN, "the pocket too")
 
 
 func test_runs_still_match_the_recorded_hashes() -> void:

@@ -252,6 +252,8 @@ func _paint_terrain() -> void:
 		var color := regolith if t == C.REGOLITH else (hard if t == C.HARD else (rock if h & 1 == 1 else rock_alt))
 		if t == C.NEST:
 			color = Color("#17322f")
+		elif t == C.LAVA:
+			color = pal.get("lava", S.LAVA)
 		elif t == C.FROST:
 			color = pal.get("frost", Color("#cfe4ff"))
 		p.cell(x, y, 1, 1, color)
@@ -367,7 +369,7 @@ func _paint_terrain() -> void:
 	var socket := Color(0.04, 0.02, 0.05, 0.45)
 	for i in N:
 		var t := seen[i]
-		if t < C.IRON or t == C.OPEN or t == C.NEST or t == C.FROST:
+		if t < C.IRON or t == C.OPEN or t == C.NEST or t == C.FROST or t == C.LAVA:
 			continue
 		var x := i % W + 0.5
 		var y := i / W + 0.5
@@ -376,6 +378,11 @@ func _paint_terrain() -> void:
 			p.blob(x - 0.12, y + 0.05, 0.25, S.GAS, 0.06)
 			p.blob(x + 0.16, y - 0.08, 0.2, Color("#d8c2ff"), 0.06)
 			p.alpha = 1.0
+		elif t == C.MAGMA:
+			# A scanned lava pocket: a glowing seam in the rock.
+			p.circle(x, y, 0.47, Color(S.LAVA, 0.25))
+			p.blob(x - 0.1, y + 0.06, 0.28, S.LAVA, 0.06)
+			p.blob(x + 0.15, y - 0.1, 0.17, S.LAVA_HOT, 0.05)
 		elif t == C.AMBER:
 			S.amber_gem(p, x, y, 0.36)
 		else:
@@ -502,6 +509,13 @@ func handle(ev: Dictionary) -> void:
 			fx.ring(cx, cy, 0.4, 2.6, S.GAS, 0.5, 0.25)
 			fx.burst(cx, cy, 22, S.GAS, 5.0, 0.18, 0.7)
 			fx.label(cx, cy - 1.2, "GAS!", Color("#d8c2ff"), 1.1)
+		"lava":
+			fx.shake = maxf(fx.shake, 0.9)
+			fx.ring(cx, cy, 0.4, 2.8, S.LAVA, 0.5, 0.25)
+			fx.burst(cx, cy, 26, S.LAVA, 5.0, 0.18, 0.8)
+			fx.label(cx, cy - 1.2, "LAVA!", S.LAVA_HOT, 1.1)
+		"melt":
+			fx.burst(cx, cy, 6, S.LAVA_HOT, 2.0, 0.1, 0.4)
 		"collapse":
 			fx.shake = maxf(fx.shake, 0.9)
 			for t: int in ev.tiles:
@@ -625,6 +639,22 @@ func _paint_actors_layer() -> void:
 func _paint_actors(p: Pen, with_labels: bool) -> void:
 	var w := world
 	var t := time
+
+	# Molten tunnel: a slow glow, bubbles, and a crust forming as it cools.
+	for i in w.hot:
+		var x := i % W
+		var y := i / W
+		var left := float(w.hot_left[i]) / World.LAVA_HOT
+		p.alpha = 0.35 + 0.25 * sin(t * 3.0 + i)
+		p.cell(x, y, 1, 1, S.LAVA_HOT)
+		p.alpha = 1.0
+		for j in 2:
+			var f := fmod(t * 0.8 + j * 0.5 + (i % 7) * 0.13, 1.0)
+			p.circle(x + 0.3 + j * 0.4, y + 0.75 - f * 0.5, 0.07 + f * 0.08, Color(S.LAVA_HOT, 1.0 - f))
+		if left < 0.4:
+			p.alpha = (0.4 - left) * 2.0
+			p.cell(x, y, 1, 1, Color("#2a1a16"))
+			p.alpha = 1.0
 
 	# Sleeper routes: where a waking nest is digging, and the road it will take.
 	for nest in w.nests:

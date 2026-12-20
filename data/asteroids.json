@@ -29,5 +29,12 @@
     "caverns": 2, "gasPockets": 5, "hardBias": 18,
     "coreSize": 2, "coreOre": 30, "stages": 5,
     "oreValueRange": [380, 900], "oreHint": [477, 510],
-    "palette": { "rock": "#3b2a12", "rockAlt": "#45311a", "hard": "#2a1e0e", "regolith": "#7a5a2a", "rim": "#d79a3a", "tunnel": "#9a6a24", "glow": "#ffd27a" } }
+    "palette": { "rock": "#3b2a12", "rockAlt": "#45311a", "hard": "#2a1e0e", "regolith": "#7a5a2a", "rim": "#d79a3a", "tunnel": "#9a6a24", "glow": "#ffd27a" } },
+  { "id": "lava", "name": "Lava", "nests": 4,
+    "twist": "Scan for lava pockets. Open one and it floods the tunnels below.",
+    "thresholds": [50, 120, 200, 300, 420],
+    "veins": { "iron": 10, "cobalt": 6, "lumen": 4 },
+    "caverns": 3, "gasPockets": 5, "hardBias": 4, "lavaPockets": 16,
+    "oreValueRange": [200, 560], "oreHint": [295, 320],
+    "palette": { "rock": "#2e1d1c", "rockAlt": "#36221f", "hard": "#1f1414", "regolith": "#5c3a2c", "rim": "#ff8a4a", "tunnel": "#7c3a24", "glow": "#ffb070", "lava": "#ff6a1a" } }
 ]

@@ -45,6 +45,7 @@ func _ready() -> void:
 	_cue("die", [[400, 0.09, "sine", 0.05, 90]])
 	_cue("hull", [[180, 0.18, "square", 0.07, 120]])
 	_cue("boom", [[80, 0.5, "sawtooth", 0.12, 30]])
+	_cue("lava", [[55, 1.1, "sawtooth", 0.1, 35], [300, 0.9, "noise", 0.05, 120, 0.05, "swell"]])
 	_cue("lost", [[300, 0.3, "square", 0.06, 60]])
 	_cue("scan", [[500, 0.4, "sine", 0.05, 1500]])
 	_cue("upgrade", [[660, 0.1, "triangle", 0.06], [990, 0.2, "triangle", 0.06, 0, 0.09]])
@@ -195,6 +196,8 @@ func play(ev: Dictionary) -> void:
 			cue("hull", "hull")
 		"gas", "collapse":
 			cue("boom")
+		"lava":
+			cue("lava")
 		"devlost", "botlost":
 			cue("lost")
 		"scan":

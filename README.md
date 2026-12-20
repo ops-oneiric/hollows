@@ -77,7 +77,7 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 
 | Area | Built | Not yet |
 | --- | --- | --- |
-| Rock | 36 x 56 grid, all seven tile types, scan and fog; all four of the document's asteroid types (Iron, Ice, Hollow, Hive); all eight modifiers | Lava type (not in the document; see "What comes next") |
+| Rock | 36 x 56 grid, all seven tile types, scan and fog; all four of the document's asteroid types (Iron, Ice, Hollow, Hive) and a fifth, Lava; all eight modifiers | |
 | Digging | Draw-to-dig with snapping, drag-back to erase, tap to cancel, magnifier above the finger | Wide bore, backfill |
 | Hauling | Haulers, loose ore, ore counts only in the hold | Conveyor, magnet, priority haul |
 | Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests | Seismograph, lullaby |
@@ -95,7 +95,7 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 
 Phase 2 finishes the systems and ends at Gate 2:
 
-1. **Rocks.** Iron, Ice, Hollow and Hive are built. Next is **Lava**, a fifth type that is not in the design document: lava pockets show up on a scan, as gas does; digging into one lets lava flow a few tiles along the tunnels, destroying loose ore and drill bots in its way and burning sleepers too, so it can be used as a trap. Bought with ore, as Hollow and Hive are.
+1. **Rocks.** Done: Iron, Ice, Hollow, Hive, and **Lava**, a fifth type that is not in the design document (see below).
 2. **Bosses.** The Matriarch (Iron and Hive) and the bore worm (Hollow) are built; the rime queen (Ice) is next.
 3. **Rigs.** Mole, Bastion and Ghost, with a track to unlock them and a choice at the drop.
 4. **Missing systems.** Wide bore, backfill, conveyor, magnet, priority haul, seismograph, lullaby, and the 13 remaining upgrades and relics.
@@ -124,6 +124,7 @@ These are decisions the document left open. Each is a starting point and easy to
 - **Ice: what freezes.** A tunnel joined to the rig's network freezes shut after 90 seconds with nothing moving through or standing on it. The rig's entrance, nest chambers, tiles holding a device or loose ore never freeze. A frozen tile is thin ice: drawn pale, as quick to dig as regolith, and passable to no one until dug. A brood cut off by ice digs its way out, as any stranded sleeper does. Ice digs in 60% of the usual time, has a little less hard rock, and holds four nests and a core.
 - **Hollow.** Big caverns cut by a coarse noise field, about 31% of the rock and never less than 24%, kept 9 tiles clear of the rig's shaft and 3 tiles inside the surface. Winding corridors then join every nest to the next one, deepest last, so reaching any cavern puts a road between the rig and every nest on it. The caverns show from the start, drawn darker until a tunnel joins them to the rig; the nests in their walls stay hidden until scanned or reached. The tremor marks are 30, 90, 160, 250 and 360, half Iron's, because there is so little to dig before the first nest stirs. Four nests and a core, with a bore worm in the core instead of the Matriarch. It is bought in the workshop for 900 ore and belongs to the full game (which this prototype owns).
 - **Hive.** One giant core nest (a 5x5 chamber with its corners cut, 21 tiles) and no other nests. It wakes once at each of the five tremor marks, which are lower than Iron's (40, 100, 170, 250 and 340 against Iron's 60, 140, 240, 360 and 500). Each stage's brood is picked as if from a nest of depth 1, 2, then 3; only the fifth stage brings the core bonus and the Matriarch. When a stage's brood is dead the player gets the usual upgrade pick and the chamber goes back to sleep, open, with its tunnel to the network still there, so the next stage comes straight up it; a mark passed while a stage is out wakes the next one as soon as that brood is dead. Only the last stage clears the core and leaves amber. The rock has about 55% more hard rock than Iron (hardness bias +18), 30 rich ore tiles round the core instead of 16, and more veins: rocks are worth about 400 to 620 ore against Iron's 230 to 390. It is bought in the workshop for 1,400 ore and is part of the full game.
+- **Lava** (not in the design document). Lava pockets are seams of two to four tiles, about 36 tiles a rock, never within 10 tiles of the rig so none show before a scan; a scan shows them as glowing orange. Opening one, by the drill, a brood digging out, a borer or a bore worm, erupts it: lava bursts out one tile every way, so whatever dug into it is caught, then runs only down and sideways along open tunnel, never up, a tile every 4 ticks, until it has flooded 10 tiles. The rig's entrance and nest chambers are spared. Where it lands, loose ore is gone, a drill bot or hauler is lost, a sleeper takes 70 damage and is pushed out, and a device takes 50. Molten tunnel is passable to no one and cannot be built on; after 12 seconds it cools back to open tunnel. The bots steer round pockets they have scanned and still open about one a run. Otherwise a Lava rock is close to Iron: Iron's veins and gas, a little more hard rock, four nests and a core, and tremor marks a little lower (50, 120, 200, 300 and 420), in basalt and orange. Bought in the workshop for 1,100 ore, as part of the full game.
 - **How a bore worm moves.** When it hatches it works out its whole route: two loops round the rock, centered on the rig's column and kept 7 tiles below the rig, the first nearly as wide as the rock and the second two thirds of that, starting at the point nearest its nest; then up to the rig. Each loop is 16 points joined by shortest paths through anything it can dig. It walks open tiles at 2.4 tiles a second, digs rock at 0.25 seconds a tile (more for hard rock), chews through any device on its route and bites any bot in its way. It never digs a sleeping nest, amber or the rock's edge, and goes round anything that gets in the way after it hatched. On an untouched rock it reaches the rig in about two and a half minutes and leaves 150 to 200 tiles of new tunnel behind. Its route is drawn as a pink dashed line, bright where it is going next and fainter further on. 900 health (more at higher hazard levels, as every boss) and 30 hull damage every 1.2 seconds.
 - **The drop choice.** Each drop offers three rocks of the free types, at random but never all one type. A card shows the rock's outline, its type and twist, its nests, and whether its ore is lean, fair or rich for its type (each a third of rocks, measured over 600 seeds). A player's very first drop skips the choice and goes to the guided Iron rock. Leaving a saved run for a new drop gives it up only once a rock is picked.
 - **The upgrade pick waits for quiet tunnels.** Each cleared nest earns a pick, but the card opens only when no nest is awake or digging out and every sleeper is dead. Two nests cleared in one fight give two picks in a row.
@@ -146,12 +147,13 @@ These are decisions the document left open. Each is a starting point and easy to
   | Hull plating: +7%, +14%, +20% | 300, 600, 1,000 |
   | Spare cell: 1 more power | 1,200 |
   | Amber stash: start with 1, 2, 3 amber | 200, 450, 800 |
+  | Lava asteroid | 1,100 |
   | Hollow asteroid | 900 |
   | Hive asteroid | 1,400 |
-  | All of the above | 8,900 |
+  | All of the above | 10,000 |
 
 - **The workshop's 20% cap is per stat.** Hull stops at +20%. Power is whole units, so one tier (6 to 7 power, +17%) is all that fits under the cap; the document's three tiers each would break it. Amber has no base to take a percentage of, so its tiers are 1, 2 and 3 amber at the start of a run, which pays for one reroll or one second pick.
-- **Ice opens after the first lift-off**, as the document says. Until then every drop offers three Iron rocks. Hollow and Hive are in the workshop under Rocks; once bought, each joins the drop choice.
+- **Ice opens after the first lift-off**, as the document says. Until then every drop offers three Iron rocks. Lava, Hollow and Hive are in the workshop under Rocks; once bought, each joins the drop choice. The workshop list scrolls once it is taller than the screen.
 - **Upgrades follow the unlocks.** Wide arc and Sticky foam are offered only once the player owns the coil and the foam emitter. The bots and the golden runs play with every device and no workshop bonus, so their numbers are unchanged.
 - **Hazard levels** are in `data/hazards.json`, with the modifiers. Each level includes the ones below it:
 
@@ -278,6 +280,20 @@ The same 100 seeds, hazard 1 (`--asteroid hive`):
 | Combination | 45%, 78 | 73%, 76 |
 
 The Hive is the hardest rock, and the opposite of Hollow: every stage climbs the same tunnel from one chamber, so a straight shaft hands each brood a road to the rig, and the winding layouts survive best. Ore per run is no higher than Iron's even though the rock is worth half as much again, because so many runs end in ejection. The bots woke two to three stages a run and only one run in a hundred reached the Matriarch. If players find it too punishing, the dials are the tremor marks and `hardBias` in `data/asteroids.json`.
+
+### Lava
+
+The same 100 seeds, hazard 1 (`--asteroid lava`):
+
+| Policy | Lava | Iron |
+| --- | --- | --- |
+| Straight shaft | 79%, 100 | 77%, 108 |
+| Comb | 86%, 95 | 74%, 100 |
+| Spiral | 69%, 63 | 78%, 82 |
+| Wide loop | 68%, 58 | 76%, 70 |
+| Combination | 61%, 60 | 73%, 76 |
+
+A first build with fewer, smaller pockets, Iron's tremor marks and fewer gas pockets came out easier than Iron (72% to 96% lifted): the bots opened a pocket only once every two to ten runs, and every drill lost to lava meant less digging and so fewer waves. Bigger seams, Iron's gas and slightly lower marks put it a little harder than Iron, hardest on the winding layouts, whose long tunnels run under more pockets. These bots never open a pocket on purpose to burn a brood, so a person who scans will find it easier.
 
 Wave strength is set by four constants at the top of `sim/world.gd` (`WAVE_BASE` and its neighbors) and by each enemy's `cost` in `data/enemies.json`.
 

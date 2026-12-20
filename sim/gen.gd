@@ -151,7 +151,7 @@ func _place_nest(cx: int, cy: int, depth: int, core: bool, r: int = 1) -> bool:
 			if not C.in_bounds(x, y):
 				continue
 			var i := y * W + x
-			if _tiles[i] == C.OPEN or _tiles[i] == C.GAS:
+			if _tiles[i] == C.OPEN or _tiles[i] == C.GAS or _tiles[i] == C.MAGMA:
 				_tiles[i] = C.ROCK
 	var nest := NestSeed.new()
 	nest.tiles = cells
@@ -274,6 +274,18 @@ func _try(rng: Rng, def: Content.AsteroidDef) -> Asteroid:
 			var n := C.nb(at, _rng.below(4))
 			if n >= 0 and _is_plain_rock(_tiles[n]) and C.manhattan(n, _entrance) >= 6:
 				_tiles[n] = C.GAS
+
+	# Lava pockets: seams of two to four tiles, kept out of the rig's first view.
+	for l in def.lava_pockets:
+		var at := _pick_tile(15, 96, 2)
+		if at < 0 or C.manhattan(at, _entrance) < 10:
+			continue
+		_tiles[at] = C.MAGMA
+		for k in _rng.between(1, 3):
+			var n := C.nb(at, _rng.below(4))
+			if n >= 0 and _is_plain_rock(_tiles[n]) and _edge[n] >= 2 and C.manhattan(n, _entrance) >= 10:
+				_tiles[n] = C.MAGMA
+				at = n
 
 	# 4. Ore veins.
 	_vein(C.IRON, def.veins_iron, 4, 60)

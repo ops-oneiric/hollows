@@ -171,7 +171,7 @@ static func dig_toward(w: World, goal: int) -> Array[int]:
 				var type := tiles[n]
 				if type == C.VOID or type == C.NEST or type == C.OPEN:
 					continue
-				if revealed[n] != 0 and type == C.GAS:
+				if revealed[n] != 0 and (type == C.GAS or type == C.MAGMA):
 					continue
 				parent[n] = t
 				dist[n] = c + DIG_COST

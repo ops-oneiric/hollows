@@ -30,7 +30,7 @@ func play(ev: Dictionary) -> void:
 			if _now - _last_dig >= 0.25:
 				_last_dig = _now
 				_tap(8, 0.15)
-		"wake", "roused":
+		"wake", "roused", "lava":
 			_tap(60, 1.0)
 		"hull":
 			_tap(30, 0.8)
