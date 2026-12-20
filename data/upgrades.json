@@ -25,5 +25,18 @@
   { "id": "hot_start", "family": "rig", "name": "Hot start", "text": "Lift-off takes 8 seconds", "set": { "liftTicks": 240 } },
   { "id": "bigger_hold", "family": "rig", "name": "Bigger hold", "text": "Ejecting keeps 50% of the hold", "set": { "ejectKeepPct": 50 } },
   { "id": "extended_window", "family": "rig", "name": "Extended window", "text": "90 more seconds", "add": { "windowTicks": 2700 } },
-  { "id": "amber_press", "family": "rig", "name": "Amber press", "text": "Nests yield 50% more amber", "add": { "amberPct": 50 } }
+  { "id": "amber_press", "family": "rig", "name": "Amber press", "text": "Nests yield 50% more amber", "add": { "amberPct": 50 } },
+  { "id": "wide_bore", "family": "drill", "name": "Wide bore", "text": "Each tile dug opens the one beside it too, with its ore and its tremor", "set": { "wideBore": 1 } },
+  { "id": "backfill", "family": "drill", "name": "Backfill", "text": "Long-press a tunnel and the drill fills it with rubble", "set": { "backfill": 1 } },
+  { "id": "ore_magnet", "family": "haul", "name": "Ore magnet", "text": "Haulers collect from adjacent tiles", "set": { "magnet": 1 } },
+  { "id": "conveyor", "family": "haul", "name": "Conveyor", "text": "Ore within 6 tiles of the rig moves itself", "set": { "conveyor": 1 } },
+  { "id": "priority_haul", "family": "haul", "name": "Priority haul", "text": "Haulers fetch the most valuable ore first", "set": { "priority": 1 } },
+  { "id": "charge_crate", "family": "defense", "device": "charge", "name": "Charge crate", "text": "Two free seismic charges after each wave", "set": { "crate": 2 } },
+  { "id": "auto_repair", "family": "defense", "name": "Auto-repair", "text": "Devices heal slowly between waves", "set": { "autoRepair": 1 } },
+  { "id": "seismograph", "family": "rig", "name": "Seismograph", "text": "Marks the nest the next tremor mark wakes", "set": { "seismograph": 1 } },
+  { "id": "shockwave", "family": "rig", "name": "Shockwave", "text": "Once per wave, the rig stuns everything within 6 tiles", "set": { "shockwave": 1 } },
+  { "id": "live_cargo", "family": "relic", "name": "Live cargo", "text": "A loaded hauler shocks sleepers it passes", "set": { "liveCargo": 1 } },
+  { "id": "echo_chamber", "family": "relic", "name": "Echo chamber", "text": "A cleared nest chamber zaps like a free arc coil", "set": { "echo": 1 } },
+  { "id": "fault_line", "family": "relic", "name": "Fault line", "text": "Seismic charges crush sleepers caught in the collapse", "set": { "faultLine": 1 } },
+  { "id": "lullaby", "family": "relic", "name": "Lullaby", "text": "The next tremor mark wakes nothing", "set": { "lullaby": 1 } }
 ]

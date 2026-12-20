@@ -289,6 +289,31 @@ func _run() -> void:
 	await _frames()
 	ok(w.device_at[b] < 0 and w.power_used() < used, "a long press removes a device and refunds its power")
 
+	# Backfill: a long press on a bare tunnel queues a fill; a tap calls it off.
+	_button(_tile(b), true)
+	await _wait(0.7)
+	_button(_tile(b), false)
+	await _frames()
+	ok(w.fills.is_empty(), "no fill without the upgrade")
+	w._apply_upgrade(Content.upgrade("backfill"))
+	var fill := -1
+	for k in range(2, 8):
+		if w.fill_error(e + k * C.W) == "":
+			fill = e + k * C.W
+			break
+	_button(_tile(fill), true)
+	await _wait(0.7)
+	_button(_tile(fill), false)
+	await _frames()
+	ok(fill >= 0 and w.fills == ([fill] as Array[int]), "with backfill a long press queues a fill")
+	await _click(_tile(fill))
+	ok(w.fills.is_empty(), "and a tap on the mark calls it off")
+	w.free_charges = 2
+	await _frames(2)
+	var crate_label: Label = _game._device_costs["charge"][1]
+	ok(crate_label.text == "free ×2", "free charges show on the charge button (%s)" % crate_label.text)
+	w.free_charges = 0
+
 	# Too little power: the button explains instead of placing.
 	var spare: int = w.power_total() - w.power_used()
 	var placed := 0

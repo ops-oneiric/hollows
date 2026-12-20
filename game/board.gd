@@ -544,6 +544,23 @@ func handle(ev: Dictionary) -> void:
 				fx.ring(t % W + 0.5, t / W + 0.5, 0.2, 1.4, Color("#ffd9a8"), 0.4, 0.14)
 		"built":
 			fx.ring(cx, cy, 0.2, 0.9, S.YELLOW, 0.3, 0.08)
+		"fill":
+			fx.burst(cx, cy, 10, Color("#d9b98a"), 2.4, 0.13, 0.5)
+		"shock":
+			var reach: float = ev.range
+			var rx := w.entrance % W + 0.5
+			var ry := w.entrance / W + 0.5
+			fx.shake = maxf(fx.shake, 0.7)
+			fx.ring(rx, ry, 0.5, reach + 0.5, Color("#fff1b0"), 0.6, 0.2)
+			fx.ring(rx, ry, 0.3, reach * 0.7, S.YELLOW, 0.45, 0.12)
+			fx.label(rx, ry - 2.6, "SHOCKWAVE", S.YELLOW, 1.1, 1.2)
+		"spark":
+			var sx: float = ev.x / UNIT + 0.5
+			var sy: float = ev.y / UNIT + 0.5
+			fx.burst(sx, sy, 5, Color("#fff8c4"), 1.8, 0.07, 0.25)
+			fx.ring(sx, sy, 0.2, 1.3, S.YELLOW, 0.2, 0.07)
+		"lull":
+			fx.label(w.entrance % W + 0.5, w.entrance / W - 3.2, "Lullaby: the rock sleeps on", Color("#d59cff"), 0.95, 1.8)
 		"freeze":
 			for t: int in ev.tiles:
 				fx.burst(t % W + 0.5, t / W + 0.5, 3, Color("#eaf4ff"), 1.2, 0.1, 0.6)
@@ -614,7 +631,7 @@ func _update_poses() -> void:
 			"def": def, "pts": pts, "dir": Vector2(C.DX[e.dir], C.DY[e.dir]), "t": time + e.id,
 			"attack": 1.0 - age / 8.0 if age < 8 else 0.0, "hurt": trail.hurt > time, "slowed": e.slowed,
 			"asleep": def.guard and not e.roused, "boring": (def.bore_ticks > 0 or def.loop_laps > 0) and e.next < 0 and e.tile != w.entrance,
-			"at": at, "hp": float(e.hp) / e.hp_max,
+			"at": at, "hp": float(e.hp) / e.hp_max, "stun": e.stun > 0,
 		})
 	if _trails.size() > alive.size():
 		for id: int in _trails.keys():
@@ -738,6 +755,31 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 		for tile in w.plan:
 			p.circle(tile % W + 0.5, tile / W + 0.5, 0.13, S.YELLOW)
 		p.alpha = 1.0
+	# Backfill: tunnel tiles the drill will fill, hatched like rubble.
+	for tile in w.fills:
+		var fx0 := float(tile % W)
+		var fy0 := float(tile / W)
+		var rubble := Color("#d9b98a")
+		p.alpha = 0.8 + 0.2 * sin(t * 4.0)
+		p.path(Pen.rrect(fx0 + 0.1, fy0 + 0.1, 0.8, 0.8, 0.15), rubble, 0.11, true)
+		p.line(fx0 + 0.28, fy0 + 0.28, fx0 + 0.72, fy0 + 0.72, rubble, 0.11)
+		p.line(fx0 + 0.72, fy0 + 0.28, fx0 + 0.28, fy0 + 0.72, rubble, 0.11)
+		p.alpha = 1.0
+	# Seismograph: a target on the nest the next tremor mark will wake.
+	if w.mods.seismograph != 0 and w.threshold_idx < w.thresholds().size():
+		var next := w.next_to_wake()
+		if next != null:
+			var sx := next.center % W + 0.5
+			var sy := next.center / W + 0.5
+			var pulse := fmod(t * 0.8, 1.0)
+			p.alpha = 0.8
+			p.ring(sx, sy, 1.9, CYAN, 0.09)
+			p.alpha = 1.0 - pulse
+			p.ring(sx, sy, 1.9 + pulse * 1.6, CYAN, 0.07)
+			p.alpha = 0.8
+			for d in 4:
+				p.line(sx + C.DX[d] * 1.5, sy + C.DY[d] * 1.5, sx + C.DX[d] * 2.4, sy + C.DY[d] * 2.4, CYAN, 0.09)
+			p.alpha = 1.0
 	if not stroke.is_empty():
 		var pale := Color("#fff3ae")
 		for run in _runs(stroke):
@@ -794,6 +836,12 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 		if pose.hp < 1.0:
 			var at: Vector2 = pose.at
 			_bar(p, at.x, at.y - def.size * 0.5 - 0.25, maxf(0.5, def.size), pose.hp, Color("#7dffd0"))
+		if pose.stun:
+			# Stunned by the shockwave: sparks circling its head.
+			var at: Vector2 = pose.at
+			for j in 3:
+				var a: float = t * 6.0 + j * TAU / 3.0
+				p.circle(at.x + cos(a) * def.size * 0.45, at.y - def.size * 0.55 + sin(a) * 0.12, 0.08, S.YELLOW)
 
 	# The rig, on the surface above its shaft.
 	var ex := w.entrance % W + 0.5

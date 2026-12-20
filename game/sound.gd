@@ -10,7 +10,7 @@ const VOICES := 10
 ## Overall loudness of the placeholder cues.
 const GAIN := 3.0
 ## Least time between two plays of the same cue, in milliseconds.
-const GAPS := {"tick": 35, "dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 500}
+const GAPS := {"spark": 150, "tick": 35, "dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 500}
 
 ## The rig's calls when ore comes in: seconds long, and how many times its
 ## beak opens. They play in turn, from a shuffled bag.
@@ -60,6 +60,10 @@ func _ready() -> void:
 	_cue("upgrade", [[660, 0.1, "triangle", 0.06], [990, 0.2, "triangle", 0.06, 0, 0.09]])
 	_cue("liftoff", [[60, 1.5, "sawtooth", 0.08, 200]])
 	_cue("beep", [[880, 0.08, "square", 0.04]])
+	_cue("fill", [[130, 0.2, "noise", 0.06, 60]])
+	_cue("shock", [[90, 0.6, "sawtooth", 0.1, 40], [1400, 0.35, "square", 0.03, 200, 0.02]])
+	_cue("spark", [[1600, 0.05, "square", 0.018, 900]])
+	_cue("lull", [[392, 0.3, "sine", 0.05], [330, 0.3, "sine", 0.05, 0, 0.28], [262, 0.5, "sine", 0.05, 0, 0.56]])
 	# The last five seconds of a lift-off, then the engines at full burn.
 	_cue("count", [[660, 0.12, "square", 0.05], [1320, 0.05, "sine", 0.02]])
 	_cue("count_last", [[990, 0.22, "square", 0.06], [1980, 0.08, "sine", 0.03]])
@@ -260,6 +264,14 @@ func play(ev: Dictionary) -> void:
 			cue("lost")
 		"scan":
 			cue("scan")
+		"fill":
+			cue("fill")
+		"shock":
+			cue("shock")
+		"spark":
+			cue("spark", "spark")
+		"lull":
+			cue("lull")
 		"upgrade":
 			cue("upgrade")
 		"liftoff":

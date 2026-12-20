@@ -51,6 +51,10 @@ const BREACH_TICKS: Array[int] = [12, 6, 12, 24, 12, 12, 12, 12, 12, 12, 12, 6, 
 const BREACH_COST: Array[int] = [0, 2, 4, 8, 4, 4, 4, 12, 1, 0, 6, 2, 12, 0]
 
 const BIG := 1 << 30
+const SHOCK_RADIUS := 6
+const SHOCK_TICKS := 3 * TPS
+const FAULT_DAMAGE := 80
+const RELIC_PCT := 40
 ## Lava: how many tiles a pocket floods, ticks for it to run one tile, ticks a
 ## tile stays molten, and what it does to a sleeper or device it reaches.
 const LAVA_VOLUME := 10
@@ -85,6 +89,8 @@ class Enemy extends Mover:
 	var nest: int
 	var spawn_cd: int
 	var slowed: bool = false
+	## Ticks left stunned by the rig's shockwave.
+	var stun: int = 0
 	## Steps taken in a straight line without turning.
 	var run: int = 0
 	## Brood guards: the nest they guard, and whether it has been disturbed.
@@ -116,6 +122,8 @@ class Device:
 	var aim_x: int = 0
 	var aim_y: int = 0
 	var fired: int = -99
+	## A charge from the charge crate: it costs no power and burns none.
+	var free: bool = false
 
 
 class Bot extends Mover:
@@ -132,6 +140,8 @@ class Bot extends Mover:
 	var dig: int = -1
 	var dig_prog: int = 0
 	var dig_need: int = 0
+	## Whether `dig` is a tunnel tile to fill with rubble (backfill).
+	var fill: bool = false
 	# Hauler only.
 	var cargo: Array[int] = []
 	var home: bool = false
@@ -150,6 +160,8 @@ class Nest:
 	var alive: int = 0
 	## Times this nest has woken. A Hive core wakes once per stage.
 	var stage: int = 0
+	## Echo chamber: ticks until a cleared chamber can zap again.
+	var zap_cd: int = 0
 
 
 ## Lava running out of an opened pocket, one tile at a time.
@@ -195,6 +207,21 @@ class Mods:
 	var eject_keep_pct: int = 25
 	var window_ticks: int = 18000
 	var amber_pct: int = 100
+	# Rule changes, 0 for off.
+	var wide_bore: int = 0
+	var backfill: int = 0
+	var magnet: int = 0
+	var conveyor: int = 0
+	var priority: int = 0
+	## Free seismic charges after each wave.
+	var crate: int = 0
+	var auto_repair: int = 0
+	var seismograph: int = 0
+	var shockwave: int = 0
+	var live_cargo: int = 0
+	var echo: int = 0
+	var fault_line: int = 0
+	var lullaby: int = 0
 
 
 var seed_value: int
@@ -309,6 +336,16 @@ var lava_bursts: int = 0
 ## many tiles it has frozen shut so far.
 var rime: Array[int] = []
 var rime_frozen: int = 0
+## Backfill: tunnel tiles waiting for the drill to fill them, in order.
+var fills: Array[int] = []
+## Charge crate: free charges in hand.
+var free_charges: int = 0
+## Shockwave: whether it is charged for this wave.
+var shock_ready: bool = false
+## Tick of the last shockwave, for drawing.
+var shocked: int = -999
+## Lullaby: tremor marks still to pass without waking anything.
+var lull: int = 0
 var ore_burned: int = 0
 var waves_woken: int = 0
 var next_id: int = 1
@@ -517,7 +554,8 @@ func power_total() -> int:
 func power_used() -> int:
 	var p := 0
 	for d in devices:
-		p += d.def.power
+		if not d.free:
+			p += d.def.power
 	return p
 
 
@@ -574,8 +612,27 @@ func place_error(tile: int, dev_id: String) -> String:
 	var from_rig := C.manhattan(tile, entrance)
 	if from_rig == 0 or ((def.kind == Content.KIND_DOOR or def.kind == Content.KIND_CHARGE) and from_rig < 2):
 		return "Too close to the rig"
-	if power_used() + def.power > power_total():
+	if power_used() + def.power > power_total() and not (def.kind == Content.KIND_CHARGE and free_charges > 0):
 		return "Not enough power"
+	return ""
+
+
+## Why the drill cannot fill a tile with rubble, or "" if it can.
+func fill_error(tile: int) -> String:
+	if mods.backfill == 0:
+		return "Needs the backfill upgrade"
+	if tile < 0 or tile >= N or tiles[tile] != OPEN:
+		return "Needs an open tunnel"
+	if not is_connected_tile(tile):
+		return "Not connected to the rig"
+	if C.manhattan(tile, entrance) < 2:
+		return "Too close to the rig"
+	if nest_at[tile] >= 0:
+		return "Not inside a nest"
+	if device_at[tile] >= 0:
+		return "Tile has a device"
+	if loose[tile] != 0:
+		return "Ore on that tile"
 	return ""
 
 
@@ -586,7 +643,7 @@ func place_error(tile: int, dev_id: String) -> String:
 ## Commands are dictionaries with a kind `k`:
 ##   {k = "plan", tiles = [...]}    {k = "cancel", tile = n}
 ##   {k = "place", tile = n, dev = id}    {k = "remove", tile = n}
-##   {k = "scan"}  {k = "recall"}  {k = "liftoff"}
+##   {k = "scan"}  {k = "recall"}  {k = "liftoff"}  {k = "fill", tile = n}
 ##   {k = "pick", i = n, again = bool}  {k = "reroll"}  {k = "skip"}
 func apply(c: Dictionary) -> void:
 	if phase == "over":
@@ -625,6 +682,9 @@ func _exec(c: Dictionary) -> void:
 			var tile := int(c.tile)
 			if tile < 0 or tile >= N:
 				return
+			if fills.has(tile):
+				fills.erase(tile)
+				return
 			var stroke := planned[tile]
 			if stroke == 0:
 				return
@@ -653,6 +713,9 @@ func _exec(c: Dictionary) -> void:
 			dev.build = (def.build_ticks * mods.build_pct) / 100
 			if def.kind == Content.KIND_CHARGE:
 				dev.build = maxi(1, dev.build)
+				if free_charges > 0:
+					free_charges -= 1
+					dev.free = true
 			devices.append(dev)
 			placed_by[dev_id] = int(placed_by.get(dev_id, 0)) + 1
 			most_devices = maxi(most_devices, devices.size())
@@ -664,6 +727,8 @@ func _exec(c: Dictionary) -> void:
 			var at := device_at[tile]
 			if at < 0:
 				return
+			if devices[at].free:
+				free_charges += 1
 			devices.remove_at(at)
 			_devices_changed()
 		"scan":
@@ -676,6 +741,10 @@ func _exec(c: Dictionary) -> void:
 			scan_cd = (SCAN_TICKS * mods.scan_cd_pct) / 100
 			if emit:
 				events.append({"e": "scan", "tile": center, "radius": radius})
+		"fill":
+			var tile := int(c.tile)
+			if fill_error(tile) == "" and not fills.has(tile):
+				fills.append(tile)
 		"recall":
 			recalled = not recalled
 			var d := drill()
@@ -716,6 +785,14 @@ func tick_once() -> void:
 		i += 1
 	_update_devices()
 	_update_gun()
+	if mods.echo != 0:
+		_update_echo()
+	if mods.live_cargo != 0 and tick % 15 == 0:
+		_live_cargo()
+	if shock_ready:
+		_check_shockwave()
+	if mods.conveyor != 0 and tick % 10 == 0:
+		_convey()
 	if not flows.is_empty() or not hot.is_empty():
 		_update_lava()
 	if not rime.is_empty():
@@ -725,6 +802,8 @@ func tick_once() -> void:
 		if asteroid.refreeze_ticks > 0:
 			_refreeze()
 		_rescue_stranded()
+		if mods.auto_repair != 0:
+			_auto_repair()
 	_check_thresholds()
 
 	tick += 1
@@ -1091,15 +1170,19 @@ func _collapse(dev: Device) -> void:
 		if d == dev or not gone.has(d.tile):
 			kept.append(d)
 	devices = kept
-	# Anything caught in the collapse is shoved to the nearest open tile.
+	# Anything caught in the collapse is shoved to the nearest open tile; with
+	# fault line, sleepers are crushed first.
 	for e in enemies:
+		if mods.fault_line != 0 and e.hp > 0 and (gone.has(e.tile) or (e.next >= 0 and gone.has(e.next))):
+			_damage_enemy(e, (FAULT_DAMAGE * mods.damage_pct) / 100, -1)
 		_shove(e, gone)
 	for b in bots:
 		_shove(b, gone)
 		b.path = []
 		b.dig = -1
 	tremor += out.size() * 100
-	power_spent += dev.def.power
+	if not dev.free:
+		power_spent += dev.def.power
 	gfx += 1
 	if emit:
 		events.append({"e": "collapse", "tiles": out})
@@ -1138,6 +1221,11 @@ func _check_thresholds() -> void:
 	var marks := asteroid.thresholds
 	while threshold_idx < marks.size() and tremor >= marks[threshold_idx] * 100:
 		threshold_idx += 1
+		if lull > 0:
+			lull -= 1
+			if emit:
+				events.append({"e": "lull"})
+			continue
 		var nest := next_to_wake()
 		if nest != null:
 			_wake(nest, false)
@@ -1197,6 +1285,7 @@ func _rest_core(nest: Nest) -> void:
 	gfx += 1
 	if mods.repair_pct != 0:
 		hull = mini(hull_max, hull + (hull_max * mods.repair_pct) / 100)
+	_wave_done()
 	if emit:
 		events.append({"e": "rested", "nest": nest.id, "stage": nest.stage, "stages": asteroid.stages})
 	if threshold_idx > nest.stage:
@@ -1291,6 +1380,7 @@ func _clear_nest(nest: Nest) -> void:
 	pending_offers += 1
 	if mods.repair_pct != 0:
 		hull = mini(hull_max, hull + (hull_max * mods.repair_pct) / 100)
+	_wave_done()
 	if emit:
 		events.append({"e": "cleared", "nest": nest.id})
 
@@ -1590,6 +1680,19 @@ func _update_drill(b: Bot) -> void:
 			b.prog = 0
 		_step(b, speed)
 		return
+	if b.dig >= 0 and b.fill:
+		if not fills.has(b.dig) or fill_error(b.dig) != "" or C.manhattan(b.dig, b.tile) != 1:
+			b.dig = -1
+			b.fill = false
+		else:
+			b.dig_prog = mini(b.dig_need, b.dig_prog + mods.dig_pct)
+			# Rubble waits for the tile to be clear of bots and sleepers.
+			if b.dig_prog >= b.dig_need and not _occupied(b.dig):
+				var tile := b.dig
+				b.dig = -1
+				b.fill = false
+				_fill_tile(tile)
+			return
 	if b.dig >= 0:
 		if planned[b.dig] == 0 or not C.is_solid_diggable(tiles[b.dig]) or C.manhattan(b.dig, b.tile) != 1:
 			b.dig = -1
@@ -1599,6 +1702,8 @@ func _update_drill(b: Bot) -> void:
 				var tile := b.dig
 				b.dig = -1
 				_open_tile(tile, true)
+				if mods.wide_bore != 0:
+					_widen(tile, b.dir)
 			return
 	if b.next >= 0:
 		if not _step(b, speed):
@@ -1610,7 +1715,7 @@ func _update_drill(b: Bot) -> void:
 			return
 		b.path = []
 	b.prog = 0
-	if not plan.is_empty() and b.wait == 0:
+	if (not plan.is_empty() or not fills.is_empty()) and b.wait == 0:
 		_assign_dig(b)
 
 
@@ -1652,6 +1757,7 @@ func _assign_dig(b: Bot) -> void:
 		b.aim = tile
 		if stand == b.tile:
 			b.dig = tile
+			b.fill = false
 			b.dig_prog = 0
 			b.dig_need = ((mods.hard_ticks if t == C.HARD else C.DIG_TICKS[t]) * asteroid.dig_pct * rig.dig_time_pct) / 100
 			# Face the rock without moving into it.
@@ -1660,7 +1766,71 @@ func _assign_dig(b: Bot) -> void:
 		else:
 			b.path = _path_back(stand, b.tile)
 		return
+	if _assign_fill(b, taken):
+		return
 	b.wait = 10
+
+
+## Backfill: heads for the first tile waiting to be filled, standing on the
+## rig's side of it so the drill is not shut out by its own rubble.
+func _assign_fill(b: Bot, taken: Array[int]) -> bool:
+	var p := 0
+	while p < fills.size():
+		var tile := fills[p]
+		if fill_error(tile) != "":
+			fills.remove_at(p)
+			continue
+		var near := false
+		for a in taken:
+			if C.manhattan(a, tile) <= 1:
+				near = true
+		var stand := -1
+		if not near:
+			for d in 4:
+				var n := C.nb(tile, d)
+				if n >= 0 and _tmp_dist[n] < INF and rig_all[n] < rig_all[tile] and (stand < 0 or _tmp_dist[n] < _tmp_dist[stand]):
+					stand = n
+		if stand < 0:
+			p += 1
+			continue
+		b.aim = tile
+		if stand == b.tile:
+			b.dig = tile
+			b.fill = true
+			b.dig_prog = 0
+			b.dig_need = (C.DIG_TICKS[C.ROCK] * asteroid.dig_pct * rig.dig_time_pct) / 100
+			_set_next(b, tile)
+			b.next = -1
+		else:
+			b.path = _path_back(stand, b.tile)
+		return true
+	return false
+
+
+## Turns a tunnel tile back into loose rubble (regolith): no ore, no tremor.
+func _fill_tile(t: int) -> void:
+	tiles[t] = C.REGOLITH
+	fills.erase(t)
+	dirty_tiles = true
+	gfx += 1
+	if emit:
+		events.append({"e": "fill", "tile": t})
+
+
+## Wide bore: the tile beside one just dug, across the way the drill faces,
+## opens too, on whichever side is plain rock or ore. Hard rock, gas, lava,
+## amber and nests are left for the player to choose.
+func _widen(tile: int, dir: int) -> void:
+	for turn: int in [1, 3]:
+		var n := C.nb(tile, (dir + turn) % 4)
+		if n < 0:
+			continue
+		var t := tiles[n]
+		if t == C.REGOLITH or t == C.ROCK or t == C.IRON or t == C.COBALT or t == C.LUMEN or t == C.FROST:
+			if C.manhattan(n, entrance) == 0:
+				continue
+			_open_tile(n, true)
+			return
 
 
 ## Walks _tmp_dist from `to` back to `from` and returns the forward path.
@@ -1683,20 +1853,15 @@ func _update_hauler(b: Bot) -> void:
 		if not _step(b, speed):
 			return
 	var cap := (rig.hauler_capacity * mods.haul_cap_pct) / 100
-	if loose[b.tile] != 0 and b.cargo.size() < cap:
-		var kind := loose[b.tile]
-		b.cargo.append(kind)
-		loose[b.tile] = 0
-		loose_count -= 1
-		dirty_ore = true
-		if emit:
-			events.append({"e": "pickup", "tile": b.tile, "kind": kind})
+	_pick_up(b, b.tile, cap)
+	if mods.magnet != 0:
+		for d in 4:
+			var n := C.nb(b.tile, d)
+			if n >= 0 and tiles[n] == OPEN:
+				_pick_up(b, n, cap)
 	if b.tile == entrance:
 		for kind in b.cargo:
-			hold_count[kind] += 1
-			hold_centi += (C.ORE_VALUE[kind] * (100 + mods.rare_pct if kind > 1 else 100) * ore_pct) / 100
-			if emit:
-				events.append({"e": "bank", "kind": kind})
+			_bank(kind)
 		b.cargo = []
 		b.home = false
 	if b.cargo.size() >= cap:
@@ -1727,7 +1892,28 @@ func _update_hauler(b: Bot) -> void:
 	b.prog = 0
 
 
-## Path to the nearest loose ore no other hauler is already fetching.
+func _pick_up(b: Bot, t: int, cap: int) -> void:
+	if loose[t] == 0 or b.cargo.size() >= cap:
+		return
+	var kind := loose[t]
+	b.cargo.append(kind)
+	loose[t] = 0
+	loose_count -= 1
+	dirty_ore = true
+	if emit:
+		events.append({"e": "pickup", "tile": t, "kind": kind})
+
+
+## Ore reaching the hold.
+func _bank(kind: int) -> void:
+	hold_count[kind] += 1
+	hold_centi += (C.ORE_VALUE[kind] * (100 + mods.rare_pct if kind > 1 else 100) * ore_pct) / 100
+	if emit:
+		events.append({"e": "bank", "kind": kind})
+
+
+## Path to the nearest loose ore no other hauler is already fetching; with
+## priority haul, to the most valuable, then the nearest of those.
 func _find_ore(b: Bot) -> Array[int]:
 	if loose_count <= 0:
 		return []
@@ -1736,8 +1922,12 @@ func _find_ore(b: Bot) -> Array[int]:
 	for i in N:
 		if loose[i] == 0 or _tmp_dist[i] >= INF:
 			continue
-		if best >= 0 and _tmp_dist[i] >= _tmp_dist[best]:
-			continue
+		if best >= 0:
+			var worth := 0
+			if mods.priority != 0:
+				worth = C.ORE_VALUE[loose[i]] - C.ORE_VALUE[loose[best]]
+			if worth < 0 or (worth == 0 and _tmp_dist[i] >= _tmp_dist[best]):
+				continue
 		var claimed := false
 		for o in bots:
 			if o != b and not o.drill and o.alive and not o.path.is_empty() and o.path[o.path.size() - 1] == i:
@@ -1747,6 +1937,119 @@ func _find_ore(b: Bot) -> Array[int]:
 	if best < 0 or best == b.tile:
 		return []
 	return _path_back(best, b.tile)
+
+
+## Conveyor: loose ore within 6 tiles of the rig steps one tile toward it,
+## nearest first so a line of ore moves together, and banks on arrival.
+func _convey() -> void:
+	if loose_count <= 0:
+		return
+	var moving: Array[int] = []
+	for i in N:
+		if loose[i] != 0 and rig_all[i] <= 6:
+			moving.append(i)
+	moving.sort_custom(func(a: int, c: int) -> bool: return rig_all[a] < rig_all[c] or (rig_all[a] == rig_all[c] and a < c))
+	for t in moving:
+		var n := _downhill(rig_all, t, 0)
+		if n < 0:
+			continue
+		var kind := loose[t]
+		if n == entrance:
+			loose[t] = 0
+			loose_count -= 1
+			_bank(kind)
+		elif loose[n] == 0:
+			loose[t] = 0
+			loose[n] = kind
+			if emit:
+				events.append({"e": "convey", "tile": t, "to": n, "kind": kind})
+		else:
+			continue
+		dirty_ore = true
+
+
+## Live cargo: a hauler carrying ore shocks every sleeper on or beside it.
+func _live_cargo() -> void:
+	for b in bots:
+		if b.drill or not b.alive or b.cargo.is_empty():
+			continue
+		var hit := false
+		for e in enemies:
+			if e.hp > 0 and C.manhattan(_near_tile(e), b.tile) <= 1:
+				_damage_enemy(e, (4 * mods.damage_pct) / 100, -1)
+				hit = true
+		if hit and emit:
+			events.append({"e": "spark", "x": pos_x(b), "y": pos_y(b)})
+
+
+## Echo chamber: every cleared nest zaps like an arc coil from its center.
+func _update_echo() -> void:
+	var coil := Content.device("coil")
+	var r := coil.reach + mods.coil_range
+	for nest in nests:
+		if nest.state != CLEARED:
+			continue
+		if nest.zap_cd > 0:
+			nest.zap_cd -= 1
+			continue
+		var sx := nest.center % W
+		var sy := nest.center / W
+		var hit := false
+		for e in enemies:
+			if e.hp <= 0:
+				continue
+			var t := _near_tile(e)
+			var dx := t % W - sx
+			var dy := t / W - sy
+			if dx * dx + dy * dy <= r * r + r:
+				_damage_enemy(e, (coil.damage * mods.damage_pct) / 100, -1)
+				hit = true
+		if hit:
+			nest.zap_cd = coil.fire_ticks
+			if emit:
+				events.append({"e": "zap", "tile": nest.center, "range": r, "echo": true})
+
+
+## Shockwave: the first sleeper to come within 3 tiles of the rig in a wave
+## sets it off, and everything within 6 tiles is stunned for 3 seconds.
+func _check_shockwave() -> void:
+	var near := false
+	for e in enemies:
+		if e.hp > 0 and not (e.def.guard and not e.roused) and C.manhattan(_near_tile(e), entrance) <= 3:
+			near = true
+			break
+	if not near:
+		return
+	shock_ready = false
+	shocked = tick
+	var ex := entrance % W
+	var ey := entrance / W
+	for e in enemies:
+		var t := _near_tile(e)
+		var dx := t % W - ex
+		var dy := t / W - ey
+		if e.hp > 0 and dx * dx + dy * dy <= SHOCK_RADIUS * SHOCK_RADIUS + SHOCK_RADIUS:
+			e.stun = SHOCK_TICKS
+	gfx += 1
+	if emit:
+		events.append({"e": "shock", "tile": entrance, "range": SHOCK_RADIUS})
+
+
+## Auto-repair: with no wave on, devices mend 5% of their health a second.
+func _auto_repair() -> void:
+	if wave_active() or hostiles():
+		return
+	for d in devices:
+		if d.build == 0 and d.hp > 0 and d.hp < d.hp_max:
+			d.hp = mini(d.hp_max, d.hp + maxi(1, d.hp_max / 20))
+
+
+## Things that come back after every wave: charge crate charges and the
+## shockwave.
+func _wave_done() -> void:
+	free_charges += mods.crate
+	if mods.shockwave != 0:
+		shock_ready = true
 
 
 # -------------------------------------------------------------------- enemies
@@ -1773,6 +2076,9 @@ func hostiles() -> bool:
 
 func _update_enemy(e: Enemy) -> void:
 	if e.hp <= 0:
+		return
+	if e.stun > 0:
+		e.stun -= 1
 		return
 	var def := e.def
 	if def.guard and not e.roused:
@@ -2471,10 +2777,23 @@ func _roll_offer() -> Array[String]:
 				and (upgrade_pool.is_empty() or upgrade_pool.has(u.id)) \
 				and (rig.gun_range > 0 or not (u.add.has("gun_cd_pct") or u.put.has("gun_cd_pct"))):
 			pool.append(u)
+	# Relics are rare: at most one a hand, in about two hands of five.
+	var relics: Array[Content.UpgradeDef] = []
+	var rest: Array[Content.UpgradeDef] = []
+	for u in pool:
+		if u.family == "relic":
+			relics.append(u)
+		else:
+			rest.append(u)
+	var relic := ""
+	if not relics.is_empty() and rng.chance(RELIC_PCT):
+		relic = relics[rng.below(relics.size())].id
 	var out: Array[String] = []
-	while out.size() < 3 and not pool.is_empty():
-		var u: Content.UpgradeDef = pool.pop_at(rng.below(pool.size()))
+	while out.size() < (2 if relic != "" else 3) and not rest.is_empty():
+		var u: Content.UpgradeDef = rest.pop_at(rng.below(rest.size()))
 		out.append(u.id)
+	if relic != "":
+		out.append(relic)
 	return out
 
 
@@ -2511,6 +2830,7 @@ func _apply_upgrade(u: Content.UpgradeDef) -> void:
 	var hull_pct := mods.hull_pct
 	var window_ticks := mods.window_ticks
 	var door_hp_pct := mods.door_hp_pct
+	var lullaby := mods.lullaby
 	for k: String in u.add:
 		mods.set(k, int(mods.get(k)) + int(u.add[k]))
 	for k: String in u.put:
@@ -2522,6 +2842,10 @@ func _apply_upgrade(u: Content.UpgradeDef) -> void:
 		hull += top_hull - hull_max
 		hull_max = top_hull
 	window_left += mods.window_ticks - window_ticks
+	if mods.lullaby != lullaby:
+		lull += 1
+	if u.id == "shockwave":
+		shock_ready = true
 	while bots.size() < rig.drill_bots + rig.haulers + mods.haulers:
 		bots.append(_make_bot(false))
 	for b in bots:
@@ -2567,6 +2891,11 @@ func state_hash() -> int:
 	if rime_frozen > 0 or not rime.is_empty():
 		_mix(rime_frozen)
 		_mix(rime.size())
+	if not fills.is_empty() or free_charges > 0 or shock_ready or lull > 0:
+		_mix(fills.size())
+		_mix(free_charges)
+		_mix(1 if shock_ready else 0)
+		_mix(lull)
 	if lava_bursts > 0:
 		_mix(lava_bursts)
 		_mix(hot.size())

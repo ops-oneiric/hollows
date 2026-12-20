@@ -28,6 +28,9 @@ const LINES := {
 	"tremor": "Tremor is climbing. The next nest is a light sleeper.",
 	"liftoff": "Lift-off sequence started. Anything still in the tunnels stays there.",
 	"collapse": "Tunnel collapsed. On purpose, I assume.",
+	"shock": "Shockwave. Everything near the rig is seeing stars. Use the next three seconds well.",
+	"lull": "That mark passed and nothing woke. The lullaby worked. Do not get used to it.",
+	"fill": "Tunnel filled. Rubble is a door that nobody can open, including us.",
 	"devlost": "They ate one of your devices. It was not cheap.",
 	"start_ice": "Ice rock. Digs like butter. Unused tunnels freeze over, so keep traffic moving.",
 	"freeze": "A tunnel froze shut. Nothing gets through there now. Nothing.",
@@ -129,6 +132,12 @@ func on_event(ev: Dictionary, w: World) -> void:
 			_say("liftoff")
 		"collapse":
 			_say("collapse")
+		"shock":
+			_say("shock")
+		"lull":
+			_say("lull", true)
+		"fill":
+			_say("fill")
 		"devlost":
 			_say("devlost")
 		"spawn":

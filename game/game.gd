@@ -97,6 +97,8 @@ var _toast: PanelContainer
 var _toast_label: Label
 var _pause_tag: PanelContainer
 var _device_row: HBoxContainer
+## Each device button's power icon and price label.
+var _device_costs := {}
 var _device_buttons := {}
 var _remove_button: Button
 var _actions := {}
@@ -574,8 +576,13 @@ func _update_hud(dt: float) -> void:
 	var free := w.power_total() - w.power_used()
 	for id: String in _device_buttons:
 		var b: Button = _device_buttons[id]
-		b.modulate.a = 0.45 if Content.device(id).power > free else 1.0
+		var crated := id == "charge" and w.free_charges > 0
+		b.modulate.a = 0.45 if Content.device(id).power > free and not crated else 1.0
 		_set_lit(b, board.armed == id, ORANGE)
+		# Charge crate: free charges in hand show instead of the price.
+		var parts: Array = _device_costs[id]
+		parts[0].visible = not crated
+		parts[1].text = "free ×%d" % w.free_charges if crated else str(Content.device(id).power)
 
 	var scan_total := maxf(1.0, 20.0 * C.TPS * w.mods.scan_cd_pct / 100.0)
 	_set_action("scan", "Scan", w.scan_cd / scan_total, false, 0.5 if w.scan_cd > 0 else 1.0)
@@ -1045,8 +1052,11 @@ func _device_button(def: Content.DeviceDef) -> Button:
 	cost.offset_right = -5
 	cost.offset_top = 3
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cost.add_child(Widgets.Icon.new("power", 11.0))
-	cost.add_child(_label(str(def.power), 11, YELLOW))
+	var bolt := Widgets.Icon.new("power", 11.0)
+	cost.add_child(bolt)
+	var price := _label(str(def.power), 11, YELLOW)
+	cost.add_child(price)
+	_device_costs[def.id] = [bolt, price]
 	b.add_child(cost)
 	b.pressed.connect(_pick_device.bind(def.id))
 	_device_buttons[def.id] = b
@@ -1339,7 +1349,7 @@ func _tap(at: Vector2) -> void:
 	if device >= 0:
 		board.selected = -1 if board.selected == device else device
 		return
-	var planned := _snap(at, 0.9, func(t: int) -> bool: return w.planned[t] > 0)
+	var planned := _snap(at, 0.9, func(t: int) -> bool: return w.planned[t] > 0 or w.fills.has(t))
 	if planned >= 0:
 		_cmd({"k": "cancel", "tile": planned})
 		return
@@ -1352,11 +1362,33 @@ func _long_press() -> void:
 	var w := world
 	var device := _snap(_ptr.at, 1.1, func(t: int) -> bool: return w.device_at[t] >= 0)
 	if device < 0:
+		_long_press_fill()
 		return
 	_ptr.fired = true
 	_cmd({"k": "remove", "tile": device})
 	board.selected = -1
 	_toast_say("Removed. Power refunded")
+
+
+## Backfill: a long press on a tunnel has the drill fill it with rubble.
+func _long_press_fill() -> void:
+	var w := world
+	if w.mods.backfill == 0:
+		return
+	var tile := _snap(_ptr.at, 1.1, func(t: int) -> bool: return w.fill_error(t) == "" and not w.fills.has(t))
+	_ptr.fired = true
+	if tile < 0:
+		var p := board.to_tile(_ptr.at)
+		var why := "Needs an open tunnel"
+		if C.in_bounds(floori(p.x), floori(p.y)):
+			var at := floori(p.y) * C.W + floori(p.x)
+			if not w.fills.has(at):
+				why = w.fill_error(at)
+		_toast_say(why if why != "" else "Needs an open tunnel")
+		return
+	_cmd({"k": "fill", "tile": tile})
+	board.selected = -1
+	_toast_say("The drill will fill it with rubble")
 
 
 # ------------------------------------------------------------------- overlays
@@ -1585,6 +1617,7 @@ func _show_help() -> void:
 		]],
 		["Waves and upgrades", [
 			"Clear a nest's wave to pick an upgrade. Amber from cleared nests rerolls the offer or takes two.",
+			"[color=#d59cff]Relics[/color] are rare and change a rule; at most one turns up in a hand. With [color=#ffd23f]Backfill[/color], long-press a tunnel and the drill fills it with rubble; tap the mark to call it off.",
 		]],
 		["Leaving", [
 			"[color=#ffd23f]Hold Lift off[/color]. The rig needs %d seconds to launch and must survive them." % lift_secs,

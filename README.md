@@ -78,13 +78,13 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Area | Built | Not yet |
 | --- | --- | --- |
 | Rock | 36 x 56 grid, all seven tile types, scan and fog; all four of the document's asteroid types (Iron, Ice, Hollow, Hive) and a fifth, Lava; all eight modifiers | |
-| Digging | Draw-to-dig with snapping, drag-back to erase, tap to cancel, magnifier above the finger | Wide bore, backfill |
-| Hauling | Haulers, loose ore, ore counts only in the hold | Conveyor, magnet, priority haul |
-| Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests | Seismograph, lullaby |
+| Digging | Draw-to-dig with snapping, drag-back to erase, tap to cancel, magnifier above the finger; wide bore and backfill (long-press a tunnel) | |
+| Hauling | Haulers, loose ore, ore counts only in the hold; conveyor, ore magnet, priority haul | |
+| Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests; seismograph, lullaby | |
 | Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, borer, brood guard, Matriarch, bore worm, rime queen | |
 | Devices | All eight: sentry, arc coil, blast door, foam emitter, seismic charge, flame vent, decoy beacon, repair station. A new player has the sentry, door and charge; the other five are bought with ore | |
 | Run | Drop choice of three asteroids, three contracts a run, lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick, a choice of four rigs at the drop | |
-| Upgrades | 27 of 40; a new player's pool holds 13, and contracts add the rest | The relics and a few that need unbuilt systems |
+| Upgrades | All 40, four of them relics; a new player's pool holds 13, and contracts add the rest | Icons per upgrade (each card shows its family's color) |
 | Meta | Ore to spend, the device, asteroid, rig, hazard and upgrade-pool unlock tracks, rig feats, the workshop (hull, power, starting amber), hazard levels 1 to 5, contracts (28 templates from six clients), banked total and best haul | Daily asteroid, the $4.99 unlock and the looks store |
 | Audio and touch | A dozen synthesized cues, each with a visual twin, and the rig's calls as ore comes in; haptics for drilling, a nest waking, a device under attack, hull damage and the last minute | Real sound, music |
 | First run | The five guided prompts | |
@@ -98,7 +98,7 @@ Phase 2 finishes the systems and ends at Gate 2:
 1. **Rocks.** Done: Iron, Ice, Hollow, Hive, and **Lava**, a fifth type that is not in the design document (see below).
 2. **Bosses.** Done: the Matriarch (Iron, Hive and, for now, Lava), the bore worm (Hollow) and the rime queen (Ice).
 3. **Rigs.** Done: the Prospector, Mole, Bastion and Ghost, each opened by a feat and then ore, with a choice at the drop.
-4. **Missing systems.** Wide bore, backfill, conveyor, magnet, priority haul, seismograph, lullaby, and the 13 remaining upgrades and relics.
+4. **Missing systems.** Done: wide bore, backfill, conveyor, ore magnet, priority haul, charge crate, auto-repair, seismograph, shockwave, and the four relics (live cargo, echo chamber, fault line, lullaby).
 5. **Smarter bots** that react to waves, then a full rebalance.
 6. **Gate 2:** every rock, rig and boss plays fair and differently.
 
@@ -138,6 +138,15 @@ These are decisions the document left open. Each is a starting point and easy to
   Where the build departs from the document's rig table, it is for balance; the numbers are under Balance below. The Mole's tremor is the usual amount a tile, and it builds twice as fast because two drills dig: the document's "twice as fast" applied to each tile as well left it lifting off in 3% to 20% of runs. A slow drill turned out to be a strength, not a weakness: tremor marks come further apart, so waves rarely overlap, and a Bastion with only the document's slow drill lifted off in 90% to 96% of runs. Its heavy drill now shakes the rock 20% more a tile, and its hull and gun are a step above the Prospector's rather than a leap. The Ghost, with the document's 40% less tremor and no gun, also beat the Prospector, so it carries a light hull. Only the hull, power, gun, drill and tremor differ; every rig has one hauler.
 - **Rig feats.** A feat counts when the run that meets it lifts off, and stays done; the results say so, and the rig then shows in the workshop's Rigs list at its price. Before that the row shows the feat. Rigs belong to the full game (which this prototype owns). Once a player owns two, the drop card shows a rig picker with the chosen rig's strength and weakness; the pick is saved, and the home screen parks the chosen rig. The workshop's old "Rig" section (hull, power, starting amber) is now "Fittings", and applies to every rig.
 - **Two drills share a plan.** The Mole's drills each take the nearest planned tile that is not within one tile of the other's, so they split a forked plan and work two faces rather than queueing on one. The Ghost is never offered gun upgrades.
+- **The last thirteen upgrades.** New ones join the end of the pool's unlock order, so contracts hand out the older ones first.
+  - **Wide bore.** There is no crowding in the simulation (bots and sleepers already pass each other), so "two tiles wide" is taken literally: each tile the drill digs opens the tile beside it too, across the way it faces, at no extra time. That doubles the ore exposed and the tremor, and gives sleepers a wider road. The extra tile is only plain rock, regolith, frost or ore; hard rock, gas, lava, amber, nests and the rock's edge are left alone.
+  - **Backfill.** Long-press a tunnel and the drill fills it with rubble (regolith: quick to dig again, with no ore). The drill does it from the rig's side of the tile, so its own rubble never shuts it out, and waits while a bot or sleeper stands there. Not within a tile of the rig, in a nest, on a device or on loose ore. A tap on the mark calls it off. Anything cut off by the rubble is handled as after a collapse: bots are lost and come again, sleepers dig out.
+  - **Ore magnet** picks up loose ore on the four tiles beside a hauler as well as under it. **Priority haul** sends haulers to the most valuable loose ore they can reach, then the nearest of that. **Conveyor** moves loose ore within 6 tiles of the rig one tile toward it three times a second, banking it on arrival; ore further out still waits for a hauler.
+  - **Charge crate.** Two seismic charges after each cleared wave that cost no power and burn none; the charge button shows "free" while they last. Offered only where charges are unlocked.
+  - **Auto-repair.** With no nest awake and no sleeper in the tunnels, every device mends 5% of its health a second.
+  - **Seismograph.** A cyan target on the nest the next tremor mark will wake, even before a scan has found it.
+  - **Shockwave.** Charged when picked and after each cleared wave. The first sleeper to come within 3 tiles of the rig sets it off, and everything within 6 tiles is stunned for 3 seconds. Automatic, so it never needs a free hand mid-fight.
+  - **Relics** are rare: a hand of three holds one in about two hands of five, never more than one. **Live cargo**: a hauler carrying ore deals 4 damage twice a second to every sleeper on or beside it. **Echo chamber**: every cleared nest zaps like an arc coil from its center, at the coil's reach, damage and rate (and the coil upgrades). **Fault line**: a seismic charge deals 80 damage to every sleeper caught in its collapse, then shoves it out as before. **Lullaby**: the next tremor mark wakes nothing. The design document says "the first", but picks only come after a wave, when the first mark has almost always passed.
 - **How the rime queen freezes.** The Ice core's boss walks the tunnels to the rig like any sleeper, slowly (0.5 tiles a second), with 700 health and 30 hull damage every 1.5 seconds. Every tile she walks off freezes shut 1.5 seconds later, as thin ice like Ice's own: passable to no one until dug again, quick to dig. A tile waits while a bot or sleeper stands on it, and one holding a device, loose ore or a nest chamber never freezes, nor the rig's pad and the tiles touching it, where every way in meets (without that one tile, two routes to the rig would help nobody). Bots left with no way back to the rig are lost and come again from it, as after a collapse; her own brood behind her digs its way out. So a single trunk with everything hanging off it is cut in two when she climbs it, and the design document's answer holds: give every group of devices and every far tunnel a second way home. She is pale cyan with a crown of ice crystals, and her trail crackles as it seals.
 - **How a bore worm moves.** When it hatches it works out its whole route: two loops round the rock, centered on the rig's column and kept 7 tiles below the rig, the first nearly as wide as the rock and the second two thirds of that, starting at the point nearest its nest; then up to the rig. Each loop is 16 points joined by shortest paths through anything it can dig. It walks open tiles at 2.4 tiles a second, digs rock at 0.25 seconds a tile (more for hard rock), chews through any device on its route and bites any bot in its way. It never digs a sleeping nest, amber or the rock's edge, and goes round anything that gets in the way after it hatched. On an untouched rock it reaches the rig in about two and a half minutes and leaves 150 to 200 tiles of new tunnel behind. Its route is drawn as a pink dashed line, bright where it is going next and fainter further on. 900 health (more at higher hazard levels, as every boss) and 30 hull damage every 1.2 seconds.
 - **The drop choice.** Each drop offers three rocks of the free types, at random but never all one type. A card shows the rock's outline, its type and twist, its nests, and whether its ore is lean, fair or rich for its type (each a third of rocks, measured over 600 seeds). A player's very first drop skips the choice and goes to the guided Iron rock. Leaving a saved run for a new drop gives it up only once a rock is picked.
@@ -322,6 +331,20 @@ The same 100 seeds, hazard 1, Iron (`--rig`), lifted off and mean ore:
 | Combination | 73%, 77 | 52%, 64 | 58%, 82 | 60%, 78 |
 
 No rig wins everywhere, and each plays differently. Every new rig is best on a trunk and worst on the winding layouts: the Mole's thin hull pays for long tunnels, the Bastion's louder drill wakes more nests on a long dig, and the Ghost has no gun for the sleepers that reach it. A static bot cannot use what the Ghost is for (digging far while waking little), so these numbers undersell it in a careful player's hands, and they say nothing about the Mole's two faces in a player's plan; the bots dig one path at a time.
+
+### After the last upgrades
+
+The same 100 seeds, hazard 1, Iron, Prospector, with all 40 upgrades in the bots' pool (they take the first card in a hand, and a relic always comes last, so they never pick one), against the Prospector column above:
+
+| Policy | Now | Before |
+| --- | --- | --- |
+| Straight shaft | 77%, 107 | 77%, 107 |
+| Comb | 78%, 96 | 74%, 100 |
+| Spiral | 67%, 76 | 77%, 82 |
+| Wide loop | 74%, 74 | 75%, 70 |
+| Combination | 70%, 70 | 73%, 77 |
+
+Mostly within the noise of 100 seeds. The spiral lost the most, which fits wide bore (a bot that takes it digs twice the tunnel and twice the tremor, and a spiral is the longest dig). The new upgrades that pay off through a player's hands (backfill, the seismograph, the charge crate's free charges) do nothing for these bots.
 
 ### Lava
 

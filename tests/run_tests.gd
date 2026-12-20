@@ -1427,3 +1427,231 @@ func test_runs_still_match_the_recorded_hashes() -> void:
 	for i in count:
 		var seed_value := int(lines[i].get_slice(" ", 0))
 		eq(Hashes.line(seed_value), lines[i], "seed %d" % seed_value)
+
+
+## A rock with a straight shaft `n` tiles down from the rig, dug.
+func _dug(n: int) -> World:
+	var w := World.new(11)
+	w.apply({"k": "plan", "tiles": shaft(w, n)})
+	run(w, 25 * TPS)
+	return w
+
+
+func _haulers(w: World) -> Array:
+	return w.bots.filter(func(b: World.Bot) -> bool: return not b.drill)
+
+
+func _bench(w: World) -> void:
+	# Takes every bot out of play, so only the rule under test moves ore.
+	for b in w.bots:
+		b.alive = false
+		b.respawn = 1 << 20
+
+
+func test_wide_bore_opens_the_tile_beside_each_one_dug() -> void:
+	var plain := _dug(6)
+	var wide := World.new(11)
+	wide._apply_upgrade(Content.upgrade("wide_bore"))
+	wide.apply({"k": "plan", "tiles": shaft(wide, 6)})
+	run(wide, 25 * TPS)
+	var beside := 0
+	for t in shaft(wide, 6):
+		eq(wide.tiles[t], C.OPEN, "the planned tile is dug")
+		if wide.tiles[t + 1] == C.OPEN or wide.tiles[t - 1] == C.OPEN:
+			beside += 1
+	ok(beside >= 5, "most planned tiles have a dug tile beside them (%d of 6)" % beside)
+	ok(wide.stat_dug > plain.stat_dug + 3, "more tiles dug (%d to %d)" % [wide.stat_dug, plain.stat_dug])
+	ok(wide.tremor > plain.tremor, "and more tremor")
+
+
+func test_backfill_fills_a_tunnel_with_rubble_from_the_rig_side() -> void:
+	var w := _dug(6)
+	var t := w.entrance + 5 * W
+	w.apply({"k": "fill", "tile": t})
+	eq(w.fills.size(), 0, "no fill without the upgrade")
+	w._apply_upgrade(Content.upgrade("backfill"))
+	ok(w.fill_error(w.entrance + W) != "", "not beside the rig")
+	w.apply({"k": "fill", "tile": t})
+	eq(w.fills, [t] as Array[int], "queued")
+	run(w, 10 * TPS)
+	eq(w.tiles[t], C.REGOLITH, "filled with rubble")
+	eq(w.fills.size(), 0, "and off the list")
+	ok(w.drill().alive and w.is_connected_tile(w.drill().tile), "the drill stayed on the rig's side")
+	ok(not w.is_connected_tile(t + W), "the tunnel beyond is cut off")
+	# A fill can be called off like a plan.
+	w.apply({"k": "fill", "tile": w.entrance + 3 * W})
+	w.apply({"k": "cancel", "tile": w.entrance + 3 * W})
+	eq(w.fills.size(), 0, "cancelled")
+
+
+func test_ore_magnet_picks_up_beside_the_hauler() -> void:
+	var w := _dug(6)
+	var h: World.Bot = _haulers(w)[0]
+	var t := w.entrance + 4 * W
+	h.tile = t
+	h.next = -1
+	h.path = []
+	h.cargo = []
+	w.tiles[t + 1] = C.OPEN
+	w.loose[t + 1] = 2
+	w.loose_count += 1
+	w._update_hauler(h)
+	eq(h.cargo.size(), 0, "nothing without the magnet")
+	w._apply_upgrade(Content.upgrade("ore_magnet"))
+	h.next = -1
+	w._update_hauler(h)
+	eq(h.cargo, [2] as Array[int], "the cobalt beside it is picked up")
+
+
+func test_the_conveyor_moves_ore_near_the_rig_by_itself() -> void:
+	var w := _dug(12)
+	_bench(w)
+	var near := w.entrance + 5 * W
+	var far := w.entrance + 11 * W
+	for t in [near, far]:
+		w.loose[t] = 1
+		w.loose_count += 1
+	w.dirty_ore = true
+	var held := w.hold_count[1]
+	run(w, 4 * TPS)
+	eq(w.hold_count[1], held, "nothing moves without it")
+	w._apply_upgrade(Content.upgrade("conveyor"))
+	run(w, 4 * TPS)
+	eq(w.hold_count[1], held + 1, "the near ore reached the hold")
+	eq(w.loose[far], 1, "the far ore did not move")
+
+
+func test_priority_haul_fetches_the_rich_ore_first() -> void:
+	var w := _dug(10)
+	var h: World.Bot = _haulers(w)[0]
+	h.tile = w.entrance
+	var iron := w.entrance + 3 * W
+	var lumen := w.entrance + 9 * W
+	w.loose[iron] = 1
+	w.loose[lumen] = 3
+	w.loose_count += 2
+	var path: Array[int] = w._find_ore(h)
+	eq(path[path.size() - 1], iron, "the nearest ore first")
+	w._apply_upgrade(Content.upgrade("priority_haul"))
+	path = w._find_ore(h)
+	eq(path[path.size() - 1], lumen, "the lumen first")
+
+
+func test_the_charge_crate_gives_free_charges_after_a_wave() -> void:
+	var w := _dug(8)
+	w._apply_upgrade(Content.upgrade("charge_crate"))
+	eq(w.free_charges, 0, "none until a wave is cleared")
+	w._wave_done()
+	eq(w.free_charges, 2, "two after a wave")
+	var power := w.power_total()
+	w.apply({"k": "place", "tile": w.entrance + 6 * W, "dev": "charge"})
+	eq(w.power_used(), 0, "a free charge uses no power")
+	eq(w.free_charges, 1, "one left")
+	run(w, 3 * TPS)
+	eq(w.power_total(), power, "and burns none")
+
+
+func test_auto_repair_mends_devices_between_waves() -> void:
+	var w := _dug(8)
+	w._apply_upgrade(Content.upgrade("auto_repair"))
+	w.apply({"k": "place", "tile": w.entrance + 4 * W, "dev": "sentry"})
+	run(w, 4 * TPS)
+	var d: World.Device = w.devices[0]
+	d.hp = 1
+	run(w, 3 * TPS)
+	ok(d.hp > 1 and d.hp < d.hp_max, "mending slowly (%d of %d)" % [d.hp, d.hp_max])
+
+
+func test_the_shockwave_stuns_once_a_wave() -> void:
+	var w := _dug(8)
+	w._apply_upgrade(Content.upgrade("shockwave"))
+	ok(w.shock_ready, "charged when picked")
+	w._spawn(Content.enemy("crawler"), w.entrance + 3 * W, -1)
+	w._spawn(Content.enemy("crawler"), w.entrance + 6 * W, -1)
+	w.tick_once()
+	ok(not w.shock_ready, "spent")
+	ok(w.enemies[0].stun > 0 and w.enemies[1].stun > 0, "both within 6 tiles stunned")
+	var at := w.enemies[0].tile
+	for i in 30:
+		w.tick_once()
+	eq(w.enemies[0].tile, at, "a stunned sleeper stands still")
+	w._wave_done()
+	ok(w.shock_ready, "charged again after a wave")
+
+
+func test_live_cargo_shocks_sleepers_beside_a_loaded_hauler() -> void:
+	var w := _dug(8)
+	w._apply_upgrade(Content.upgrade("live_cargo"))
+	var h: World.Bot = _haulers(w)[0]
+	h.tile = w.entrance + 5 * W
+	h.cargo = [1]
+	w._spawn(Content.enemy("crawler"), w.entrance + 6 * W, -1)
+	var e: World.Enemy = w.enemies[0]
+	w._live_cargo()
+	ok(e.hp < e.hp_max, "shocked")
+	e.hp = e.hp_max
+	h.cargo = []
+	w._live_cargo()
+	eq(e.hp, e.hp_max, "an empty hauler does nothing")
+
+
+func test_an_echo_chamber_zaps_from_a_cleared_nest() -> void:
+	var w := World.new(11)
+	var nest: World.Nest = w.nests[0]
+	nest.state = World.CLEARED
+	var t: int = nest.tiles[0] if nest.tiles[0] != nest.center else nest.tiles[1]
+	w._spawn(Content.enemy("shellback"), t, -1)
+	var e: World.Enemy = w.enemies[0]
+	e.stun = 1000
+	w.tick_once()
+	eq(e.hp, e.hp_max, "nothing without the relic")
+	w._apply_upgrade(Content.upgrade("echo_chamber"))
+	w.tick_once()
+	ok(e.hp < e.hp_max, "zapped")
+
+
+func test_fault_line_crushes_sleepers_in_a_collapse() -> void:
+	for relic in [false, true]:
+		var w := _dug(8)
+		if relic:
+			w._apply_upgrade(Content.upgrade("fault_line"))
+		var t := w.entrance + 6 * W
+		w._spawn(Content.enemy("shellback"), t, -1)
+		var e: World.Enemy = w.enemies[0]
+		var dev := World.Device.new()
+		dev.def = Content.device("charge")
+		dev.tile = t
+		w._collapse(dev)
+		if relic:
+			ok(e.hp < e.hp_max, "crushed with the relic")
+		else:
+			eq(e.hp, e.hp_max, "only shoved without it")
+
+
+func test_lullaby_lets_the_next_mark_pass() -> void:
+	var w := World.new(11)
+	w._apply_upgrade(Content.upgrade("lullaby"))
+	eq(w.lull, 1, "one mark to sleep through")
+	var marks := w.thresholds()
+	w.tremor = marks[0] * 100
+	w._check_thresholds()
+	eq(w.waves_woken, 0, "the first mark woke nothing")
+	w.tremor = marks[1] * 100
+	w._check_thresholds()
+	eq(w.waves_woken, 1, "the next one does")
+
+
+func test_relics_are_rare_and_one_a_hand() -> void:
+	var w := World.new(7)
+	var hands := 400
+	var with_relic := 0
+	for i in hands:
+		var hand := w._roll_offer()
+		eq(hand.size(), 3, "three choices")
+		var relics := 0
+		for id in hand:
+			if Content.upgrade(id).family == "relic":
+				relics += 1
+		ok(relics <= 1, "at most one relic")
+		with_relic += relics
+	ok(with_relic > hands * 30 / 100 and with_relic < hands * 50 / 100, "about two hands in five (%d of %d)" % [with_relic, hands])
