@@ -148,14 +148,28 @@ func text(x: float, y: float, s: String, size_px: float, color: Color, outline_p
 	ci.draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, _c(color))
 
 
+## A texture centered on a point given in units, `size_px` pixels square.
+func image(x: float, y: float, tex: Texture2D, size_px: float) -> void:
+	var c := xf * Vector2(x, y)
+	ci.draw_texture_rect(tex, Rect2(c - Vector2(size_px, size_px) * 0.5, Vector2(size_px, size_px)), false, Color(1, 1, 1, alpha))
+
+
 ## Dashes along a line through points given in units. `on` and `off` are dash
-## and gap lengths; `phase` slides the pattern along the line.
+## and gap lengths; `phase` slides the pattern along the line. All the dashes
+## go to the renderer as one batch of square-ended segments: a long route is
+## one draw call, not one per dash.
 func dashes(points: PackedVector2Array, on: float, off: float, phase: float, color: Color, w: float) -> void:
+	var segs := dash_segments(points, on, off, phase)
+	if not segs.is_empty():
+		ci.draw_multiline(segs, _c(color), maxf(1.0, w * k), true)
+
+
+## The dash ends of `dashes`, in pixels, two points a dash: draw them as many
+## times as needed (an outline under a color) without working them out again.
+func dash_segments(points: PackedVector2Array, on: float, off: float, phase: float) -> PackedVector2Array:
+	var segs := PackedVector2Array()
 	var period := on + off
 	var pos := fposmod(phase, period)
-	var c := _c(color)
-	var px := maxf(1.0, w * k)
-	var round_ends := px >= 3.0
 	for i in points.size() - 1:
 		var a := points[i]
 		var b := points[i + 1]
@@ -168,15 +182,18 @@ func dashes(points: PackedVector2Array, on: float, off: float, phase: float, col
 			var left := period - pos
 			if pos < on:
 				var run := minf(on - pos, length - d)
-				var p0 := xf * (a + dir * d)
-				var p1 := xf * (a + dir * (d + run))
-				ci.draw_line(p0, p1, c, px, true)
-				if round_ends:
-					ci.draw_circle(p0, px * 0.5, c)
-					ci.draw_circle(p1, px * 0.5, c)
+				segs.append(xf * (a + dir * d))
+				segs.append(xf * (a + dir * (d + run)))
 			var advance := minf(left, length - d) if pos >= on else minf(on - pos, length - d)
 			d += advance
 			pos = fposmod(pos + advance, period)
+	return segs
+
+
+## Segments from `dash_segments`, drawn in one call.
+func segments(segs: PackedVector2Array, color: Color, w: float) -> void:
+	if not segs.is_empty():
+		ci.draw_multiline(segs, _c(color), maxf(1.0, w * k), true)
 
 
 # ------------------------------------------------------------- point makers

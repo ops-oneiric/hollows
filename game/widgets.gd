@@ -53,6 +53,47 @@ class Bar extends Control:
 			draw_rect(Rect2(x - 1.5, -3, 3, size.y + 6), Color("#5ff0c0", 0.35) if passed else Color("#f4efff", 0.9))
 
 
+## The flat icons' outlines on a 20-unit square, with their fill colors.
+const SHAPES := {
+	"ore": [[10, 2, 18, 10, 10, 18, 2, 10], "#7b93ff"],
+	"amber": [[6, 3, 14, 3, 18, 10, 10, 18, 2, 10], "#ffb300"],
+	"power": [[11, 1, 4, 11, 9, 11, 8, 19, 16, 8, 11, 8], "#ffd23f"],
+	"hull": [[10, 2, 17, 5, 17, 10, 16, 13.5, 13.5, 16.5, 10, 18, 6.5, 16.5, 4, 13.5, 3, 10, 3, 5], "#ff9a3c"],
+}
+static var _textures := {}
+
+
+## An icon as a texture, for text that carries icons inline (rich text and
+## button icons). Drawn once at 48 px with the same outline as `Icon`.
+static func icon_texture(kind: String) -> Texture2D:
+	if _textures.has(kind):
+		return _textures[kind]
+	var shape: Array = SHAPES.get(kind, SHAPES.ore)
+	var px := 48
+	var k := px / 20.0
+	var pts := PackedVector2Array()
+	var raw: Array = shape[0]
+	for i in range(0, raw.size(), 2):
+		pts.append(Vector2(raw[i], raw[i + 1]) * k)
+	var fill := Color(String(shape[1]))
+	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
+	for y in px:
+		for x in px:
+			var q := Vector2(x + 0.5, y + 0.5)
+			var d := INF
+			for i in pts.size():
+				var c := Geometry2D.get_closest_point_to_segment(q, pts[i], pts[(i + 1) % pts.size()])
+				d = minf(d, q.distance_to(c))
+			var ink := clampf(k + 0.5 - d, 0.0, 1.0)
+			if Geometry2D.is_point_in_polygon(q, pts):
+				img.set_pixel(x, y, fill.lerp(INK, ink))
+			else:
+				img.set_pixel(x, y, Color(INK, ink))
+	var tex := ImageTexture.create_from_image(img)
+	_textures[kind] = tex
+	return tex
+
+
 ## A flat icon with the house outline: "hull", "ore", "amber", "power", "pause",
 ## "gear", "help" or "dot".
 class Icon extends Control:

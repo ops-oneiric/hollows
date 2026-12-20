@@ -101,6 +101,7 @@ var _device_row: HBoxContainer
 var _device_costs := {}
 var _device_buttons := {}
 var _remove_button: Button
+var _remove_words: Label
 var _actions := {}
 var _overlay: Control
 var _card: VBoxContainer
@@ -317,7 +318,9 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		words.add_child(twist)
 		var ore := "lean" if rock.ore_value < def.ore_hint[0] else ("rich" if rock.ore_value >= def.ore_hint[1] else "fair")
 		var nests := "One giant nest, %d stages" % def.stages if def.stages > 1 else "%d nests and a core" % def.nests
-		words.add_child(_label("%s  ·  ore: %s" % [nests, ore], 12, CYAN))
+		var rich := _icons("%s  ·  {ore} %s" % [nests, ore], 12, CYAN, false)
+		rich.custom_minimum_size.x = 180
+		words.add_child(rich)
 		if not terms.mods.is_empty():
 			var names: Array[String] = []
 			for m: String in terms.mods:
@@ -572,7 +575,7 @@ func _update_hud(dt: float) -> void:
 	_remove_button.visible = on_device
 	if on_device:
 		var d := w.devices[w.device_at[sel]]
-		_remove_button.text = "Remove %s  (power back: %d)" % [d.def.name.to_lower(), d.def.power]
+		_remove_words.text = "Remove %s  +%d" % [d.def.name.to_lower(), d.def.power]
 	var free := w.power_total() - w.power_used()
 	for id: String in _device_buttons:
 		var b: Button = _device_buttons[id]
@@ -941,6 +944,7 @@ func _build() -> void:
 	_remove_button.custom_minimum_size.y = 62
 	_remove_button.add_theme_font_size_override("font_size", 14)
 	_style_button(_remove_button, RED)
+	_remove_words = _icon_words(_remove_button, "Remove", "power", 16.0)
 	_remove_button.visible = false
 	_remove_button.pressed.connect(func() -> void:
 		if board.selected >= 0:
@@ -1510,10 +1514,10 @@ func _show_home() -> void:
 	_home_art.kind = String(meta.rig)
 	var fine := "Prototype build. %s rig." % Content.rig(String(meta.rig)).name
 	if runs > 0:
-		fine = "Banked %d ore over %d %s. Best haul %d." % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
+		fine = "{ore} %d banked over %d %s  ·  best haul {ore} %d" % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
 	elif _save_rejected:
 		fine = "The save file was changed outside the game, so progress starts again."
-	buttons.add_child(_centered(fine, 12, DIM))
+	buttons.add_child(_icons(fine, 12, DIM))
 
 
 func _round_button(icon: String, tip: String) -> Button:
@@ -1640,8 +1644,10 @@ func _show_help() -> void:
 		var row := _row(10)
 		row.add_child(Widgets.DeviceIcon.new(def.id, 30.0))
 		var owned: bool = meta.devices.has(def.id)
-		row.add_child(_rich("[color=#ffd23f]%s[/color], %d power. %s%s" % [
-			def.name, def.power, def.hint, "" if owned else " [color=#a79fc9](in the workshop)[/color]"]))
+		var about := _rich("[color=#ffd23f]%s[/color]  " % def.name)
+		about.add_image(Widgets.icon_texture("power"), 16, 16, Color.WHITE, INLINE_ALIGNMENT_CENTER)
+		about.append_text(" %d. %s%s" % [def.power, def.hint, "" if owned else " [color=#a79fc9](in the workshop)[/color]"])
+		row.add_child(about)
 		body.add_child(row)
 	_drag_scroll(scroll, body)
 	var back := _big_button("Back", true)
@@ -1715,6 +1721,78 @@ func _rig_help() -> Array:
 	return out
 
 
+## Quantities of ore, amber and power written as "{ore} 12" in place of
+## "12 ore".
+static func _iconize(text: String) -> String:
+	var re := RegEx.new()
+	re.compile("(\\d[\\d,]*) (ore|amber|power)\\b")
+	return re.sub(text, "{$2} $1", true)
+
+
+## Text with icons inline: "{ore}", "{amber}", "{power}" and "{hull}" become
+## their pictures, sized to the text. Wraps like a centered label.
+static func _icons(text: String, px: int, color: Color, center: bool = true) -> RichTextLabel:
+	var label := RichTextLabel.new()
+	label.bbcode_enabled = true
+	label.fit_content = true
+	label.scroll_active = false
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("default_color", color)
+	label.add_theme_font_size_override("normal_font_size", px)
+	set_icon_text(label, text, px, center)
+	return label
+
+
+static func set_icon_text(label: RichTextLabel, text: String, px: int, center: bool = true) -> void:
+	label.clear()
+	if center:
+		label.push_paragraph(HORIZONTAL_ALIGNMENT_CENTER)
+	var parts := text.split("{")
+	label.append_text(parts[0])
+	for i in range(1, parts.size()):
+		var close := parts[i].find("}")
+		if close < 0:
+			label.append_text("{" + parts[i])
+			continue
+		var size := px + 3
+		label.add_image(Widgets.icon_texture(parts[i].substr(0, close)), size, size, Color.WHITE, INLINE_ALIGNMENT_CENTER)
+		label.append_text(parts[i].substr(close + 1))
+	if center:
+		label.pop()
+
+
+## A wide button's words with an icon after them, centered together; the
+## label is returned so the words can change. The button's own text is empty.
+static func _icon_words(b: Button, text: String, kind: String, px: float) -> Label:
+	b.text = ""
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(middle)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	middle.add_child(row)
+	var words := _label(text, b.get_theme_font_size("font_size"), b.get_theme_color("font_color"))
+	row.add_child(words)
+	var mark := Widgets.Icon.new(kind, px)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var holder := CenterContainer.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(mark)
+	row.add_child(holder)
+	return words
+
+
+## A button showing an icon after its text, as a price does.
+static func _icon_button(b: Button, kind: String, px: int = 14) -> void:
+	b.icon = Widgets.icon_texture(kind)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	b.add_theme_constant_override("icon_max_width", px)
+
+
 func _rich(text: String) -> RichTextLabel:
 	var label := RichTextLabel.new()
 	label.bbcode_enabled = true
@@ -1767,7 +1845,7 @@ func _show_menu() -> void:
 	var w := world
 	_card.add_child(_centered("Paused", 28))
 	var left := maxi(0, ceili(float(w.window_left) / C.TPS))
-	_card.add_child(_centered("%d:%02d left in the window. %d ore in the hold." % [left / 60, left % 60, w.hold_value()], 14, DIM))
+	_card.add_child(_icons("%d:%02d left in the window  ·  {ore} %d in the hold" % [left / 60, left % 60, w.hold_value()], 14, DIM))
 	for id in contracts:
 		_card.add_child(_contract_row(Contracts.find(id), _contract_status(id), {}))
 	var resume := _big_button("Resume")
@@ -1798,7 +1876,7 @@ func _show_pick() -> void:
 	var w := world
 	_open_overlay("pick")
 	_card.add_child(_centered("Wave cleared", 26))
-	_card.add_child(_centered("Pick one upgrade%s. Amber: %d" % [", then a second" if _pick_two else "", w.amber], 14, DIM))
+	_card.add_child(_icons("Pick one upgrade%s  ·  {amber} %d" % [", then a second" if _pick_two else "", w.amber], 14, DIM))
 	for i in w.offer.size():
 		var u := Content.upgrade(w.offer[i])
 		var b := Button.new()
@@ -1821,8 +1899,13 @@ func _show_pick() -> void:
 		words.alignment = BoxContainer.ALIGNMENT_CENTER
 		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		words.add_child(_label(u.name, 16))
-		words.add_child(_label(u.text, 13, DIM))
+		var about := _label(u.text, 13, DIM)
+		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		words.add_child(about)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		inside.add_child(words)
+		if String(u.text).length() > 40:
+			b.custom_minimum_size.y = 82
 		b.pressed.connect(func() -> void:
 			_cmd({"k": "pick", "i": i, "again": _pick_two})
 			_pick_two = false
@@ -1830,12 +1913,14 @@ func _show_pick() -> void:
 		_card.add_child(b)
 	var opts := _row(8)
 	_card.add_child(opts)
-	var reroll := _option("Reroll (1 amber)", false, w.amber >= 1)
+	var reroll := _option("Reroll  1", false, w.amber >= 1)
+	_icon_button(reroll, "amber")
 	reroll.pressed.connect(func() -> void:
 		_cmd({"k": "reroll"})
 		_after_pick())
 	opts.add_child(reroll)
-	var two := _option("Take two (2 amber)", _pick_two, w.amber >= 2 and w.offer.size() >= 2)
+	var two := _option("Take two  2", _pick_two, w.amber >= 2 and w.offer.size() >= 2)
+	_icon_button(two, "amber")
 	two.pressed.connect(func() -> void:
 		_pick_two = not _pick_two
 		_after_pick())
@@ -1875,7 +1960,7 @@ func _show_results() -> void:
 	score.add_theme_constant_override("shadow_offset_y", 4)
 	_card.add_child(score)
 	_tally(score, w.banked, clampf(0.6 + w.banked / 150.0, 0.6, 1.8), "ding")
-	_card.add_child(_centered("ore banked", 14, DIM))
+	_card.add_child(_icons("{ore} banked", 14, DIM))
 	if not contracts.is_empty():
 		_card.add_child(_label("Contracts", 13, DIM))
 		for id in contracts:
@@ -1932,7 +2017,6 @@ func _show_results() -> void:
 		board.reset()
 		_show_home())
 	row.add_child(home)
-	_card.add_child(_centered("Total banked %d. Best haul %d. Hazard %d, seed %d." % [meta.bank, meta.best, w.hazard, w.seed_value], 12, DIM))
 	_counted = true
 
 
@@ -1940,14 +2024,14 @@ func _show_results() -> void:
 
 func _workshop_button() -> Button:
 	var sale := Progress.for_sale(meta)
-	var text := "Workshop  ·  %d ore" % int(meta.ore)
-	var b := _big_button(text, true)
+	var b := _big_button("", true)
 	b.set_meta("workshop", true)
 	if sale.y > 0:
 		# Something is affordable: a brighter label, not a second orange button.
 		b.add_theme_color_override("font_color", YELLOW)
 		b.add_theme_color_override("font_hover_color", YELLOW)
 		b.add_theme_color_override("font_pressed_color", YELLOW)
+	_icon_words(b, "Workshop  ·  %d" % int(meta.ore), "ore", 18.0)
 	var back := _show_results if screen == "over" else _show_home
 	b.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -1963,7 +2047,7 @@ func _show_workshop(back: Callable) -> void:
 	var purse := _row(6)
 	purse.alignment = BoxContainer.ALIGNMENT_CENTER
 	purse.add_child(Widgets.Icon.new("ore", 18.0))
-	purse.add_child(_label("%d ore to spend" % int(meta.ore), 15, TEXT))
+	purse.add_child(_label("%d to spend" % int(meta.ore), 15, TEXT))
 	_card.add_child(purse)
 	# The list scrolls once it is taller than the screen; title and Back stay.
 	var scroll := ScrollContainer.new()
@@ -2049,9 +2133,7 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	words.add_child(_label(title, 14, YELLOW))
-	var line := _label(text, 11, DIM)
-	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.add_child(line)
+	words.add_child(_icons(_iconize(text), 11, DIM, false))
 	row.add_child(words)
 	var cost := Progress.price(meta, key)
 	if cost <= 0:
@@ -2067,7 +2149,8 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 		return panel
 	var afford := cost <= int(meta.ore)
 	var b := Button.new()
-	b.text = "%d ore" % cost
+	b.text = "%d" % cost
+	_icon_button(b, "ore")
 	b.custom_minimum_size = Vector2(76, 36)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.add_theme_font_size_override("font_size", 13)
@@ -2119,7 +2202,7 @@ func _show_contracts() -> void:
 	for id in contracts:
 		_card.add_child(_contract_row(Contracts.find(id), {}, {}))
 	if _amber_brought > 0:
-		_card.add_child(_centered("Last drop's contracts paid %d amber. It is in the hold." % _amber_brought, 12, CYAN))
+		_card.add_child(_icons("Last drop's contracts paid {amber} %d. It is in the hold." % _amber_brought, 12, CYAN))
 	var go := _big_button("Start digging")
 	go.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -2156,17 +2239,15 @@ func _contract_row(c: Dictionary, st: Dictionary, paid: Dictionary) -> PanelCont
 		var line := _label("\u201c%s\u201d" % c.line, 11, DIM)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		words.add_child(line)
-	var goal := _label(Contracts.goal(c), 14, TEXT)
-	goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.add_child(goal)
+	words.add_child(_icons(_iconize(Contracts.goal(c)), 14, TEXT, false))
 	var pays := ""
 	if paid.has("upgrade"):
 		pays = "Paid: %s joins your upgrades" % Content.upgrade(paid.upgrade).name
 	elif paid.has("amber"):
-		pays = "Paid: %d amber at the start of the next drop" % int(paid.amber)
+		pays = "Paid: {amber} %d at the start of the next drop" % int(paid.amber)
 	elif Contracts.pays_upgrade(c):
 		pays = "Pays: a new upgrade for your pool"
 	else:
-		pays = "Pays: %d amber at the start of the next drop" % Contracts.amber(c)
-	words.add_child(_label(pays, 11, CYAN if not paid.is_empty() else DIM))
+		pays = "Pays: {amber} %d at the start of the next drop" % Contracts.amber(c)
+	words.add_child(_icons(pays, 11, CYAN if not paid.is_empty() else DIM, false))
 	return panel

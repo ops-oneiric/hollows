@@ -137,6 +137,27 @@ func _find_label(node: Node, start: String) -> Label:
 	return null
 
 
+## Any label or rich text whose words contain `text`.
+func _find_text(node: Node, text: String) -> Control:
+	for child in node.get_children():
+		if (child is Label or child is RichTextLabel) and text in (child.get_parsed_text() if child is RichTextLabel else child.text):
+			return child
+		var deeper := _find_text(child, text)
+		if deeper != null:
+			return deeper
+	return null
+
+
+func _find_icon(node: Node, kind: String) -> Control:
+	for child in node.get_children():
+		if child.get_class() == "Control" and "kind" in child and child.kind == kind:
+			return child
+		var deeper := _find_icon(child, kind)
+		if deeper != null:
+			return deeper
+	return null
+
+
 func _find(node: Node, text: String) -> Button:
 	for child in node.get_children():
 		if child is Button and child.text == text:
@@ -419,6 +440,9 @@ func _run() -> void:
 		"the haul is banked (%d ore)" % w.banked)
 	ok(_game.meta.asteroids.has("ice") and _find_label(_game._card, "New in range: Ice") != null,
 		"the first lift-off brings Ice asteroids in range")
+	ok(_find_text(_game._card, "seed") == null, "the results card names no seed")
+	var priced := _find_meta(_game._card, "workshop")
+	ok(priced != null and _find_icon(priced, "ore") != null, "the workshop button shows ore as its picture")
 
 	print("workshop")
 	_game.meta.ore = int(_game.meta.ore) + 2000

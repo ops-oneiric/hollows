@@ -445,7 +445,7 @@ func handle(ev: Dictionary) -> void:
 		"eat":
 			fx.burst(cx, cy, 5, Color("#dccbbd"), 1.5, 0.08)
 		"amber":
-			fx.label(cx, cy - 0.6, "+%d amber" % ev.amount, S.AMBER, 1.0)
+			fx.label(cx, cy - 0.6, "+%d" % ev.amount, S.AMBER, 1.0, 1.1, "amber")
 			fx.burst(cx, cy, 10, S.AMBER, 3.0, 0.12)
 		"wake":
 			var n := w.nests[ev.nest]
@@ -657,6 +657,27 @@ func _route(from: int) -> Array[int]:
 	return out
 
 
+## A bore worm's route ahead as two lists of lines through tile centers: the
+## next WORM_NEAR tiles, then the rest. Worked out again only when the worm moves
+## on or its route changes, not every frame.
+const WORM_NEAR := 30
+var _worm_key := {}
+var _worm_lines := {}
+
+
+func _worm_runs(e: World.Enemy) -> Array:
+	var key := [e.tile, e.leg, e.route.size(), e.route[e.route.size() - 1] if not e.route.is_empty() else -1]
+	if _worm_key.get(e.id) == key:
+		return _worm_lines[e.id]
+	var ahead: Array[int] = [e.tile]
+	ahead.append_array(world.worm_route(e))
+	var cut := mini(ahead.size(), WORM_NEAR + 1)
+	var lines := [_runs(ahead.slice(0, cut)), _runs(ahead.slice(cut - 1))]
+	_worm_key[e.id] = key
+	_worm_lines[e.id] = lines
+	return lines
+
+
 ## Splits a list of tiles into unbroken lines through their centers.
 static func _runs(tiles: Array[int]) -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
@@ -733,18 +754,22 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 	for e in w.enemies:
 		if e.def.loop_laps <= 0 or e.hp <= 0:
 			continue
-		var ahead: Array[int] = [e.tile]
-		ahead.append_array(w.worm_route(e))
+		var runs := _worm_runs(e)
 		var pink := Color(e.def.body).lightened(0.25)
-		var under := Color("#1a0f24")
-		var at := 0
-		while at < ahead.size() - 1:
-			var part := ahead.slice(at, mini(ahead.size(), at + 25))
-			p.alpha = maxf(0.3, 0.95 - (at / 24) * 0.13) * (0.85 + 0.15 * sin(t * 6.0))
-			for run in _runs(part):
-				p.dashes(run, 0.34, 0.4, -t * 2.5, under, 0.3)
-				p.dashes(run, 0.34, 0.4, -t * 2.5, pink, 0.17)
-			at += 24
+		var pulse := 0.85 + 0.15 * sin(t * 6.0)
+		# The next stretch in strong dashes over a dark edge, the rest of the
+		# way as one faint dotted line: two batches each, however long.
+		var near := PackedVector2Array()
+		for run: PackedVector2Array in runs[0]:
+			near.append_array(p.dash_segments(run, 0.34, 0.4, -t * 2.5))
+		var far := PackedVector2Array()
+		for run: PackedVector2Array in runs[1]:
+			far.append_array(p.dash_segments(run, 0.16, 0.58, -t * 2.5))
+		p.alpha = 0.95 * pulse
+		p.segments(near, Color("#1a0f24"), 0.3)
+		p.segments(near, pink, 0.17)
+		p.alpha = 0.4 * pulse
+		p.segments(far, pink, 0.15)
 		p.alpha = 1.0
 
 	# The plan: a dotted path the drill will dig in order.

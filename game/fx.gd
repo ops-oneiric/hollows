@@ -3,6 +3,7 @@ extends RefCounted
 ## simulation, so it is free to use the engine's random numbers.
 
 const Pen = preload("res://game/pen.gd")
+const Widgets = preload("res://game/widgets.gd")
 
 var particles: Array[Dictionary] = []
 var tracers: Array[Dictionary] = []
@@ -44,8 +45,10 @@ func ring(x: float, y: float, r0: float, r1: float, color: Color, life: float = 
 	rings.append({"x": x, "y": y, "r0": r0, "r1": r1, "life": life, "max": life, "color": color, "w": w})
 
 
-func label(x: float, y: float, text: String, color: Color, size: float = 0.9, life: float = 1.1) -> void:
-	labels.append({"x": x, "y": y, "text": text, "life": life, "max": life, "color": color, "size": size})
+## A floating label. With `icon` ("ore", "amber", ...) the picture follows
+## the text, as a quantity reads elsewhere in the game.
+func label(x: float, y: float, text: String, color: Color, size: float = 0.9, life: float = 1.1, icon: String = "") -> void:
+	labels.append({"x": x, "y": y, "text": text, "life": life, "max": life, "color": color, "size": size, "icon": icon})
 
 
 func update(dt: float) -> void:
@@ -92,5 +95,12 @@ func draw_labels(p: Pen, min_px: float) -> void:
 	for l in labels:
 		var size := maxf(min_px, l.size * p.k * 1.15)
 		p.alpha = minf(1.0, l.life / l.max * 2.0)
-		p.text(l.x, l.y, l.text, size, l.color, size * 0.28)
+		if l.icon == "":
+			p.text(l.x, l.y, l.text, size, l.color, size * 0.28)
+			continue
+		var text_w: float = p.font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(size)).x / p.k
+		var icon_w := size * 1.1 / p.k
+		var total := text_w + icon_w * 1.1
+		p.text(l.x - total * 0.5 + text_w * 0.5, l.y, l.text, size, l.color, size * 0.28)
+		p.image(l.x + total * 0.5 - icon_w * 0.5, l.y, Widgets.icon_texture(l.icon), size * 1.1)
 	p.alpha = 1.0
