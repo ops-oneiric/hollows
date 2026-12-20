@@ -175,7 +175,7 @@ func play(ev: Dictionary) -> void:
 			cue("wake")
 		"connect":
 			cue("connect")
-		"cleared":
+		"cleared", "rested":
 			cue("cleared")
 		"shot":
 			cue("shot_gun" if ev.gun else "shot", "shot")

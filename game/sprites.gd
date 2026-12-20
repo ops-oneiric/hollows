@@ -609,10 +609,10 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 
 
 ## A sleeping nest: a pod of eggs that breathes, with one eye half open.
-static func nest_pod(p: Pen, x: float, y: float, t: float, core: bool, stirring: bool) -> void:
+static func nest_pod(p: Pen, x: float, y: float, t: float, core: bool, stirring: bool, scale: float = 1.0) -> void:
 	p.push()
 	p.move(x, y)
-	p.zoom(1.0 + sin(t * (9.0 if stirring else 1.6)) * (0.06 if stirring else 0.03))
+	p.zoom(scale * (1.0 + sin(t * (9.0 if stirring else 1.6)) * (0.06 if stirring else 0.03)))
 	p.circle(0, 0, 2.0, Color(0.25, 0.88, 0.63, 0.22))
 	p.blob(0, 0, 1.38, Color("#12332f"), 0.12)
 	var eggs := 7 if core else 5

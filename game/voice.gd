@@ -29,6 +29,11 @@ const LINES := {
 	"borer": "That one is digging its own way in. Straight at us. A sentry likes a straight line.",
 	"guard": "Something big is sitting in that nest. It has not moved. Let us keep it that way for now.",
 	"roused": "The brood guard is up. You went near its nest.",
+	"start_hive": "Hive rock. One nest, and it is the size of a house. It wakes a bit more at every mark.",
+	"hive_first": "The hive is awake. That was the first stage. There are four more.",
+	"hive_stage": "The hive is stirring again. Bigger brood this time.",
+	"hive_last": "Last stage. Whatever runs that hive is coming out.",
+	"hive_rest": "The hive is settling. It will not stay settled.",
 	"start_hollow": "Hollow rock. The caverns already join every nest. Less digging, more company.",
 	"worm": "Bore worm. It loops before it comes for us. The pink line is where it is going. Be there first.",
 }
@@ -87,11 +92,22 @@ func on_event(ev: Dictionary, w: World) -> void:
 		"freeze":
 			_say("freeze")
 		"wake":
-			_say("core" if w.nests[ev.nest].core else ("breached" if ev.breached else "wake"), true)
+			var stages := int(ev.get("stages", 1))
+			if stages > 1:
+				var key := "hive_stage"
+				if int(ev.stage) >= stages:
+					key = "hive_last"
+				elif int(ev.stage) == 1:
+					key = "hive_first"
+				_say(key, true)
+			else:
+				_say("core" if w.nests[ev.nest].core else ("breached" if ev.breached else "wake"), true)
 		"connect":
 			_say("connect")
 		"cleared":
 			_say("cleared")
+		"rested":
+			_say("hive_rest", true)
 		"gas":
 			_say("gas")
 		"botlost":

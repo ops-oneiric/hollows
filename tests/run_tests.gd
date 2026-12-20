@@ -1053,7 +1053,62 @@ func test_the_hollow_rock_is_bought_with_ore() -> void:
 	ok(Progress.buy(m, "asteroid/hollow") and m.asteroids.has("hollow"), "bought")
 	eq(int(m.ore), 0, "at its price")
 	ok(not Progress.buy(m, "asteroid/hollow"), "only once")
+	m.ore = Progress.asteroid_price("hive")
+	ok(Progress.asteroid_price("hive") > Progress.asteroid_price("hollow"), "the Hive costs more")
+	ok(Progress.buy(m, "asteroid/hive") and m.asteroids.has("hive"), "and is bought the same way")
 	eq(Progress.read(JSON.parse_string(JSON.stringify(m))).asteroids.has("hollow"), true, "and it is saved")
+
+
+## Kills every sleeper and runs until the core's stage is over or it rests.
+func _finish_stage(w: World, core: World.Nest) -> Array[String]:
+	core.state = World.AWAKE
+	core.spawn_cd = 1
+	var met: Array[String] = []
+	for i in 120 * TPS:
+		run(w, 1)
+		for e in w.enemies:
+			if not met.has(e.def.id):
+				met.append(e.def.id)
+			e.hp = 0
+		if core.state != World.AWAKE:
+			break
+	return met
+
+
+func test_a_hive_core_wakes_in_stages_and_brings_its_boss_last() -> void:
+	var w := World.new(5, "hive")
+	eq(w.nests.size(), 1, "a Hive has one nest")
+	var core := w.nests[0]
+	ok(core.core and core.tiles.size() >= 21, "a giant core (%d tiles)" % core.tiles.size())
+	var stages := w.asteroid.stages
+	eq(stages, 5, "five stages")
+	eq(stages, w.asteroid.thresholds.size(), "one for each tremor mark")
+	var offers := w.pending_offers + w.stat_waves
+	for k in range(1, stages + 1):
+		w._wake(core, false)
+		eq(core.stage, k, "stage %d wakes" % k)
+		var boss_in := core.queue.has("matriarch")
+		eq(boss_in, k == stages, "the boss comes only in the last stage (stage %d)" % k)
+		var met := _finish_stage(w, core)
+		if k < stages:
+			eq(core.state, World.DORMANT, "after stage %d the core sleeps again" % k)
+			ok(not w.core_cleared(), "and is not cleared")
+			eq(w.tiles[core.center], C.OPEN, "its chamber stays open")
+		else:
+			ok(met.has("matriarch"), "the boss came out")
+			ok(w.core_cleared(), "the last stage clears the core")
+			eq(w.tiles[core.center], C.AMBER, "leaving amber")
+	eq(w.stat_waves, stages, "each stage counts as a wave cleared")
+
+	# A tremor mark passed while a stage is out wakes the next stage as soon as
+	# that one is dead.
+	var w2 := World.new(5, "hive")
+	var c2 := w2.nests[0]
+	w2._wake(c2, false)
+	w2.threshold_idx = 2
+	_finish_stage(w2, c2)
+	eq(c2.stage, 2, "the mark is not lost")
+	ok(c2.state == World.STIRRING or c2.state == World.AWAKE, "the next stage is already stirring")
 
 
 func test_runs_still_match_the_recorded_hashes() -> void:

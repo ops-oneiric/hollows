@@ -174,7 +174,7 @@ func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary 
 
 
 ## Asteroid types that exist in this build, in drop order.
-const DROP_TYPES: Array[String] = ["iron", "ice", "hollow"]
+const DROP_TYPES: Array[String] = ["iron", "ice", "hollow", "hive"]
 
 
 ## Types the player has unlocked.
@@ -276,7 +276,8 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		twist.custom_minimum_size.x = 180
 		words.add_child(twist)
 		var ore := "lean" if rock.ore_value < def.ore_hint[0] else ("rich" if rock.ore_value >= def.ore_hint[1] else "fair")
-		words.add_child(_label("%d nests and a core  ·  ore: %s" % [def.nests, ore], 12, CYAN))
+		var nests := "One giant nest, %d stages" % def.stages if def.stages > 1 else "%d nests and a core" % def.nests
+		words.add_child(_label("%s  ·  ore: %s" % [nests, ore], 12, CYAN))
 		if not terms.mods.is_empty():
 			var names: Array[String] = []
 			for m: String in terms.mods:
@@ -1521,6 +1522,7 @@ func _show_help() -> void:
 			"Sleepers walk only where you dug, so your tunnels are their roads. Make the roads long, and make them pass your devices.",
 			"Borers dig their own way in. A brood guard stays in its nest unless you go near it.",
 			"The core holds the boss. On a Hollow rock it is a [color=#ff8cc6]bore worm[/color]: it digs wide loops before it comes up, and a pink line shows its way. Put devices on that line.",
+			"A [color=#ffd27a]Hive[/color] rock has one giant nest. It wakes a stage at every tremor mark and goes back to sleep when that brood is dead; its boss comes out in the last stage.",
 		]],
 		["Devices", [
 			"[color=#ffd23f]Tap a tunnel tile, then a device.[/color] Each device costs power. Tap a placed device to remove it and get its power back.",

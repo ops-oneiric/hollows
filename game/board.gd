@@ -426,7 +426,11 @@ func handle(ev: Dictionary) -> void:
 			fx.shake = maxf(fx.shake, 0.8 if ev.breached else 0.5)
 			fx.ring(nx, ny, 1.0, 6.0, CYAN, 0.8, 0.2)
 			fx.ring(nx, ny, 0.5, 4.0, Color("#bfffe4"), 0.6, 0.12)
-			fx.label(nx, ny - 2.0, "BREACHED!" if ev.breached else "AWAKE!", Color("#7dffd0"), 1.25, 1.6)
+			var stages := int(ev.get("stages", 1))
+			var word := "BREACHED!" if ev.breached else "AWAKE!"
+			if stages > 1:
+				word = "STAGE %d OF %d" % [int(ev.stage), stages]
+			fx.label(nx, ny - 2.0 - n.tiles.size() / 20, word, Color("#7dffd0"), 1.25, 1.6)
 		"connect":
 			_route_until[ev.nest] = time + 4.0
 		"cleared":
@@ -435,6 +439,12 @@ func handle(ev: Dictionary) -> void:
 			var ny := n.center / W + 0.5
 			fx.ring(nx, ny, 0.5, 3.5, S.AMBER, 0.7, 0.16)
 			fx.label(nx, ny - 1.6, "Nest cleared", S.AMBER, 1.05, 1.6)
+		"rested":
+			var n := w.nests[ev.nest]
+			var nx := n.center % W + 0.5
+			var ny := n.center / W + 0.5
+			fx.ring(nx, ny, 0.5, 4.5, S.AMBER, 0.7, 0.16)
+			fx.label(nx, ny - 2.4, "Stage %d of %d cleared" % [int(ev.stage), int(ev.stages)], S.AMBER, 1.05, 1.6)
 		"shot":
 			var from: int = ev.from
 			var tx: float = ev.x / UNIT + 0.5
@@ -694,7 +704,8 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 			continue
 		var nx := nest.center % W + 0.5
 		var ny := nest.center / W + 0.5
-		S.nest_pod(p, nx, ny, t, nest.core, nest.state == World.STIRRING)
+		# A giant chamber (the Hive's core) gets a pod to match.
+		S.nest_pod(p, nx, ny, t, nest.core, nest.state == World.STIRRING, 1.0 + (nest.tiles.size() - 9) / 24.0)
 		if nest.state == World.DORMANT:
 			_zzz(p, nx + 0.9, ny - 1.4, t)
 

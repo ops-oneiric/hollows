@@ -21,5 +21,13 @@
     "caverns": 0, "gasPockets": 4, "hardBias": -6,
     "cavernCut": 145, "linkNests": true, "revealCaverns": true, "boss": "bore_worm",
     "oreValueRange": [200, 560], "oreHint": [276, 307],
-    "palette": { "rock": "#2e2540", "rockAlt": "#352b4a", "hard": "#221c33", "regolith": "#5d4a78", "rim": "#a58ad0", "tunnel": "#6b4f9a", "glow": "#dcc2ff" } }
+    "palette": { "rock": "#2e2540", "rockAlt": "#352b4a", "hard": "#221c33", "regolith": "#5d4a78", "rim": "#a58ad0", "tunnel": "#6b4f9a", "glow": "#dcc2ff" } },
+  { "id": "hive", "name": "Hive", "nests": 0,
+    "twist": "One giant nest that wakes a stage at every mark. Hard rock, the richest ore.",
+    "thresholds": [40, 100, 170, 250, 340],
+    "veins": { "iron": 12, "cobalt": 9, "lumen": 7 },
+    "caverns": 2, "gasPockets": 5, "hardBias": 18,
+    "coreSize": 2, "coreOre": 30, "stages": 5,
+    "oreValueRange": [380, 900], "oreHint": [477, 510],
+    "palette": { "rock": "#3b2a12", "rockAlt": "#45311a", "hard": "#2a1e0e", "regolith": "#7a5a2a", "rim": "#d79a3a", "tunnel": "#9a6a24", "glow": "#ffd27a" } }
 ]

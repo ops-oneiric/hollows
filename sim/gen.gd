@@ -119,12 +119,15 @@ func _vein(type: int, count: int, pct_lo: int, pct_hi: int) -> void:
 				at = n
 
 
-## Each nest is a 3x3 chamber.
-func _place_nest(cx: int, cy: int, depth: int, core: bool) -> bool:
+## Each nest is a 3x3 chamber; a bigger one (radius 2 and up) has its
+## corners cut off.
+func _place_nest(cx: int, cy: int, depth: int, core: bool, r: int = 1) -> bool:
 	var center := cy * W + cx
 	var cells: Array[int] = []
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			if r >= 2 and absi(dx) == r and absi(dy) == r:
+				continue
 			var x := cx + dx
 			var y := cy + dy
 			if not C.in_bounds(x, y):
@@ -141,8 +144,8 @@ func _place_nest(cx: int, cy: int, depth: int, core: bool) -> bool:
 	for i in cells:
 		_tiles[i] = C.NEST
 	# Nothing open or explosive may touch a sleeping nest.
-	for dy in range(-2, 3):
-		for dx in range(-2, 3):
+	for dy in range(-r - 1, r + 2):
+		for dx in range(-r - 1, r + 2):
 			var x := cx + dx
 			var y := cy + dy
 			if not C.in_bounds(x, y):
@@ -284,7 +287,7 @@ func _try(rng: Rng, def: Content.AsteroidDef) -> Asteroid:
 	while tries < 20 and not placed_core:
 		var nx := CX + _rng.between(-2, 2)
 		var ny := core_y + _rng.between(-2, 2)
-		placed_core = _place_nest(nx, ny, 3, true)
+		placed_core = _place_nest(nx, ny, 3, true, def.core_size)
 		tries += 1
 	if not placed_core:
 		return null
@@ -320,10 +323,11 @@ func _try(rng: Rng, def: Content.AsteroidDef) -> Asteroid:
 
 	# The richest ore rings the core nest. That is the reason to stay late.
 	var core := _nests[_nests.size() - 1]
-	for k in 16:
-		var dx := _rng.between(-3, 3)
-		var dy := _rng.between(-3, 3)
-		if maxi(absi(dx), absi(dy)) < 2:
+	var ring := def.core_size + 2
+	for k in def.core_ore:
+		var dx := _rng.between(-ring, ring)
+		var dy := _rng.between(-ring, ring)
+		if maxi(absi(dx), absi(dy)) < ring - 1:
 			continue
 		var x := core.center % W + dx
 		var y := core.center / W + dy

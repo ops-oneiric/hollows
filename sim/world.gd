@@ -138,6 +138,8 @@ class Nest:
 	var queue: Array[String] = []
 	var spawn_cd: int = 0
 	var alive: int = 0
+	## Times this nest has woken. A Hive core wakes once per stage.
+	var stage: int = 0
 
 
 class Breach:
@@ -1033,6 +1035,7 @@ func next_to_wake() -> Nest:
 func _wake(nest: Nest, breached: bool) -> void:
 	nest.state = STIRRING
 	nest.breached = breached
+	nest.stage += 1
 	for t in nest.tiles:
 		tiles[t] = OPEN
 	_reveal(nest.center, 2)
@@ -1040,7 +1043,7 @@ func _wake(nest: Nest, breached: bool) -> void:
 	waves_woken += 1
 	dirty_tiles = true
 	if emit:
-		events.append({"e": "wake", "nest": nest.id, "breached": breached})
+		events.append({"e": "wake", "nest": nest.id, "breached": breached, "stage": nest.stage, "stages": asteroid.stages if nest.core else 1})
 	var partner := twin[nest.id] if nest.id < twin.size() else -1
 	if partner >= 0 and nests[partner].state == DORMANT:
 		_wake(nests[partner], false)
@@ -1056,15 +1059,36 @@ func _wake(nest: Nest, breached: bool) -> void:
 			_wake(core, false)
 
 
+## A Hive core between stages: its brood is dead, so the player gets the
+## upgrade pick, but the chamber only goes back to sleep. A tremor mark passed
+## while the stage was out wakes the next stage at once.
+func _rest_core(nest: Nest) -> void:
+	nest.state = DORMANT
+	nest.breached = false
+	stat_waves += 1
+	pending_offers += 1
+	gfx += 1
+	if mods.repair_pct != 0:
+		hull = mini(hull_max, hull + (hull_max * mods.repair_pct) / 100)
+	if emit:
+		events.append({"e": "rested", "nest": nest.id, "stage": nest.stage, "stages": asteroid.stages})
+	if threshold_idx > nest.stage:
+		_wake(nest, false)
+
+
 ## Spends a strength budget on enemies the nest's depth allows.
 func _compose_wave(nest: Nest) -> Array[String]:
-	var budget := WAVE_BASE + nest.depth * WAVE_PER_DEPTH + waves_woken * WAVE_PER_WAVE
-	if nest.core:
+	# A staged core (the Hive's) sends shallow broods first and its boss last.
+	var staged := nest.core and asteroid.stages > 1
+	var last := not staged or nest.stage >= asteroid.stages
+	var nest_depth := mini(3, nest.stage) if staged else nest.depth
+	var budget := WAVE_BASE + nest_depth * WAVE_PER_DEPTH + waves_woken * WAVE_PER_WAVE
+	if nest.core and last:
 		budget += WAVE_CORE_BONUS
 	if nest.breached:
 		budget = (budget * 150) / 100
 	budget = (budget * wave_pct) / 100
-	var depth := nest.depth
+	var depth := nest_depth
 	if waves_woken == 0:
 		depth = maxi(depth, first_nest_depth)
 	var pool: Array[Content.EnemyDef] = []
@@ -1072,7 +1096,7 @@ func _compose_wave(nest: Nest) -> Array[String]:
 		if not e.boss and e.cost > 0 and e.first_depth <= depth:
 			pool.append(e)
 	var out: Array[String] = []
-	if nest.core:
+	if nest.core and last:
 		out.append(asteroid.boss)
 	var misses := 0
 	while budget > 0 and misses < 8:
@@ -1122,6 +1146,9 @@ func _update_nests() -> void:
 
 
 func _clear_nest(nest: Nest) -> void:
+	if nest.core and nest.stage < asteroid.stages:
+		_rest_core(nest)
+		return
 	nest.state = CLEARED
 	# The chamber can now be mined for amber.
 	tiles[nest.center] = C.AMBER

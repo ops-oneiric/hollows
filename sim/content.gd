@@ -127,6 +127,12 @@ class AsteroidDef:
 	var reveal_caverns: bool = false
 	## The enemy that comes out of the core nest.
 	var boss: String = "matriarch"
+	## The core chamber's radius (1 for 3x3), how many rich ore tiles ring it,
+	## and how many times it wakes: a Hive core wakes once at every tremor mark
+	## and brings its boss only on the last.
+	var core_size: int = 1
+	var core_ore: int = 16
+	var stages: int = 1
 	## Color name to Color.
 	var palette: Dictionary
 
@@ -260,6 +266,9 @@ static func ensure() -> void:
 		d.link_nests = bool(e.get("linkNests", false))
 		d.reveal_caverns = bool(e.get("revealCaverns", false))
 		d.boss = String(e.get("boss", "matriarch"))
+		d.core_size = int(e.get("coreSize", 1))
+		d.core_ore = int(e.get("coreOre", 16))
+		d.stages = int(e.get("stages", 1))
 		for k: String in e.palette:
 			d.palette[k] = Color(String(e.palette[k]))
 		asteroids.append(d)
@@ -341,7 +350,7 @@ static func rock(id: String, mod_ids: Array) -> AsteroidDef:
 		return base
 	var d := AsteroidDef.new()
 	for prop in ["id", "name", "nests", "caverns", "dig_pct", "refreeze_ticks", "twist", "palette",
-			"cavern_cut", "link_nests", "reveal_caverns", "boss"]:
+			"cavern_cut", "link_nests", "reveal_caverns", "boss", "core_size", "core_ore", "stages"]:
 		d.set(prop, base.get(prop))
 	d.hard_bias = base.hard_bias + hard
 	d.gas_pockets = (base.gas_pockets * gas_pct) / 100

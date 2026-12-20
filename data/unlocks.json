@@ -4,7 +4,7 @@
   "startUpgrades": ["tempered_bit", "quiet_bit", "armored_drill", "deep_scan", "second_hauler", "big_hoppers",
     "fast_treads", "overcharge", "long_barrels", "capacitors", "reinforced_doors", "plating", "field_repairs"],
   "devices": { "coil": 150, "foam": 250, "decoy": 400, "repair": 550, "flame": 700 },
-  "asteroids": { "hollow": 900 },
+  "asteroids": { "hollow": 900, "hive": 1400 },
   "workshop": [
     { "id": "hull", "name": "Hull plating", "icon": "hull", "tiers": [
       { "value": 7, "price": 300, "text": "Hull +7%" },
