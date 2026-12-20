@@ -808,6 +808,7 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 		gun_angle = atan2(w.gun_aim_y / UNIT + 0.5 - (ey - 1.05), w.gun_aim_x / UNIT + 0.5 - ex) - PI / 2.0
 	S.rig(p, ex, ey, {
 		"t": t,
+		"kind": w.rig_id,
 		"hull_frac": float(w.hull) / w.hull_max,
 		"gun_flash": 1.0 if w.tick - w.gun_fired < 4 else 0.0,
 		"gun_angle": gun_angle,

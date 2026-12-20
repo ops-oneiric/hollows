@@ -2,10 +2,13 @@
   {
     "id": "prospector",
     "name": "Prospector",
+    "strength": "Balanced: one drill bot, one hauler, a standard gun",
+    "weakness": "No tricks",
     "hull": 100,
     "power": 6,
     "drillBots": 1,
     "haulers": 1,
+    "tremorPct": 100,
     "gun": {
       "range": 3,
       "damage": 5,
@@ -13,7 +16,86 @@
     },
     "drill": {
       "health": 40,
-      "speed": 3.0
+      "speed": 3.0,
+      "digTimePct": 100
+    },
+    "hauler": {
+      "health": 25,
+      "speed": 2.5,
+      "capacity": 5
+    }
+  },
+  {
+    "id": "mole",
+    "name": "Mole",
+    "strength": "Two drill bots dig two plans at once",
+    "weakness": "Weak hull; tremor builds twice as fast",
+    "hull": 70,
+    "power": 6,
+    "drillBots": 2,
+    "haulers": 1,
+    "tremorPct": 100,
+    "gun": {
+      "range": 3,
+      "damage": 5,
+      "fireSeconds": 0.5
+    },
+    "drill": {
+      "health": 40,
+      "speed": 3.0,
+      "digTimePct": 100
+    },
+    "hauler": {
+      "health": 25,
+      "speed": 2.5,
+      "capacity": 5
+    }
+  },
+  {
+    "id": "bastion",
+    "name": "Bastion",
+    "strength": "Strong hull and gun, 8 power",
+    "weakness": "Slow, heavy drill: 20% more tremor a tile",
+    "hull": 120,
+    "power": 8,
+    "drillBots": 1,
+    "haulers": 1,
+    "tremorPct": 120,
+    "gun": {
+      "range": 4,
+      "damage": 6,
+      "fireSeconds": 0.5
+    },
+    "drill": {
+      "health": 40,
+      "speed": 2.4,
+      "digTimePct": 150
+    },
+    "hauler": {
+      "health": 25,
+      "speed": 2.5,
+      "capacity": 5
+    }
+  },
+  {
+    "id": "ghost",
+    "name": "Ghost",
+    "strength": "40% less tremor per tile",
+    "weakness": "No rig gun; a light hull",
+    "hull": 80,
+    "power": 6,
+    "drillBots": 1,
+    "haulers": 1,
+    "tremorPct": 60,
+    "gun": {
+      "range": 0,
+      "damage": 0,
+      "fireSeconds": 0.5
+    },
+    "drill": {
+      "health": 40,
+      "speed": 3.0,
+      "digTimePct": 100
     },
     "hauler": {
       "health": 25,

@@ -430,6 +430,9 @@ func _run() -> void:
 		"buying the coil spends its price")
 	ok(_find_meta(_game._card, "buy", "device/coil") == null, "and it shows as owned")
 	ok(Progress.read(Storage.read_save().get("meta")).devices.has("coil"), "the purchase is saved")
+	ok(_find_meta(_game._card, "buy", "rig/mole") == null, "the Mole waits on its feat")
+	# Its feat done (as a run would), the list redraws after the next buy.
+	_game.meta.feats.append("mole")
 	var hollow := _find_meta(_game._card, "buy", "asteroid/hollow")
 	ok(hollow != null and not hollow.disabled, "the Hollow rock is for sale under Rocks")
 	if hollow != null:
@@ -439,11 +442,21 @@ func _run() -> void:
 	ok(_game.meta.asteroids.has("hollow") and _game.drop_types().has("hollow"), "buying it brings Hollow rocks in range")
 	await _frames(3)
 	ok(_game._shop_scroll.scroll_vertical > 0, "after a purchase the list stays where it was (%d px)" % _game._shop_scroll.scroll_vertical)
+	var mole := _find_meta(_game._card, "buy", "rig/mole")
+	ok(mole != null and not mole.disabled, "with its feat done, the Mole is for sale under Rigs")
+	if mole != null:
+		await _press(mole)
+	ok(_game.meta.rigs.has("mole"), "and bought with ore")
 	await _press(_find(_game._card, "Back"))
 	again = _find(_game._card, "Drop again")
 	ok(_game._overlay_kind == "over" and again != null, "Back returns to the results")
 	if again != null:
 		await _press(again)
+		var pick_mole := _find_meta(_game._card, "rig", "mole")
+		ok(pick_mole != null, "the drop offers a choice of rig")
+		if pick_mole != null:
+			await _press(pick_mole)
+		ok(String(_game.meta.rig) == "mole", "picking the Mole keeps it for the drop")
 		var offers: Array[Button] = []
 		_offers(_game._card, offers)
 		var kinds := {}
@@ -460,6 +473,8 @@ func _run() -> void:
 		ok(_game.screen == "play" and _game.world != w and _game.world.tick < 30 and _game.world.asteroid_id == kind,
 			"picking the %s rock drops on it" % kind)
 		ok(_game._device_buttons.coil.visible and _game.world.can_use("coil"), "the bought coil is in the next run's tray")
+		ok(_game.world.rig_id == "mole" and _game.world.bots.filter(func(b): return b.drill).size() == 2,
+			"and the run flies the Mole, with its two drills")
 
 	print("contracts")
 	ok(_game._overlay_kind == "contracts" and _game.contracts.size() == 3, "a second drop opens with three contracts")

@@ -19,6 +19,9 @@ const LINES := {
 	"late": "Sixty seconds of window left. The rock does not wait.",
 	"gas": "That was a gas pocket. Scans are free, you know.",
 	"lava": "Lava. It runs downhill, and so does everything it lands on.",
+	"rig_mole": "Mole rig. Two drills, one thin hull. Every tile still shakes the rock, and now twice as often.",
+	"rig_bastion": "Bastion rig. Thick hull, big gun, and a slow drill that shakes the rock like a dropped toolbox.",
+	"rig_ghost": "Ghost rig. Quiet digging, a thin skin, and no gun. If anything reaches us, it is just us and our feelings.",
 	"start_lava": "Lava rock. Scan before you dig. The orange seams are lava, and lava does not care whose tunnel it is.",
 	"drill": "Drill bot is gone. A new one in ten seconds. Be nicer to it.",
 	"hauler": "We lost a hauler. And whatever it was carrying.",
@@ -62,7 +65,11 @@ var _hide_in := 0.0
 func reset(guided: bool, w: World) -> void:
 	_said.clear()
 	if w.hazard == 1 and w.modifiers.is_empty():
-		_say("start_" + w.asteroid_id if LINES.has("start_" + w.asteroid_id) else "start")
+		var key := "start_" + w.asteroid_id if LINES.has("start_" + w.asteroid_id) else "start"
+		# On a plain Iron rock, a rig other than the Prospector says what it is.
+		if w.asteroid_id == "iron" and LINES.has("rig_" + w.rig_id):
+			key = "rig_" + w.rig_id
+		_say(key)
 	else:
 		# Harder rocks: say what is different, not the usual welcome.
 		var names: Array[String] = []

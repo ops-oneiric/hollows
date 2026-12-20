@@ -145,6 +145,13 @@ class AsteroidDef:
 class RigDef:
 	var id: String
 	var name: String
+	## One line each for the workshop and the drop card.
+	var strength: String
+	var weakness: String
+	## Percent of the usual tremor per tile dug.
+	var tremor_pct: int
+	## Percent of the usual time the drill takes to dig a tile.
+	var dig_time_pct: int
 	var hull: int
 	var power: int
 	var drill_bots: int
@@ -285,6 +292,10 @@ static func ensure() -> void:
 		var d := RigDef.new()
 		d.id = e.id
 		d.name = e.name
+		d.strength = String(e.get("strength", ""))
+		d.weakness = String(e.get("weakness", ""))
+		d.tremor_pct = int(e.get("tremorPct", 100))
+		d.dig_time_pct = int(e.drill.get("digTimePct", 100))
 		d.hull = int(e.hull)
 		d.power = int(e.power)
 		d.drill_bots = int(e.drillBots)

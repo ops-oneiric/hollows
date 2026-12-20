@@ -5,6 +5,11 @@
     "fast_treads", "overcharge", "long_barrels", "capacitors", "reinforced_doors", "plating", "field_repairs"],
   "devices": { "coil": 150, "foam": 250, "decoy": 400, "repair": 550, "flame": 700 },
   "asteroids": { "hollow": 900, "lava": 1100, "hive": 1400 },
+  "rigs": {
+    "mole": { "price": 700, "feat": { "text": "Dig 250 tiles in one run, then lift off", "min": { "dug": 250 } } },
+    "bastion": { "price": 900, "feat": { "text": "Clear 3 nests in one run, then lift off", "min": { "waves": 3 } } },
+    "ghost": { "price": 1100, "feat": { "text": "Lift off with 80 ore having woken 2 nests or fewer", "min": { "banked": 80 }, "max": { "woken": 2 } } }
+  },
   "workshop": [
     { "id": "hull", "name": "Hull plating", "icon": "hull", "tiers": [
       { "value": 7, "price": 300, "text": "Hull +7%" },

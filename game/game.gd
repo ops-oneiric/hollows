@@ -124,6 +124,7 @@ var _tally_at := 0.0
 ## When the rig last called out over ore coming in (seconds of play), and
 ## the least time between two calls.
 var _called_at := -100.0
+var _home_art: Control
 const CALL_GAP := 4.0
 ## Drag scrolling for the help and workshop lists: where the finger went
 ## down, the list's offset then, its last speed, and whether it has moved
@@ -173,7 +174,8 @@ func _notification(what: int) -> void:
 # ------------------------------------------------------------------ run state
 
 func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary = {}) -> void:
-	world = World.new(randi() if seed_value < 0 else seed_value, asteroid, "prospector", Progress.loadout(meta), terms)
+	var rig := String(meta.rig) if meta.rigs.has(meta.rig) else "prospector"
+	world = World.new(randi() if seed_value < 0 else seed_value, asteroid, rig, Progress.loadout(meta), terms)
 	# Contract amber is spent by loading it into this run.
 	_amber_brought = int(meta.amber_next)
 	meta.amber_next = 0
@@ -262,6 +264,27 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		about += ". %s to open hazard %d." % [next_lock, level + 1]
 	var about_label := _centered(about, 12, ORANGE if level > 1 else DIM)
 	_card.add_child(about_label)
+	# The rig picker, once there is more than one rig to fly.
+	if meta.rigs.size() > 1:
+		var rigs := _row(6)
+		rigs.alignment = BoxContainer.ALIGNMENT_CENTER
+		rigs.add_child(_label("Rig", 13, DIM))
+		for rig in Content.rigs:
+			if not meta.rigs.has(rig.id):
+				continue
+			var pick := _option(rig.name, rig.id == String(meta.rig))
+			pick.set_meta("rig", rig.id)
+			pick.pressed.connect(func() -> void:
+				sound.cue("beep")
+				meta.rig = rig.id
+				_save()
+				_show_drop(offers))
+			rigs.add_child(pick)
+		_card.add_child(rigs)
+		var flying := Content.rig(String(meta.rig))
+		var lines := _centered("%s. %s." % [flying.strength, flying.weakness], 12, DIM)
+		lines.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_card.add_child(lines)
 	for offer in offers:
 		var terms := offer_terms(offer, level)
 		var def := Content.rock(offer.asteroid, terms.mods)
@@ -478,7 +501,8 @@ func _finish() -> void:
 	screen = "over"
 	paused = false
 	voice.stop()
-	_news = Progress.bank_run(meta, w.banked, w.result, w.hazard, w.core_cleared())
+	_news = Progress.bank_run(meta, w.banked, w.result, w.hazard, w.core_cleared(),
+		{"dug": w.stat_dug, "waves": w.stat_waves, "woken": w.waves_woken})
 	_check_contracts(false)
 	_paid = Progress.pay_contracts(meta, contracts.filter(func(id: String) -> bool: return _contracts_met.has(id)))
 	_saved_run = null
@@ -952,6 +976,7 @@ func _build() -> void:
 	_home.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_home)
 	var art := HomeArt.new()
+	_home_art = art
 	art.on_caw = func(double: bool) -> void:
 		sound.cue("caw2" if double else "caw")
 	_home.add_child(art)
@@ -1450,7 +1475,8 @@ func _show_home() -> void:
 	if int(meta.runs) > 0:
 		buttons.add_child(_workshop_button())
 	var runs := int(meta.runs)
-	var fine := "Prototype build. Prospector rig."
+	_home_art.kind = String(meta.rig)
+	var fine := "Prototype build. %s rig." % Content.rig(String(meta.rig)).name
 	if runs > 0:
 		fine = "Banked %d ore over %d %s. Best haul %d." % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
 	elif _save_rejected:
@@ -1570,6 +1596,7 @@ func _show_help() -> void:
 		["Between drops", [
 			"Spend banked ore in the [color=#ffd23f]workshop[/color]. Contracts pay upgrades and amber. Clear a core nest to open the next hazard level.",
 		]],
+		["Rigs", _rig_help()],
 	]
 	for section: Array in sections:
 		body.add_child(_label(String(section[0]), 15, ORANGE))
@@ -1645,6 +1672,14 @@ func _on_list_drag(ev: InputEvent, scroll: ScrollContainer) -> void:
 		dy -= signf(dy) * 12.0
 	_drag_speed = mm.velocity.y
 	scroll.scroll_vertical = _drag_top - int(dy)
+
+
+## One help line per rig, from the data, and how the others open.
+func _rig_help() -> Array:
+	var out := ["Every rig after the Prospector opens in the workshop once you have done its feat, then costs ore. Once you own two, pick one on the drop card."]
+	for rig in Content.rigs:
+		out.append("[color=#ffd23f]%s[/color]: %s. %s." % [rig.name, rig.strength, rig.weakness])
+	return out
 
 
 func _rich(text: String) -> RichTextLabel:
@@ -1820,6 +1855,13 @@ func _show_results() -> void:
 		_card.add_child(_centered("Core cleared. Hazard %d is open: %s." % [int(meta.hazard), String(Content.hazard(int(meta.hazard)).text).to_lower()], 13, ORANGE))
 	if _news.has("ice"):
 		_card.add_child(_centered("New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut.", 13, CYAN))
+	for item: String in _news:
+		if item.begins_with("feat/"):
+			var rig := Content.rig(item.substr(5))
+			var feat := _centered("Feat done: %s. The %s is in the workshop." % [
+				String(Progress.rig_unlock(rig.id).feat.text).to_lower(), rig.name], 13, YELLOW)
+			feat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_card.add_child(feat)
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 6)
@@ -1913,7 +1955,17 @@ func _show_workshop(back: Callable) -> void:
 		var thumb := Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 30.0)
 		list.add_child(_shop_row(thumb, def.name, def.twist, "asteroid/" + id, back))
 
-	list.add_child(_label("Rig", 13, DIM))
+	list.add_child(_label("Rigs", 13, DIM))
+	for rig in Content.rigs:
+		var unlock := Progress.rig_unlock(rig.id)
+		if unlock.is_empty():
+			continue
+		var line := "%s. %s." % [rig.strength, rig.weakness]
+		if not meta.rigs.has(rig.id) and not meta.feats.has(rig.id):
+			line = "Feat: %s." % String(unlock.feat.text)
+		list.add_child(_shop_row(Widgets.RigIcon.new(rig.id, 32.0), rig.name, line, "rig/" + rig.id, back))
+
+	list.add_child(_label("Fittings", 13, DIM))
 	for item: Dictionary in Progress.data().workshop:
 		var lv := Progress.level(meta, item.id)
 		var tiers: Array = item.tiers
@@ -1971,7 +2023,10 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 	var cost := Progress.price(meta, key)
 	if cost <= 0:
 		var full := key.begins_with("asteroid/") and not Progress.full_game(meta)
-		var owned := _label("Full game" if full else "Owned", 13, DIM if full else CYAN)
+		var lock := "Full game" if full else ""
+		if key.begins_with("rig/"):
+			lock = Progress.rig_lock(meta, key.substr(4))
+		var owned := _label(lock if lock != "" else "Owned", 13, DIM if lock != "" else CYAN)
 		owned.custom_minimum_size.x = 76
 		owned.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		owned.size_flags_vertical = Control.SIZE_SHRINK_CENTER

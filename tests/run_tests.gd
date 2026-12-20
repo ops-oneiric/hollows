@@ -1087,6 +1087,91 @@ func test_the_rime_queen_freezes_the_tunnel_shut_behind_her() -> void:
 	eq(loop.tiles[loop.entrance + W], C.OPEN, "the tile under the rig, where every route meets, never freezes")
 
 
+## Tiles of a plan dug after `secs` seconds on a rig: a short shaft, then
+## two arms either side of it, so two drills have two faces to work.
+var _dug_tremor := 0
+
+
+func _dug_on(rig: String, secs: int) -> int:
+	var w := World.new(11, "iron", rig)
+	var plan := shaft(w, 4)
+	var row := plan[3]
+	for k in range(1, 9):
+		plan.append(row - k)
+	for k in range(1, 9):
+		plan.append(row + k)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, secs * TPS)
+	var dug := 0
+	for t in plan:
+		if w.tiles[t] == C.OPEN:
+			dug += 1
+	_dug_tremor = w.tremor
+	return dug
+
+
+func test_each_rig_plays_to_its_strength() -> void:
+	var ids: Array[String] = []
+	for r in Content.rigs:
+		ids.append(r.id)
+	eq(ids, ["prospector", "mole", "bastion", "ghost"] as Array[String], "four rigs")
+	for r in Content.rigs:
+		ok(r.strength != "" and r.weakness != "", "%s has its lines" % r.id)
+
+	# Tremor from one plain rock tile, on each rig.
+	var shake := {}
+	for id in ids:
+		var w := World.new(11, "iron", id)
+		var t := w.entrance + 2 * W
+		w.tiles[t] = C.ROCK
+		var before := w.tremor
+		w._open_tile(t, true)
+		shake[id] = w.tremor - before
+	eq(shake.mole, shake.prospector, "Mole: the usual tremor a tile")
+	eq(shake.ghost, (shake.prospector * 60) / 100, "Ghost: 40% less tremor a tile")
+	eq(shake.bastion, (shake.prospector * 120) / 100, "Bastion: a heavy drill shakes 20% more")
+
+	# Mole: two drills, a weak hull, and twice the digging on two faces.
+	var mole := World.new(11, "iron", "mole")
+	var drills := mole.bots.filter(func(b: World.Bot) -> bool: return b.drill)
+	eq(drills.size(), 2, "Mole: two drill bots")
+	eq(mole.hull_max, 70, "Mole: a weak hull")
+	var plain := _dug_on("prospector", 15)
+	var plain_shake := _dug_tremor
+	var two := _dug_on("mole", 15)
+	ok(two * 100 >= plain * 140, "Mole: two drills dig far more of a forked plan (%d tiles to %d)" % [two, plain])
+	ok(_dug_tremor * 100 >= plain_shake * 140, "Mole: so tremor builds far faster (%d to %d)" % [_dug_tremor, plain_shake])
+
+	# Bastion: strong hull, more power, a longer and harder gun, a slow drill.
+	var bastion := World.new(11, "iron", "bastion")
+	eq(bastion.hull_max, 120, "Bastion: a strong hull")
+	eq(bastion.power_total(), 8, "Bastion: 8 power")
+	ok(bastion.rig.gun_range > 3 and bastion.rig.gun_damage > 5, "Bastion: a stronger gun")
+	var slow := _dug_on("bastion", 15)
+	ok(slow * 100 <= plain * 80, "Bastion: a slow drill (%d tiles to %d)" % [slow, plain])
+
+	# Ghost: no gun. A crawler at the rig's mouth is left alone, and no gun
+	# upgrade is offered.
+	var ghost := World.new(11, "iron", "ghost")
+	eq(ghost.hull_max, 80, "Ghost: a light hull")
+	var shot := World.new(11, "iron", "prospector")
+	for w: World in [ghost, shot]:
+		w.tiles[w.entrance + W] = C.OPEN
+		w.tiles[w.entrance + 2 * W] = C.OPEN
+		w.dirty_tiles = true
+		w._spawn(Content.enemy("crawler"), w.entrance + 2 * W, -1)
+		w.enemies[0].next = -1
+		for i in 20:
+			w.tick_once()
+	ok(shot.enemies.is_empty() or shot.enemies[0].hp < shot.enemies[0].hp_max, "the Prospector's gun shoots it")
+	ok(ghost.enemies.size() == 1 and ghost.enemies[0].hp == ghost.enemies[0].hp_max, "the Ghost has no gun to shoot with")
+	var offered := false
+	for i in 40:
+		if ghost._roll_offer().has("twin_gun"):
+			offered = true
+	ok(not offered, "Ghost: never offered the twin gun")
+
+
 func _worm(w: World) -> World.Enemy:
 	var core: World.Nest = null
 	for n in w.nests:
@@ -1168,6 +1253,42 @@ func test_the_hollow_rock_is_bought_with_ore() -> void:
 	ok(Progress.asteroid_price("hive") > Progress.asteroid_price("hollow"), "the Hive costs more")
 	ok(Progress.buy(m, "asteroid/hive") and m.asteroids.has("hive"), "and is bought the same way")
 	eq(Progress.read(JSON.parse_string(JSON.stringify(m))).asteroids.has("hollow"), true, "and it is saved")
+
+
+func test_rigs_open_with_a_feat_then_ore() -> void:
+	var m := Progress.fresh()
+	eq(m.rigs, ["prospector"], "a new player flies the Prospector")
+	eq(String(m.rig), "prospector", "and has it picked")
+	eq(Progress.price(m, "rig/mole"), 0, "the Mole is not for sale before its feat")
+	eq(Progress.rig_lock(m, "mole"), "Feat first", "and says why")
+	m.ore = 5000
+	ok(not Progress.buy(m, "rig/mole"), "ore alone does not buy it")
+
+	# An ejection never counts, and a feat needs every number it names.
+	var news := Progress.bank_run(m, 40, "ejected", 1, false, {"dug": 300, "waves": 4, "woken": 4})
+	ok(not news.has("feat/mole") and m.feats.is_empty(), "no feat from an ejection")
+	news = Progress.bank_run(m, 90, "lifted", 1, false, {"dug": 260, "waves": 1, "woken": 3})
+	ok(news.has("feat/mole") and m.feats.has("mole"), "Mole: 250 tiles dug and lifted off")
+	ok(not news.has("feat/ghost"), "Ghost: not with three nests woken")
+	news = Progress.bank_run(m, 85, "lifted", 1, false, {"dug": 100, "waves": 2, "woken": 2})
+	ok(news.has("feat/ghost"), "Ghost: 80 ore with two nests woken")
+	ok(not news.has("feat/mole"), "a feat is news only once")
+	news = Progress.bank_run(m, 10, "lifted", 1, false, {"dug": 100, "waves": 3, "woken": 3})
+	ok(news.has("feat/bastion"), "Bastion: three nests cleared")
+
+	var price := int(Progress.rig_unlock("mole").price)
+	ok(price > 0, "the Mole has a price")
+	eq(Progress.price(m, "rig/mole"), price, "for sale once its feat is done")
+	m.ore = price
+	ok(Progress.buy(m, "rig/mole") and m.rigs.has("mole"), "bought")
+	eq(int(m.ore), 0, "at its price")
+	eq(Progress.price(m, "rig/mole"), 0, "and only once")
+	m.rig = "mole"
+	var back := Progress.read(JSON.parse_string(JSON.stringify(m)))
+	ok(back.rigs.has("mole") and back.feats.has("ghost") and String(back.rig) == "mole", "rigs, feats and the pick are saved")
+	var odd := Progress.read({"rigs": ["prospector", "nonsense"], "rig": "ghost"})
+	ok(not odd.rigs.has("nonsense"), "an unknown rig in a save is dropped")
+	eq(String(odd.rig), "prospector", "a picked rig the player does not own falls back")
 
 
 ## Kills every sleeper and runs until the core's stage is over or it rests.

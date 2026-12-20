@@ -5,6 +5,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/balance.gd -- --seeds 1000     the full run from the design document
 ##   godot --headless --path . --script res://tools/balance.gd -- --policy comb --seeds 50 --verbose
 ##   godot --headless --path . --script res://tools/balance.gd -- --asteroid ice
+##   godot --headless --path . --script res://tools/balance.gd -- --rig mole
 ##   godot --headless --path . --script res://tools/balance.gd -- --hazard 4
 ##   godot --headless --path . --script res://tools/balance.gd -- --hazard 3 --mods dense,dark
 ##   godot --headless --path . --script res://tools/balance.gd -- --contracts
@@ -52,13 +53,13 @@ static func terms_for(seed_value: int, hazard: int, mods: String) -> Dictionary:
 	return {"hazard": hazard, "mods": picked}
 
 
-func _work(path: String, policies: Array[String], first: int, seeds: int, stride: int, offset: int, asteroid: String, hazard: int, mods: String) -> void:
+func _work(path: String, policies: Array[String], first: int, seeds: int, stride: int, offset: int, asteroid: String, hazard: int, mods: String, rig: String) -> void:
 	var out := FileAccess.open(path + ".part", FileAccess.WRITE)
 	var n := 0
 	for policy in policies:
 		for s in seeds:
 			if n % stride == offset:
-				out.store_line(JSON.stringify(Bots.run_bot(first + s, policy, asteroid, terms_for(first + s, hazard, mods))))
+				out.store_line(JSON.stringify(Bots.run_bot(first + s, policy, asteroid, terms_for(first + s, hazard, mods), rig)))
 				out.flush()
 			n += 1
 	out.close()
@@ -67,7 +68,7 @@ func _work(path: String, policies: Array[String], first: int, seeds: int, stride
 
 ## GDScript threads share one interpreter's locks and gain almost nothing here,
 ## so the runs are split across child processes instead.
-func _farm(policies: Array[String], first: int, seeds: int, jobs: int, asteroid: String, hazard: int, mods: String) -> Dictionary:
+func _farm(policies: Array[String], first: int, seeds: int, jobs: int, asteroid: String, hazard: int, mods: String, rig: String) -> Dictionary:
 	var stem := OS.get_cache_dir().path_join("drillbot-balance-%d" % OS.get_process_id())
 	var paths: Array[String] = []
 	var pids: Array[int] = []
@@ -79,7 +80,7 @@ func _farm(policies: Array[String], first: int, seeds: int, jobs: int, asteroid:
 			"--script", "res://tools/balance.gd", "--",
 			"--worker", path, "--policy", ",".join(policies), "--from", str(first),
 			"--seeds", str(seeds), "--stride", str(jobs), "--offset", str(k), "--asteroid", asteroid,
-			"--hazard", str(hazard), "--mods", mods if mods != "" else "-"]))
+			"--hazard", str(hazard), "--mods", mods if mods != "" else "-", "--rig", rig]))
 	var by_policy := {}
 	for policy in policies:
 		by_policy[policy] = []
@@ -127,6 +128,7 @@ func _init() -> void:
 	var asteroid := _flag(args, "asteroid", "iron")
 	var hazard := int(_flag(args, "hazard", "1"))
 	var mods := _flag(args, "mods", "")
+	var rig := _flag(args, "rig", "prospector")
 	if mods == "-":
 		mods = ""
 	var wanted := only.split(",")
@@ -138,24 +140,24 @@ func _init() -> void:
 
 	var worker := _flag(args, "worker", "")
 	if worker != "":
-		_work(worker, policies, first, seeds, int(_flag(args, "stride", "1")), int(_flag(args, "offset", "0")), asteroid, hazard, mods)
+		_work(worker, policies, first, seeds, int(_flag(args, "stride", "1")), int(_flag(args, "offset", "0")), asteroid, hazard, mods, rig)
 		quit()
 		return
 
 	if jobs <= 0:
 		jobs = OS.get_processor_count()
 	jobs = clampi(jobs, 1, maxi(1, seeds * policies.size()))
-	print("DrillBot balance run: %d seeds x %d policies (%s asteroid, hazard %d%s, prospector rig), %d at a time\n" % [
-		seeds, policies.size(), asteroid, hazard, (", " + mods) if mods != "" else "", jobs])
+	print("DrillBot balance run: %d seeds x %d policies (%s asteroid, hazard %d%s, %s rig), %d at a time\n" % [
+		seeds, policies.size(), asteroid, hazard, (", " + mods) if mods != "" else "", rig, jobs])
 	var started := Time.get_ticks_msec()
 	var by_policy := {}
 	if jobs == 1:
 		for policy in policies:
 			by_policy[policy] = []
 			for s in seeds:
-				by_policy[policy].append(Bots.run_bot(first + s, policy, asteroid, terms_for(first + s, hazard, mods)))
+				by_policy[policy].append(Bots.run_bot(first + s, policy, asteroid, terms_for(first + s, hazard, mods), rig))
 	else:
-		by_policy = _farm(policies, first, seeds, jobs, asteroid, hazard, mods)
+		by_policy = _farm(policies, first, seeds, jobs, asteroid, hazard, mods, rig)
 		if by_policy.is_empty():
 			quit(1)
 			return

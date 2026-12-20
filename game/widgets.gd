@@ -141,6 +141,25 @@ class DeviceIcon extends Control:
 		S.device_icon(_pen, id, 0.6)
 
 
+## A rig, drawn with the same sprite the game uses, standing in the box.
+class RigIcon extends Control:
+	var kind := ""
+	var _pen := Pen.new()
+
+	func _init(p_kind: String, px: float = 34.0) -> void:
+		kind = p_kind
+		custom_minimum_size = Vector2(px, px)
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		_pen.begin(self, Vector2(size.x / 2.0, size.y * 0.97), size.y / 5.2)
+		S.rig(_pen, 0.0, 0.0, {
+			"t": 0.0, "hull_frac": 1.0, "gun_flash": 0.0, "gun_angle": 0.0,
+			"thrust": 0.0, "lift": 0.0, "alarm": false, "kind": kind,
+		})
+
+
 ## A small picture of an asteroid on offer: its outline and outer layers only,
 ## as a prospector would see it from orbit. Nothing inside is shown.
 class AsteroidThumb extends Control:

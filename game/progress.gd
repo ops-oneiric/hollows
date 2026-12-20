@@ -16,6 +16,9 @@ extends RefCounted
 ##   level              hazard level picked for the next drop
 ##   upgrades           upgrade ids in the pool runs draw from
 ##   amber_next         amber from contracts, paid at the start of the next run
+##   rigs               rig ids the player owns
+##   feats              rig ids whose feat the player has done
+##   rig                rig picked for the next drop
 
 const Content = preload("res://sim/content.gd")
 const Contracts = preload("res://sim/contracts.gd")
@@ -47,6 +50,7 @@ static func fresh() -> Dictionary:
 		"hazard": 1, "level": 1,
 		"upgrades": _strings(data().startUpgrades),
 		"amber_next": 0,
+		"rigs": ["prospector"], "feats": [], "rig": "prospector",
 	}
 
 
@@ -76,6 +80,14 @@ static func read(raw: Variant) -> Dictionary:
 			if id is String and not m.upgrades.has(id) and Content._by_id.has("upgrade/" + id):
 				m.upgrades.append(id)
 	m.amber_next = clampi(int(raw.get("amber_next", 0)), 0, AMBER_NEXT_CAP)
+	Content.ensure()
+	for key: String in ["rigs", "feats"]:
+		if raw.get(key) is Array:
+			for id: Variant in raw[key]:
+				if id is String and not m[key].has(id) and Content._by_id.has("rig/" + id):
+					m[key].append(id)
+	var picked := String(raw.get("rig", "prospector"))
+	m.rig = picked if m.rigs.has(picked) else "prospector"
 	m.hazard = clampi(int(raw.get("hazard", 1)), 1, 5)
 	m.level = clampi(int(raw.get("level", 1)), 1, m.hazard)
 	if raw.get("workshop") is Dictionary:
@@ -179,6 +191,37 @@ static func next_tier(m: Dictionary, id: String) -> Dictionary:
 	return it.tiers[lv] if not it.is_empty() and lv < it.tiers.size() else {}
 
 
+## A rig's price and feat, as in unlocks.json, or an empty dictionary.
+static func rig_unlock(id: String) -> Dictionary:
+	return data().get("rigs", {}).get(id, {})
+
+
+## Why a rig cannot be bought yet, or "" if it can (or is owned): the full
+## game, then its feat.
+static func rig_lock(m: Dictionary, id: String) -> String:
+	if m.rigs.has(id):
+		return ""
+	if not full_game(m):
+		return "Full game"
+	if not m.feats.has(id):
+		return "Feat first"
+	return ""
+
+
+## Whether a finished run's numbers meet a feat: `min` and `max` hold run
+## numbers (dug, waves, woken, banked), and the run must have lifted off.
+static func feat_met(feat: Dictionary, stats: Dictionary) -> bool:
+	if String(stats.get("result", "")) != "lifted":
+		return false
+	for k: String in feat.get("min", {}):
+		if int(stats.get(k, 0)) < int(feat.min[k]):
+			return false
+	for k: String in feat.get("max", {}):
+		if int(stats.get(k, 0)) > int(feat.max[k]):
+			return false
+	return true
+
+
 static func asteroid_price(id: String) -> int:
 	return int(data().get("asteroids", {}).get(id, 0))
 
@@ -196,6 +239,11 @@ static func price(m: Dictionary, key: String) -> int:
 		return int(tier.get("price", 0))
 	if parts[0] == "asteroid":
 		return 0 if m.asteroids.has(parts[1]) or not full_game(m) else asteroid_price(parts[1])
+	if parts[0] == "rig":
+		var unlock := rig_unlock(parts[1])
+		if unlock.is_empty() or m.rigs.has(parts[1]) or rig_lock(m, parts[1]) != "":
+			return 0
+		return int(unlock.price)
 	return 0
 
 
@@ -211,6 +259,8 @@ static func buy(m: Dictionary, key: String) -> bool:
 		m.devices.append(parts[1])
 	elif parts[0] == "asteroid":
 		m.asteroids.append(parts[1])
+	elif parts[0] == "rig":
+		m.rigs.append(parts[1])
 	else:
 		m.workshop[parts[1]] = level(m, parts[1]) + 1
 	return true
@@ -231,9 +281,11 @@ static func level_lock(m: Dictionary, level: int) -> String:
 
 
 ## Banks a finished run. Returns what it opened up, for the results card:
-## "ice" for the Ice asteroid, "hazard" for the next hazard level.
-## `hazard` is the level played and `core` whether its core was cleared.
-static func bank_run(m: Dictionary, banked: int, result: String, hazard: int = 1, core: bool = false) -> Array[String]:
+## "ice" for the Ice asteroid, "hazard" for the next hazard level, and
+## "feat/<rig>" for each rig feat the run did. `hazard` is the level played,
+## `core` whether its core was cleared, and `stats` the run's numbers for the
+## feats (dug, waves, woken).
+static func bank_run(m: Dictionary, banked: int, result: String, hazard: int = 1, core: bool = false, stats: Dictionary = {}) -> Array[String]:
 	m.bank = int(m.bank) + banked
 	m.ore = int(m.ore) + banked
 	m.runs = int(m.runs) + 1
@@ -246,6 +298,13 @@ static func bank_run(m: Dictionary, banked: int, result: String, hazard: int = 1
 	if core and hazard == int(m.hazard) and hazard < Content.hazards.size():
 		m.hazard = hazard + 1
 		news.append("hazard")
+	var numbers := stats.duplicate()
+	numbers.result = result
+	numbers.banked = banked
+	for id: String in data().get("rigs", {}):
+		if not m.feats.has(id) and feat_met(rig_unlock(id).feat, numbers):
+			m.feats.append(id)
+			news.append("feat/" + id)
 	return news
 
 
@@ -260,6 +319,8 @@ static func for_sale(m: Dictionary) -> Vector2i:
 		keys.append("workshop/" + String(it.id))
 	for id: String in data().get("asteroids", {}):
 		keys.append("asteroid/" + id)
+	for id: String in data().get("rigs", {}):
+		keys.append("rig/" + id)
 	for key in keys:
 		var p := price(m, key)
 		if p > 0:

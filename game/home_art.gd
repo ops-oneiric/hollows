@@ -37,6 +37,8 @@ const BLOCKS := [[2.0, 5.2], [3.0, 5.2], [6.6, 9.6], [-7.6, 12.6], [-1.6, 9.6], 
 ## Called when the rig squawks, with true for a double caw, so the game can
 ## play the sound.
 var on_caw: Callable
+## Which rig is parked here: the one picked for the next drop.
+var kind := "prospector"
 
 var _pen := Pen.new()
 var _time := 0.0
@@ -118,7 +120,7 @@ static func _smooth(a: float, b: float, x: float) -> float:
 func _rig_pose(t: float) -> Dictionary:
 	var pose := {
 		"t": t, "hull_frac": 1.0, "gun_flash": 0.0, "gun_angle": 0.0,
-		"thrust": 0.0, "lift": 0.0, "alarm": false,
+		"thrust": 0.0, "lift": 0.0, "alarm": false, "kind": kind,
 	}
 	if _act == "":
 		return pose

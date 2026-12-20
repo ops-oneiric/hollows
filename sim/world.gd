@@ -127,7 +127,8 @@ class Bot extends Mover:
 	var respawn: int = 0
 	var path: Array[int] = []
 	var wait: int = 0
-	# Drill only.
+	# Drill only. `aim` is the planned tile it is digging or heading for.
+	var aim: int = -1
 	var dig: int = -1
 	var dig_prog: int = 0
 	var dig_need: int = 0
@@ -924,7 +925,7 @@ func _open_tile(i: int, by_drill: bool) -> void:
 		stat_dug += 1
 		if was == C.FROST:
 			thawed += 1
-		tremor += ((200 if was == C.HARD else 100) * mods.tremor_pct) / 100
+		tremor += ((200 if was == C.HARD else 100) * mods.tremor_pct * rig.tremor_pct) / 10000
 		if was == C.AMBER:
 			var nest := nests[nest_at[i]]
 			var amount := ((2 + nest.depth) * mods.amber_pct) / 100
@@ -1510,6 +1511,7 @@ func _lose_bot(b: Bot) -> void:
 	b.cargo = []
 	b.path = []
 	b.dig = -1
+	b.aim = -1
 	b.next = -1
 	b.prog = 0
 	dirty_bots = true
@@ -1612,9 +1614,17 @@ func _update_drill(b: Bot) -> void:
 		_assign_dig(b)
 
 
-## Picks the first planned tile the drill can reach and heads for it.
+## Picks the first planned tile the drill can reach and heads for it. With
+## two drills (the Mole), each passes over the tile the other is digging or
+## heading for, and the tiles touching it, so they work two plans at once
+## instead of queueing at one rock face.
 func _assign_dig(b: Bot) -> void:
 	_bfs(_tmp_dist, pass_all, [b.tile])
+	var taken: Array[int] = []
+	for o in bots:
+		if o != b and o.drill and o.alive and o.aim >= 0:
+			taken.append(o.aim)
+	b.aim = -1
 	var p := 0
 	while p < plan.size():
 		var tile := plan[p]
@@ -1624,6 +1634,13 @@ func _assign_dig(b: Bot) -> void:
 			planned[tile] = 0
 			plan.remove_at(p)
 			continue
+		var near := false
+		for a in taken:
+			if C.manhattan(a, tile) <= 1:
+				near = true
+		if near:
+			p += 1
+			continue
 		var stand := -1
 		for d in 4:
 			var n := C.nb(tile, d)
@@ -1632,10 +1649,11 @@ func _assign_dig(b: Bot) -> void:
 		if stand < 0:
 			p += 1
 			continue
+		b.aim = tile
 		if stand == b.tile:
 			b.dig = tile
 			b.dig_prog = 0
-			b.dig_need = (mods.hard_ticks if t == C.HARD else C.DIG_TICKS[t]) * asteroid.dig_pct
+			b.dig_need = ((mods.hard_ticks if t == C.HARD else C.DIG_TICKS[t]) * asteroid.dig_pct * rig.dig_time_pct) / 100
 			# Face the rock without moving into it.
 			_set_next(b, tile)
 			b.next = -1
@@ -2450,7 +2468,8 @@ func _roll_offer() -> Array[String]:
 	var pool: Array[Content.UpgradeDef] = []
 	for u in Content.upgrades:
 		if not owned.has(u.id) and (u.needs == "" or owned.has(u.needs)) and (u.device == "" or can_use(u.device)) \
-				and (upgrade_pool.is_empty() or upgrade_pool.has(u.id)):
+				and (upgrade_pool.is_empty() or upgrade_pool.has(u.id)) \
+				and (rig.gun_range > 0 or not (u.add.has("gun_cd_pct") or u.put.has("gun_cd_pct"))):
 			pool.append(u)
 	var out: Array[String] = []
 	while out.size() < 3 and not pool.is_empty():

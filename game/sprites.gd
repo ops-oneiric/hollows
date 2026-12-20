@@ -136,6 +136,16 @@ static func hauler(p: Pen, x: float, y: float, dir_x: float, cargo: Array[int], 
 
 # ------------------------------------------------------------------------ rig
 
+## Each rig's hull paint: body, belly band, stripes. Friend colors all:
+## oranges, ochre and violet, never a sleeper's green or cyan.
+const RIG_PAINT := {
+	"prospector": [ORANGE, ORANGE_DARK, YELLOW],
+	"mole": [Color("#d9693f"), Color("#9c4426"), Color("#ffb36b")],
+	"bastion": [Color("#d4ac3a"), Color("#8f6f1d"), Color("#4a3a22")],
+	"ghost": [Color("#cbbcff"), Color("#9a87e0"), Color("#f4f0ff")],
+}
+
+
 static func _build_hull() -> void:
 	_hull = PackedVector2Array([Vector2(-1.5, -1.2), Vector2(-1.75, -2.2)])
 	_hull.append_array(Pen.curve(Vector2(-1.75, -2.2), Vector2(-1.7, -3.5), Vector2(0, -3.55), 10))
@@ -158,7 +168,8 @@ static func _build_hull() -> void:
 ## little below 0 stretches up), `tilt` (radians, the body leans), `scratch`
 ## (0..1, how far one leg is raised to scratch the hull), `leg` (-1 or 1,
 ## which one), `rub` (the scratching stroke, -1..1), `look` (pupil offset,
-## -1..1 each way), `squint` (0..1) and `caw` (0..1, mid-squawk).
+## -1..1 each way), `squint` (0..1) and `caw` (0..1, mid-squawk). `kind` is
+## the rig's id: each has its own paint and fittings.
 static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	if _hull.is_empty():
 		_build_hull()
@@ -170,6 +181,8 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	var leg := int(pose.get("leg", 1))
 	var rub := float(pose.get("rub", 0.0))
 	var caw := float(pose.get("caw", 0.0))
+	var kind := String(pose.get("kind", "prospector"))
+	var paint: Array = RIG_PAINT.get(kind, RIG_PAINT.prospector)
 	p.push()
 	p.move(x + (sin(t * 70.0) * 0.03 * thrust if thrust > 0.0 else 0.0), y - pose.lift)
 	# The body hangs from the hips; it sinks and leans about a point just
@@ -197,23 +210,53 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 		p.shape(PackedVector2Array([
 			Vector2(s - 0.2, -1.25), Vector2(s + 0.2, -1.25), Vector2(s + 0.32, -0.88), Vector2(s - 0.32, -0.88),
 		]), METAL)
-	# Gun under the hull, pointing into the shaft.
-	p.push()
-	p.move(0, -1.05)
-	p.turn(pose.gun_angle)
-	p.shape(Pen.rrect(-0.13, 0, 0.26, 0.85, 0.08), METAL_LIGHT)
-	if pose.gun_flash > 0.0:
-		p.circle(0, 1.0, 0.3 * pose.gun_flash, FLASH)
-	p.pop()
+	# Gun under the hull, pointing into the shaft: a heavy twin gun on the
+	# Bastion, none at all on the Ghost.
+	if kind != "ghost":
+		p.push()
+		p.move(0, -1.05)
+		p.turn(pose.gun_angle)
+		if kind == "bastion":
+			for s: float in [-1.0, 1.0]:
+				p.shape(Pen.rrect(s * 0.15 - 0.1, 0, 0.2, 1.0, 0.07), METAL_LIGHT)
+			p.shape(Pen.rrect(-0.3, -0.05, 0.6, 0.3, 0.08), METAL)
+		else:
+			p.shape(Pen.rrect(-0.13, 0, 0.26, 0.85, 0.08), METAL_LIGHT)
+		if pose.gun_flash > 0.0:
+			p.circle(0, 1.05, 0.3 * pose.gun_flash, FLASH)
+		p.pop()
+	if kind == "mole":
+		# A spare drill on each flank, like the drill bots' own bits.
+		for s: float in [-1.0, 1.0]:
+			var cone := PackedVector2Array([Vector2(s * 1.45, -2.6), Vector2(s * 2.85, -2.0), Vector2(s * 1.45, -1.4)])
+			p.fill(cone, METAL_LIGHT, false)
+			for j in 4:
+				var cx := s * (1.85 + j * 0.24)
+				var half := 0.6 * (1.0 - (absf(cx) - 1.45) / 1.4)
+				p.line(cx, -2.0 - half, cx + s * 0.12, -2.0 + half, METAL, 0.08, false)
+			p.path(cone, OUTLINE, LW, true)
+	if kind == "ghost":
+		# A faint haze round it.
+		p.circle(0, -2.3, 2.5, Color(paint[0], 0.1))
+		p.alpha = 0.82
 	# Hull, with a belly stripe and a highlight.
-	p.fill(_hull, ORANGE, false)
+	p.fill(_hull, paint[0], false)
 	for part in _hull_belly:
-		p.fill(part, ORANGE_DARK, false)
+		p.fill(part, paint[1], false)
 	for part in _hull_stripes:
-		p.fill(part, YELLOW, false)
+		p.fill(part, paint[2], false)
 	for part in _hull_shine:
 		p.fill(part, Color(1, 1, 1, 0.22), false)
+	p.alpha = 1.0
 	p.path(_hull, OUTLINE, 0.13, true)
+	if kind == "bastion":
+		# Armor plates bolted over the flanks, and rivets along the belly.
+		for s: float in [-1.0, 1.0]:
+			p.shape(Pen.rrect(s * 1.62 - 0.3, -3.05, 0.6, 1.45, 0.14), METAL)
+			for j in 3:
+				p.circle(s * 1.62, -2.8 + j * 0.47, 0.08, METAL_LIGHT)
+		for j in range(-3, 4):
+			p.circle(j * 0.38, -1.3, 0.06, METAL_LIGHT)
 	# The assistant's window: one big eye that watches the tunnels.
 	var blink := 0.9 if sin(t * 0.9) > 0.985 else 0.0
 	blink = maxf(blink, float(pose.get("squint", 0.0)) * 0.75)
