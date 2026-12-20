@@ -14,7 +14,9 @@ Install [Godot 4.7 or later](https://godotengine.org/download) (the standard bui
 
 On a desktop the mouse stands in for the finger. Keys: `P` opens the pause menu, `Space` toggles plan pause, `1` to `8` pick a device, `S` scans, `R` recalls the drill.
 
-There are two kinds of pause. The **pause button** at the left of the status strip stops everything and opens a menu with the settings and Quit to title (the run is kept and can be resumed). **Plan** in the tray is the design document's plan pause: time stops, but tunnels can still be drawn and devices placed.
+The game opens on a **home screen**: the rig parked on a dug-out rock, with Start run (or Resume run and New drop when a run is saved), the workshop, a gear for **settings** (sound, haptics, magnifier, route flashes, a disabled Restore purchases for the coming unlock, and Reset progress behind a confirmation) and **?** for **how to play**.
+
+There are two kinds of pause. The **pause button** at the left of the status strip stops everything and opens a menu with the settings and Quit to home (the run is kept and can be resumed). **Plan** in the tray is the design document's plan pause: time stops, but tunnels can still be drawn and devices placed.
 
 Everything else runs from a terminal in this folder. The first command is needed once after cloning, to build Godot's import cache:
 
@@ -26,7 +28,7 @@ godot --headless --path . --import
 | --- | --- |
 | `godot --path .` | Runs the game |
 | `godot --headless --path . --script res://tests/run_tests.gd` | Simulation tests: generation, digging, pathing, devices, determinism, save and resume (about 30 seconds) |
-| `godot --headless --path . --script res://tests/ui_test.gd -- --fresh` | Plays the real game with synthetic pointer events: draw, cancel, place, remove, plan pause, pause menu, save, lift off |
+| `godot --headless --path . --script res://tests/ui_test.gd` | Plays the real game with synthetic pointer events: home, settings and help, draw, cancel, place, remove, plan pause, pause menu, save, the lift-off countdown and flight, results, workshop, reset. It keeps its own save folder |
 | `godot --headless --path . --script res://tools/balance.gd` | Balance run: five tunnel policies over 200 seeds |
 | `godot --headless --path . --script res://tools/balance.gd -- --seeds 1000` | The full 1,000-seed run from the design document |
 | `godot --headless --path . --script res://tools/gate1.gd -- <runs folder>` | Gate 1 report on recorded runs: did players dig differently after the first wave? See below |
@@ -100,6 +102,7 @@ These are decisions the document left open. Each is a starting point and easy to
 - **A magnifier, not an offset cursor.** While drawing by touch, a loupe above the finger shows the path tip. Taps stay where the finger is.
 - **Sprinters dodge 60% of sentry shots.** This is how "outruns a sentry lane" is implemented.
 - **When the window closes without a lift-off, the rig makes an emergency launch and keeps 25%**, the same as ejecting.
+- **Leaving the rock.** The last five seconds of a lift-off are counted out large, each with a beep, a tap and a shake that grow toward zero. Then the engines roar, the screen shakes, and the camera follows the rig up: it eases ahead so the rig settles a little above the middle, climbs half the height that takes the rock out of frame, then slows at a constant rate and stops just as the rock leaves the bottom of the screen, while the rig flies on out of the top. The status strip and tray fade meanwhile, and the stars drift past at a third of the camera's speed. An ejection fires the escape pod and leaves the wreck. A tap skips the flight. The results float over open space with no card behind them, and their numbers count up with rising ticks, a chime as each lands, and a bigger one for the ore banked.
 - **Enemies do not block each other in a one-tile tunnel yet.** They overlap. Queuing matters for wide bore and is not built.
 - **Hauler stats.** One hauler carrying 5 ore at 2.5 tiles a second. The document gives no numbers.
 - **How a borer digs.** It digs across first, toward the rig's column, then straight up, so its tunnel is an L the player can read and cut. It walks any open tile on that line, chews through a device in its way, and digs rock at 1.6 seconds a tile, more for hard rock as for the drill. It never digs through a nest, amber or the rock's edge. A seismic charge on its tunnel refills the rock and shoves the borer to the nearest open tile, so it digs that stretch again; a sentry moved onto its line meets it on the way. It first appears at depth 2.
@@ -113,7 +116,7 @@ These are decisions the document left open. Each is a starting point and easy to
 - **A decoy waits, then lights.** It does nothing until a sleeper comes within 8 steps by tunnel; then it pulls in every sleeper within 8 steps for 10 seconds and burns out, and its power comes back. Bosses ignore it.
 - **The repair station mends, not the hull.** Every second it gives 4 health to each device and drill bot within 4 tiles, but not to itself or the rig.
 
-- **Spending ore.** Ore banked from a run goes both to the lifetime total and to a purse the player spends in the workshop, from the title or the results card. Saves from before the workshop turn their whole banked total into ore to spend, and players who have already flown keep the Ice asteroid. Ore is never sold.
+- **Spending ore.** Ore banked from a run goes both to the lifetime total and to a purse the player spends in the workshop, from the home screen or the results. Saves from before the workshop turn their whole banked total into ore to spend, and players who have already flown keep the Ice asteroid. Ore is never sold.
 - **Unlock prices** are in `data/unlocks.json` and are a first guess, aimed at the document's pacing (everything in 15 to 20 hours). A human run banks roughly 60 to 110 ore, so the first device costs about two runs.
 
   | Unlock | Ore |
@@ -289,6 +292,6 @@ The bundle identifier is still `com.opsoneiric.hollows`. Players never see it, a
 
 On iPhone and iPad the save and the recorded runs live in the app's private `Library/Application Support/DrillBot` folder. It is backed up with the device but does not appear in the Files app. Godot's own `user://` folder is the app's `Documents` folder, which the Files app can show, so the game does not use it for anything that matters. Builds before this one used `Documents`; the game moves those files on first launch. On a desktop everything is in `user://`.
 
-The save file is signed. A save edited outside the game, or replaced with an unsigned one, is set aside as `save.json.rejected` and progress starts again, with a line on the title card saying so.
+The save file is signed. A save edited outside the game, or replaced with an unsigned one, is set aside as `save.json.rejected` and progress starts again, with a line on the home screen saying so.
 
 This keeps players from editing their progress with the Files app or a text editor. It does not stop a determined one: the signing key ships inside the app, and anything stored on the device can be changed on a jailbroken phone or through a backup tool. Nothing in the game yet depends on the save being honest. When Game Center leaderboards and achievements arrive, the defence is the deterministic replay the design already plans: a score or unlock comes with the seed and input log of the run that earned it, and can be checked by replaying it.

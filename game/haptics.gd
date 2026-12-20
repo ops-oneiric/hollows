@@ -18,6 +18,11 @@ func _tap(ms: int, amplitude: float) -> void:
 		Input.vibrate_handheld(ms, amplitude)
 
 
+## One tap of the given length and strength, for the game's own moments.
+func pulse(ms: int, amplitude: float) -> void:
+	_tap(ms, clampf(amplitude, 0.0, 1.0))
+
+
 func play(ev: Dictionary) -> void:
 	match ev.e:
 		"dig":

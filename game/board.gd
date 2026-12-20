@@ -34,8 +34,14 @@ var loupe: Variant = null
 var selected: int = -1
 ## Id of the device waiting for a tile, or "".
 var armed: String = ""
-## 0..1 as the rig lifts away after a successful run.
-var lift: float = 0.0
+## The flight off the rock once a run ends: seconds since it began, or -1.
+## "rig" flies the whole rig away; "pod" fires the escape pod and leaves the
+## wreck behind.
+var flight: float = -1.0
+var flight_kind := ""
+## How far the camera has risen, in tiles. Everything on the board moves
+## down by this much, and the sky behind scrolls more slowly.
+var cam: float = 0.0
 ## Keeps the wake route visible instead of flashing it (accessibility).
 var sticky_routes := false
 
@@ -64,6 +70,14 @@ var _trails: Dictionary = {}
 var _poses: Array[Dictionary] = []
 var _route_until: Dictionary = {}
 var _px_size := Vector2.ZERO
+## The camera's path for this flight; see `_plan_flight`.
+var _plan := {}
+
+## The flight in numbers. The rig sits on its pad with the engines spooling
+## for SPOOL seconds, then rises with constant acceleration RISE (tiles per
+## second squared).
+const SPOOL := 0.7
+const RISE := 16.0
 
 
 func _ready() -> void:
@@ -121,7 +135,11 @@ func reset() -> void:
 	loupe = null
 	selected = -1
 	armed = ""
-	lift = 0.0
+	flight = -1.0
+	flight_kind = ""
+	cam = 0.0
+	_plan = {}
+	clip_contents = true
 
 
 func _process(dt: float) -> void:
@@ -137,12 +155,14 @@ func _process(dt: float) -> void:
 		_gfx_seen = world.gfx
 		_painter.queue_redraw()
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if flight >= 0.0:
+		_fly(dt)
 	var amount := fx.shake * tile_px * 0.35
 	_shake = Vector2((randf() - 0.5) * amount, (randf() - 0.5) * amount) if amount > 0.0 else Vector2.ZERO
 	# Keep the layers on whole pixels so the baked terrain is not blurred.
 	var corner := get_global_transform_with_canvas().origin * dpr
 	_root.position = (corner.round() - corner) / dpr
-	_terrain_view.position = _shake.round()
+	_terrain_view.position = (_shake + Vector2(0.0, cam * tile_px)).round()
 	_update_poses()
 	# Sparks fly from the tile being dug.
 	var drill := world.drill()
@@ -586,7 +606,7 @@ static func _runs(tiles: Array[int]) -> Array[PackedVector2Array]:
 func _paint_actors_layer() -> void:
 	if world == null:
 		return
-	_pen.begin(_actors, origin + _shake, tile_px)
+	_pen.begin(_actors, origin + _shake + Vector2(0.0, cam * tile_px), tile_px)
 	_paint_actors(_pen, true)
 
 
@@ -695,8 +715,8 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 	var thrust := 0.0
 	if w.liftoff >= 0:
 		thrust = 0.3 + 0.7 * (1.0 - float(w.liftoff) / w.mods.lift_ticks)
-	elif lift > 0.0:
-		thrust = 1.0
+	elif flight >= 0.0 and flight_kind == "rig":
+		thrust = 1.0 + 0.4 * clampf((flight - SPOOL) / 1.5, 0.0, 1.0)
 	var gun_angle := 0.0
 	if w.tick - w.gun_fired < 12:
 		gun_angle = atan2(w.gun_aim_y / UNIT + 0.5 - (ey - 1.05), w.gun_aim_x / UNIT + 0.5 - ex) - PI / 2.0
@@ -706,9 +726,12 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 		"gun_flash": 1.0 if w.tick - w.gun_fired < 4 else 0.0,
 		"gun_angle": gun_angle,
 		"thrust": thrust,
-		"lift": lift * lift * 40.0,
+		"lift": rise() if flight_kind == "rig" else 0.0,
 		"alarm": w.hull * 10 < w.hull_max * 3 and sin(t * 8.0) > 0.0,
 	})
+
+	if flight_kind == "pod":
+		S.pod(p, ex, ey - 2.4 - rise(), t, flight >= 0.0)
 
 	fx.draw(p)
 
@@ -900,3 +923,114 @@ func _paint_loupe_rim() -> void:
 	var r := _loupe_radius()
 	_loupe_rim.draw_circle(c, r, S.OUTLINE, false, 5.0 * dpr, true)
 	_loupe_rim.draw_circle(c, r, Color.WHITE, false, 2.0 * dpr, true)
+
+
+# ----------------------------------------------------------------- flight
+
+## Starts the flight off the rock. The board stops clipping to its own rect so
+## the rig can fly up past the status strip, and the rock can sink past the
+## tray, which the game fades out meanwhile.
+func start_flight(kind: String) -> void:
+	flight = 0.0
+	flight_kind = kind
+	cam = 0.0
+	clip_contents = false
+	fx.shake = maxf(fx.shake, 0.6)
+	_plan_flight()
+
+
+## Jumps to the end of the flight: the rock out of sight, the camera at rest.
+func skip_flight() -> void:
+	if flight < 0.0:
+		return
+	flight = maxf(flight, float(_plan.end) + 0.5)
+	cam = _plan.height
+
+
+## True once the camera has stopped and the rig has left the screen.
+func flight_done() -> bool:
+	return flight >= 0.0 and not _plan.is_empty() and flight >= float(_plan.end) and _rig_gone()
+
+
+## How far the rig (or the pod) has risen above its pad, in tiles.
+func rise(at: float = -1.0) -> float:
+	var t := flight if at < 0.0 else at
+	if t < SPOOL:
+		return 0.0
+	var s := t - SPOOL
+	return 0.5 * RISE * s * s
+
+
+## Where the camera goes. It follows the rig, easing ahead of it so the rig
+## settles a little above the middle of the screen, until it has climbed half
+## the height that takes the rock out of frame. Then it slows at a constant
+## rate, a parabola in time, and stops exactly when the rock has left the
+## bottom of the screen. The rig keeps accelerating and flies out of the top.
+func _plan_flight() -> void:
+	var top_px := -get_global_rect().position.y * dpr
+	var screen_px := get_viewport_rect().size.y * dpr
+	var ey := float(world.entrance / W)
+	# The rig's middle, about two tiles above its feet, settles at 40% down.
+	var lead := maxf(0.0, (top_px + screen_px * 0.4 - origin.y) / tile_px - (ey - 2.0))
+	# The rock's highest tile, with room for its outline.
+	var rock_top := float(H)
+	for i in N:
+		if world.tiles[i] != C.VOID:
+			rock_top = float(i / W)
+			break
+	var height := maxf(lead + 4.0, (top_px + screen_px - origin.y) / tile_px - rock_top + 2.0)
+	_plan = {"lead": lead, "height": height}
+	var switch_at := height * 0.5
+	# Find when the follow reaches the switch point, and how fast it moves then.
+	var t := SPOOL
+	while _follow(t) < switch_at and t < 30.0:
+		t += 1.0 / 240.0
+	var v := maxf(1.0, (_follow(t + 0.01) - _follow(t - 0.01)) / 0.02)
+	var left := height - _follow(t)
+	var decel := v * v / (2.0 * left)
+	_plan.merge({"t1": t, "c1": _follow(t), "v1": v, "decel": decel, "end": t + v / decel})
+
+
+## The camera height while it follows the rig.
+func _follow(t: float) -> float:
+	var ease := clampf((t - SPOOL * 0.5) / 1.4, 0.0, 1.0)
+	ease = ease * ease * (3.0 - 2.0 * ease)
+	return rise(t) + float(_plan.lead) * ease
+
+
+func _fly(dt: float) -> void:
+	flight += dt
+	if flight < float(_plan.t1):
+		cam = _follow(flight)
+	else:
+		var s := minf(flight, float(_plan.end)) - float(_plan.t1)
+		cam = float(_plan.c1) + float(_plan.v1) * s - 0.5 * float(_plan.decel) * s * s
+	var ex := world.entrance % W + 0.5
+	var ey := float(world.entrance / W)
+	var h := rise()
+	if flight < SPOOL + 0.6:
+		# Rumble on the pad, and dust thrown off the surface.
+		fx.shake = maxf(fx.shake, 0.35)
+		if randf() < 0.7:
+			var side := -1.0 if randf() < 0.5 else 1.0
+			fx.burst(ex + side * (1.6 + randf() * 2.0), ey - 0.1, 2, world.asteroid.palette.rim, 2.6, 0.22, 0.7)
+	if _rig_gone():
+		return
+	if flight_kind == "rig":
+		# Exhaust from both engines, trailing below the rig.
+		for bell: float in [-0.8, 0.8]:
+			fx.burst(ex + bell, ey - 0.4 - h, 1, S.YELLOW, 1.2, 0.2, 0.35)
+			if randf() < 0.6:
+				fx.burst(ex + bell, ey + 0.2 - h, 1, Color(0.75, 0.7, 0.85, 0.5), 0.8, 0.35, 0.9)
+	else:
+		fx.burst(ex, ey - 1.7 - h, 1, S.YELLOW, 1.0, 0.15, 0.3)
+
+
+func _rig_gone() -> bool:
+	if _plan.is_empty():
+		return false
+	var top_px := -get_global_rect().position.y * dpr
+	# The rig's antenna is about 4.5 tiles above its feet; the pod is smaller.
+	var tip := float(world.entrance / W) - (4.6 if flight_kind == "rig" else 3.2) - rise() + cam
+	# Its flame trails about two tiles below its feet.
+	return origin.y + (tip + 6.5) * tile_px < top_px

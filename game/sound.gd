@@ -10,7 +10,7 @@ const VOICES := 10
 ## Overall loudness of the placeholder cues.
 const GAIN := 3.0
 ## Least time between two plays of the same cue, in milliseconds.
-const GAPS := {"dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900}
+const GAPS := {"tick": 35, "dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900}
 
 var on := true
 var _cues := {}
@@ -50,6 +50,16 @@ func _ready() -> void:
 	_cue("upgrade", [[660, 0.1, "triangle", 0.06], [990, 0.2, "triangle", 0.06, 0, 0.09]])
 	_cue("liftoff", [[60, 1.5, "sawtooth", 0.08, 200]])
 	_cue("beep", [[880, 0.08, "square", 0.04]])
+	# The last five seconds of a lift-off, then the engines at full burn.
+	_cue("count", [[660, 0.12, "square", 0.05], [1320, 0.05, "sine", 0.02]])
+	_cue("count_last", [[990, 0.22, "square", 0.06], [1980, 0.08, "sine", 0.03]])
+	_cue("engine", [[48, 3.6, "noise", 0.2, 140, 0.0, "swell"], [62, 3.4, "sawtooth", 0.07, 260, 0.0, "swell"],
+		[31, 3.0, "sine", 0.12, 45, 0.0, "swell"]])
+	_cue("pod", [[160, 1.6, "noise", 0.12, 420, 0.0, "swell"]])
+	# Results: a counter ticking up, a line finished, the total landing.
+	_cue("tick", [[1500, 0.022, "square", 0.022]])
+	_cue("tally", [[784, 0.09, "triangle", 0.06], [1175, 0.12, "triangle", 0.05, 0, 0.06]])
+	_cue("ding", [[988, 0.3, "triangle", 0.08], [1319, 0.5, "triangle", 0.07, 0, 0.1], [1976, 0.6, "sine", 0.03, 0, 0.18]])
 
 
 func _cue(id: String, tones: Array) -> void:
@@ -65,6 +75,9 @@ func _cue(id: String, tones: Array) -> void:
 		var vol := float(tone[3])
 		var slide := float(tone[4]) if tone.size() > 4 else 0.0
 		var start := int((float(tone[5]) if tone.size() > 5 else 0.0) * RATE)
+		# "swell": rises fast, holds, then fades, like an engine; otherwise
+		# the volume falls away like a plucked string.
+		var swell: bool = tone.size() > 6 and tone[6] == "swell"
 		var count := int(dur * RATE)
 		var phase := 0.0
 		for i in count:
@@ -84,8 +97,8 @@ func _cue(id: String, tones: Array) -> void:
 					v = (randf() * 2.0 - 1.0) * (0.6 + 0.4 * sin(phase * TAU))
 				_:
 					v = sin(phase * TAU)
-			# Volume falls away like a plucked string.
-			samples[start + i] += v * vol * pow(0.0001 / vol, f)
+			var env := minf(1.0, f * 6.0) * pow(1.0 - f, 0.8) if swell else pow(0.0001 / vol, f)
+			samples[start + i] += v * vol * env
 	var data := PackedByteArray()
 	data.resize(samples.size() * 2)
 	for i in samples.size():
@@ -98,7 +111,7 @@ func _cue(id: String, tones: Array) -> void:
 	_cues[id] = stream
 
 
-func cue(id: String, gate: String = "") -> void:
+func cue(id: String, gate: String = "", pitch: float = 1.0) -> void:
 	if not on:
 		return
 	if gate != "":
@@ -109,6 +122,7 @@ func cue(id: String, gate: String = "") -> void:
 	var player := _players[_next]
 	_next = (_next + 1) % VOICES
 	player.stream = _cues[id]
+	player.pitch_scale = pitch
 	player.play()
 
 

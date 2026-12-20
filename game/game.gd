@@ -3,7 +3,8 @@ extends Control
 ## runs the fixed-rate simulation separately from drawing.
 ##
 ## The whole interface is built here in code: a status strip, the board, a
-## device tray, and one overlay card (title, upgrade pick or results).
+## device tray, the home screen, and one overlay card (settings, help, upgrade
+## pick, results and the rest).
 
 const C = preload("res://sim/consts.gd")
 const Content = preload("res://sim/content.gd")
@@ -18,6 +19,7 @@ const RunLog = preload("res://game/runlog.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
 const Contracts = preload("res://sim/contracts.gd")
+const HomeArt = preload("res://game/home_art.gd")
 
 const INK := Color("#170d12")
 const PANEL := Color("#1d1a36")
@@ -44,14 +46,13 @@ var haptics := Haptics.new()
 var meta := Progress.fresh()
 var settings := {"sound": true, "haptics": true, "loupe": true, "sticky": false}
 
-## "title", "play" or "over".
-var screen := "title"
+## "home", "play" or "over".
+var screen := "home"
 var speed := 1
 var paused := false
 
 var _now := 0.0
 var _acc := 0.0
-var _over_at := -1.0
 var _overlay_kind := ""
 ## What the last run opened up, for the results card.
 var _news: Array[String] = []
@@ -101,6 +102,24 @@ var _remove_button: Button
 var _actions := {}
 var _overlay: Control
 var _card: VBoxContainer
+var _home: Control
+var _home_ui: VBoxContainer
+var _card_panel: PanelContainer
+var _card_style: StyleBoxFlat
+var _shade: ColorRect
+var _sky: Widgets.Starfield
+var _stage: Control
+var _strip_box: Control
+var _tray: Control
+var _count_label: Label
+var _count_shown := -1
+var _count_at := -10.0
+var _results_due := false
+## The results count up once; coming back from the workshop shows them still.
+var _counted := false
+## Numbers on the results that count up, one after another.
+var _tallies: Array[Dictionary] = []
+var _tally_at := 0.0
 
 
 func _ready() -> void:
@@ -122,7 +141,7 @@ func _ready() -> void:
 	board.sticky_routes = settings.sticky
 	get_viewport().size_changed.connect(_layout)
 	_layout()
-	_show_title()
+	_show_home()
 
 
 func _notification(what: int) -> void:
@@ -273,11 +292,11 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 	var back := _big_button("Back", true)
 	back.pressed.connect(func() -> void:
 		sound.cue("beep")
-		_show_title())
+		_show_home())
 	_card.add_child(back)
 
 
-## Starts the chosen drop. A run left on the title screen is given up only now.
+## Starts the chosen drop. A run left on the home screen is given up only now.
 func _start_drop(seed_value: int, asteroid: String, terms: Dictionary = {}) -> void:
 	if _saved_run != null and not _fresh:
 		RunLog.save(RunLog.abandoned(_saved_run))
@@ -321,7 +340,7 @@ func _begin(guided: bool) -> void:
 
 ## The run in progress as plain data, or null when there is none to keep.
 func current_run() -> Variant:
-	if screen == "title":
+	if screen == "home":
 		return _saved_run
 	if screen != "play" or world.phase == "over":
 		return null
@@ -397,11 +416,10 @@ func _process(dt: float) -> void:
 		if _ptr != null and not _ptr.moved and not _ptr.fired and _now - float(_ptr.since) >= LONG_PRESS:
 			_long_press()
 	elif screen == "over":
-		if w.result == "lifted":
-			board.lift = minf(1.0, board.lift + dt / 1.8)
-		if _over_at >= 0.0 and _now > _over_at:
-			_over_at = -1.0
+		if _results_due and board.flight_done():
+			_results_due = false
 			_show_results()
+	_update_tallies()
 
 	# A selection that no longer makes sense is dropped.
 	if board.selected >= 0 and w.tiles[board.selected] != C.OPEN:
@@ -437,13 +455,33 @@ func _finish() -> void:
 	_save()
 	if not _fresh:
 		RunLog.save(RunLog.finished(w))
-	_over_at = _now + (2.0 if w.result == "lifted" else 1.0)
+	# Off the rock: the rig itself, or after an ejection the escape pod.
+	var pod := w.result == "ejected"
+	board.start_flight("pod" if pod else "rig")
+	sound.cue("pod" if pod else "engine")
+	haptics.pulse(450 if pod else 900, 0.7)
+	_results_due = true
+	_counted = false
+	_count_shown = 0
+	_count_at = _now
+	_count_label.text = "Eject!" if pod else ("Lift off!" if w.result == "lifted" else "Launch!")
+	_count_label.add_theme_font_size_override("font_size", 64)
 
 
 # ------------------------------------------------------------------------ hud
 
 func _update_hud(dt: float) -> void:
 	var w := world
+	# The status strip and tray belong to a run; they fade as the rig leaves.
+	var hud := 1.0 if screen == "play" else 0.0
+	for part: Control in [_strip_box, _tray]:
+		part.modulate.a = move_toward(part.modulate.a, hud, dt * 3.0)
+		part.visible = part.modulate.a > 0.01
+	_stage.clip_contents = board.flight < 0.0
+	_stage.visible = screen != "home"
+	_home.visible = screen == "home"
+	_sky.scroll = board.cam * board.tile_px / board.dpr * 0.35
+	_update_count(w)
 	_hull_bar.frac = float(w.hull) / w.hull_max
 	_hull_bar.color = RED if w.hull * 10 < w.hull_max * 3 else ORANGE
 	_ore_label.text = str(w.hold_value())
@@ -499,13 +537,87 @@ func _update_hud(dt: float) -> void:
 	_toast.modulate.a = move_toward(_toast.modulate.a, 0.95 if _now < _toast_until else 0.0, dt * 4.0)
 
 
+## Counts the last five seconds of a lift-off out large, with a beep, a tap
+## and a shake that grow toward the end; then names the launch.
+func _update_count(w: World) -> void:
+	if screen == "play" and w.phase == "play" and w.liftoff >= 0:
+		var n := ceili(float(w.liftoff) / C.TPS)
+		if n <= 5 and n > 0 and n != _count_shown:
+			_count_shown = n
+			_count_at = _now
+			_count_label.text = str(n)
+			_count_label.add_theme_font_size_override("font_size", 96)
+			var urgency := 6 - n
+			sound.cue("count_last" if n == 1 else "count")
+			haptics.pulse(18 + urgency * 6, 0.45 + urgency * 0.1)
+			board.fx.shake = maxf(board.fx.shake, 0.07 * urgency)
+			board.fx.ring(w.entrance % C.W + 0.5, w.entrance / C.W - 2.0, 1.5, 3.5 + urgency, YELLOW, 0.6, 0.15)
+	elif screen == "play":
+		_count_shown = -1
+	var age := _now - _count_at
+	var alpha := 0.0
+	var grow := 1.0
+	if _count_shown > 0 and screen == "play":
+		# Each number lands big and settles, then fades before the next.
+		alpha = clampf((1.0 - age) / 0.3, 0.0, 1.0)
+		grow = 1.0 + 0.6 * exp(-age * 12.0)
+	elif _count_shown == 0:
+		alpha = clampf((1.7 - age) / 0.6, 0.0, 1.0)
+		grow = 1.0 + 0.5 * exp(-age * 10.0) + age * 0.08
+	_count_label.modulate.a = alpha
+	_count_label.pivot_offset = _count_label.size / 2.0
+	_count_label.scale = Vector2(grow, grow)
+
+
+## Sets a results number counting up from zero. Each waits for the one
+## before it; `end` is the cue it lands on.
+func _tally(label: Label, to: int, seconds: float, end: String = "tally") -> void:
+	if _counted:
+		label.text = str(to)
+		return
+	label.text = "0"
+	if _tallies.is_empty():
+		_tally_at = _now + 0.35
+	_tallies.append({"label": label, "to": to, "dur": seconds if to > 0 else 0.12, "end": end, "shown": 0})
+
+
+func _update_tallies() -> void:
+	if _tallies.is_empty():
+		return
+	var t: Dictionary = _tallies[0]
+	var label: Label = t.label
+	if not is_instance_valid(label):
+		_tallies.clear()
+		return
+	var frac := clampf((_now - _tally_at) / float(t.dur), 0.0, 1.0)
+	var eased := 1.0 - (1.0 - frac) * (1.0 - frac)
+	var value := roundi(int(t.to) * eased)
+	if value != int(t.shown):
+		t.shown = value
+		label.text = str(value)
+		# Ticks climb in pitch as the count runs up.
+		sound.cue("tick", "tick", 0.8 + 0.7 * eased)
+	if frac >= 1.0:
+		label.text = str(t.to)
+		sound.cue(String(t.end))
+		label.pivot_offset = label.size / 2.0
+		label.scale = Vector2(1.25, 1.25)
+		create_tween().tween_property(label, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_tallies.pop_front()
+		_tally_at = _now + 0.12
+
+
 func _set_action(id: String, text: String, fill: float, lit: bool = false, alpha: float = 1.0) -> void:
 	var a: Dictionary = _actions[id]
 	var label: Label = a.label
 	var bar: ColorRect = a.fill
 	var button: Button = a.button
 	label.text = text
-	bar.size = Vector2((button.size.x - 6.0) * clampf(fill, 0.0, 1.0), button.size.y - 9.0)
+	var mask: Panel = a.mask
+	# Pressed, the face drops by the border's width; the mask follows it.
+	mask.offset_top = 6.0 if button.get_draw_mode() == BaseButton.DRAW_PRESSED else 3.0
+	mask.offset_bottom = -3.0 if mask.offset_top > 3.0 else -6.0
+	bar.size = Vector2(mask.size.x * clampf(fill, 0.0, 1.0), mask.size.y)
 	button.modulate.a = alpha
 	if id != "lift":
 		_set_lit(button, lit, CYAN)
@@ -602,7 +714,8 @@ static func _tag(text: String, bg: Color, px: int) -> PanelContainer:
 
 
 func _build() -> void:
-	add_child(Widgets.Starfield.new())
+	_sky = Widgets.Starfield.new()
+	add_child(_sky)
 
 	_column = _stack(0)
 	add_child(_column)
@@ -613,6 +726,7 @@ func _build() -> void:
 		strip_margin.add_theme_constant_override("margin_" + side, 10)
 	strip_margin.add_theme_constant_override("margin_top", 4)
 	_column.add_child(strip_margin)
+	_strip_box = strip_margin
 	var strip := PanelContainer.new()
 	_strip_style = _box(PANEL, 3, 18)
 	_strip_style.content_margin_left = 8
@@ -670,6 +784,7 @@ func _build() -> void:
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.clip_contents = true
 	_column.add_child(stage)
+	_stage = stage
 	board = Board.new()
 	board.set_anchors_preset(Control.PRESET_FULL_RECT)
 	board.gui_input.connect(_on_board_input)
@@ -707,6 +822,23 @@ func _build() -> void:
 	_pause_tag.offset_top = 34
 	_pause_tag.visible = false
 	stage.add_child(_pause_tag)
+	# The last five seconds of a lift-off, counted out large.
+	_count_label = _label("", 96, YELLOW)
+	_count_label.add_theme_color_override("font_outline_color", INK)
+	_count_label.add_theme_constant_override("outline_size", 18)
+	_count_label.add_theme_color_override("font_shadow_color", ORANGE)
+	_count_label.add_theme_constant_override("shadow_offset_x", 0)
+	_count_label.add_theme_constant_override("shadow_offset_y", 6)
+	_count_label.add_theme_constant_override("shadow_outline_size", 18)
+	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_count_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_count_label.anchor_top = 0.3
+	_count_label.anchor_bottom = 0.3
+	_count_label.offset_top = -70
+	_count_label.offset_bottom = 70
+	_count_label.modulate.a = 0.0
+	stage.add_child(_count_label)
 
 	# Tray: devices on top, actions below.
 	# No panel behind the tray: the buttons float over the sky. The side margins
@@ -719,6 +851,7 @@ func _build() -> void:
 	tray_style.content_margin_bottom = 8
 	tray.add_theme_stylebox_override("panel", tray_style)
 	_column.add_child(tray)
+	_tray = tray
 	var trays := _stack(8)
 	tray.add_child(trays)
 	# Eight devices share one row, so each button is narrow: icon, name, cost.
@@ -765,7 +898,17 @@ func _build() -> void:
 			_toast_say("Hold to lift off")
 		_lift_hold = -1.0)
 
-	# One overlay card for the title, upgrade picks and results.
+	# The home screen: its picture fills the screen; its buttons keep to the
+	# safe area.
+	_home = Control.new()
+	_home.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_home.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_home)
+	_home.add_child(HomeArt.new())
+	_home_ui = _stack(4)
+	_home.add_child(_home_ui)
+
+	# One overlay card for settings, help, upgrade picks and results.
 	_overlay = Control.new()
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.visible = false
@@ -774,6 +917,7 @@ func _build() -> void:
 	shade.color = Color(0.03, 0.02, 0.08, 0.72)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(shade)
+	_shade = shade
 	var center := CenterContainer.new()
 	_center = center
 	_overlay.add_child(center)
@@ -785,6 +929,8 @@ func _build() -> void:
 	card_style.content_margin_bottom = 20
 	card.add_theme_stylebox_override("panel", card_style)
 	center.add_child(card)
+	_card_panel = card
+	_card_style = card_style
 	_card = _stack(8)
 	card.add_child(_card)
 
@@ -852,12 +998,27 @@ func _action(parent: Control, id: String, bg: Color, fill_color: Color) -> Butto
 	b.custom_minimum_size.y = 44
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_button(b, bg)
+	# The fill sits inside a mask shaped like the button's face, so its square
+	# corners are cut to the button's rounded ones.
+	var mask := Panel.new()
+	var face := StyleBoxFlat.new()
+	face.bg_color = Color.WHITE
+	face.set_corner_radius_all(11)
+	face.anti_aliasing = true
+	mask.add_theme_stylebox_override("panel", face)
+	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	mask.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mask.offset_left = 3
+	mask.offset_top = 3
+	mask.offset_right = -3
+	mask.offset_bottom = -6
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(mask)
 	var bar := ColorRect.new()
 	bar.color = Color(fill_color, 0.4)
-	bar.position = Vector2(3, 3)
 	bar.size = Vector2.ZERO
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(bar)
+	mask.add_child(bar)
 	var label := _label("", 13, INK if id == "lift" else TEXT)
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.offset_bottom = -3
@@ -865,7 +1026,7 @@ func _action(parent: Control, id: String, bg: Color, fill_color: Color) -> Butto
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	b.add_child(label)
 	parent.add_child(b)
-	_actions[id] = {"button": b, "label": label, "fill": bar}
+	_actions[id] = {"button": b, "label": label, "fill": bar, "mask": mask}
 	return b
 
 
@@ -906,6 +1067,8 @@ func _layout() -> void:
 	_column.size = Vector2(width, area.size.y)
 	_center.position = area.position
 	_center.size = area.size
+	_home_ui.position = Vector2(area.position.x + (area.size.x - width) / 2.0 + 10.0, area.position.y + 6.0)
+	_home_ui.size = Vector2(width - 20.0, area.size.y - 6.0)
 	_card.custom_minimum_size.x = minf(388.0, width - 68.0)
 
 
@@ -936,6 +1099,11 @@ func _pick_device(id: String) -> void:
 
 
 func _on_board_input(ev: InputEvent) -> void:
+	if screen == "over":
+		# A tap during the flight skips to the results.
+		if ev is InputEventMouseButton and ev.pressed and _results_due:
+			board.skip_flight()
+		return
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
 			_pointer_down(ev.position)
@@ -1123,7 +1291,18 @@ func _open_overlay(kind: String) -> void:
 	for child in _card.get_children():
 		_card.remove_child(child)
 		child.queue_free()
+	_tallies.clear()
 	_overlay.visible = true
+	# The results float straight over space, with no card or shade behind.
+	var bare := kind == "over"
+	_shade.visible = not bare
+	_card_panel.add_theme_stylebox_override("panel", _bare_style() if bare else _card_style)
+
+
+static func _bare_style() -> StyleBoxEmpty:
+	var s := StyleBoxEmpty.new()
+	s.set_content_margin_all(16)
+	return s
 
 
 func _hide_overlay() -> void:
@@ -1152,63 +1331,226 @@ func _option(text: String, lit: bool, enabled: bool = true) -> Button:
 	return b
 
 
-func _show_title() -> void:
-	_open_overlay("title")
-	var logo := _centered("DRILLBOT", 46, YELLOW)
+## The home screen: the picture, the name, and what to do next.
+func _show_home() -> void:
+	screen = "home"
+	_hide_overlay()
+	_home.visible = true
+	for child in _home_ui.get_children():
+		_home_ui.remove_child(child)
+		child.queue_free()
+
+	var top := _row(0)
+	_home_ui.add_child(top)
+	var gear := _round_button("gear", "Settings")
+	gear.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_settings())
+	top.add_child(gear)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(gap)
+	var help := _round_button("help", "How to play")
+	help.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_help())
+	top.add_child(help)
+
+	var logo := _centered("DRILLBOT", 54, YELLOW)
 	logo.add_theme_color_override("font_outline_color", INK)
-	logo.add_theme_constant_override("outline_size", 10)
+	logo.add_theme_constant_override("outline_size", 12)
 	logo.add_theme_color_override("font_shadow_color", ORANGE)
 	logo.add_theme_constant_override("shadow_offset_x", 0)
-	logo.add_theme_constant_override("shadow_offset_y", 4)
-	logo.add_theme_constant_override("shadow_outline_size", 10)
-	_card.add_child(logo)
-	_card.add_child(_centered("Every tunnel is a road.", 15, CYAN))
-	var how := _stack(6)
-	_card.add_child(how)
-	for line: String in [
-		"[color=#ffd23f]Drag[/color] from the shaft to draw tunnels. The drill follows.",
-		"Digging shakes the rock. [color=#ffd23f]Nests wake[/color] and use your tunnels to reach the rig.",
-		"[color=#ffd23f]Tap a tunnel tile[/color], then a device. Sentries need straight lanes; doors buy time.",
-		"[color=#ffd23f]Hold Lift off[/color] to leave with the ore. Stay longer for richer rock.",
-	]:
-		var item := _row(8)
-		var dot := Widgets.Icon.new("dot", 16.0)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		item.add_child(dot)
-		var text := RichTextLabel.new()
-		text.bbcode_enabled = true
-		text.fit_content = true
-		text.scroll_active = false
-		text.text = line
-		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		text.add_theme_color_override("default_color", TEXT)
-		text.add_theme_font_size_override("normal_font_size", 14)
-		item.add_child(text)
-		how.add_child(item)
+	logo.add_theme_constant_override("shadow_offset_y", 5)
+	logo.add_theme_constant_override("shadow_outline_size", 12)
+	_home_ui.add_child(logo)
+	var tagline := _centered("Every tunnel is a road.", 16, CYAN)
+	tagline.add_theme_color_override("font_outline_color", INK)
+	tagline.add_theme_constant_override("outline_size", 5)
+	_home_ui.add_child(tagline)
+
+	var room := Control.new()
+	room.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_home_ui.add_child(room)
+
+	var buttons := _stack(8)
+	var pad := MarginContainer.new()
+	for side: String in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, 22)
+	pad.add_child(buttons)
+	_home_ui.add_child(pad)
 	if _saved_run != null:
 		var resume := _big_button("Resume run")
 		resume.pressed.connect(func() -> void:
 			sound.cue("beep")
 			var saved: Dictionary = _saved_run
 			_saved_run = null
+			_home.visible = false
 			_resume(saved))
-		_card.add_child(resume)
-	var drop := _big_button("New drop" if _saved_run != null else "Drop", _saved_run != null)
-	drop.pressed.connect(func() -> void:
-		sound.cue("beep")
-		_show_drop())
-	_card.add_child(drop)
+		buttons.add_child(resume)
+		var drop := _big_button("New drop", true)
+		drop.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_show_drop())
+		buttons.add_child(drop)
+	else:
+		var start := _big_button("Start run")
+		start.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_show_drop())
+		buttons.add_child(start)
 	if int(meta.runs) > 0:
-		_card.add_child(_workshop_button())
-	_settings(_show_title)
+		buttons.add_child(_workshop_button())
 	var runs := int(meta.runs)
 	var fine := "Prototype build. Prospector rig."
 	if runs > 0:
 		fine = "Banked %d ore over %d %s. Best haul %d." % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
 	elif _save_rejected:
 		fine = "The save file was changed outside the game, so progress starts again."
-	_card.add_child(_centered(fine, 12, DIM))
+	buttons.add_child(_centered(fine, 12, DIM))
+
+
+func _round_button(icon: String, tip: String) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(46, 46)
+	b.tooltip_text = tip
+	b.set_meta("icon", icon)
+	_style_button(b, PANEL_2, TEXT, 3, 23)
+	var mark := Widgets.Icon.new(icon, 26.0)
+	mark.position = Vector2(10, 7)
+	b.add_child(mark)
+	return b
+
+
+## Settings: the four toggles, restoring the full game, and a fresh start.
+func _show_settings() -> void:
+	_open_overlay("settings")
+	_card.add_child(_centered("Settings", 26, YELLOW))
+	_settings(_show_settings)
+	_card.add_child(_label("Purchases", 13, DIM))
+	var restore := _option("Restore purchases", false, false)
+	restore.custom_minimum_size.y = 44
+	_card.add_child(restore)
+	_card.add_child(_centered("Arrives with the full-game unlock.", 11, DIM))
+	_card.add_child(_label("Progress", 13, DIM))
+	var reset := _big_button("Reset progress", true)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		reset.add_theme_color_override(state, RED)
+	reset.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_confirm_reset())
+	_card.add_child(reset)
+	var back := _big_button("Back", true)
+	back.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_home())
+	_card.add_child(back)
+
+
+func _confirm_reset() -> void:
+	_open_overlay("reset")
+	_card.add_child(_centered("Start over?", 26, RED))
+	_card.add_child(_centered(
+		"This erases your banked ore, everything bought in the workshop, unlocked rocks and hazard levels, contracts and any run in progress. Settings stay. It cannot be undone.",
+		14, TEXT))
+	var erase := _big_button("Erase all progress")
+	_style_button(erase, RED, INK, 3, 16)
+	erase.pressed.connect(func() -> void:
+		sound.cue("lost")
+		reset_progress()
+		_show_home())
+	_card.add_child(erase)
+	var keep := _big_button("Keep my progress", true)
+	keep.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_settings())
+	_card.add_child(keep)
+
+
+## Back to a new player's state. Settings are kept.
+func reset_progress() -> void:
+	if _saved_run != null and not _fresh:
+		RunLog.save(RunLog.abandoned(_saved_run))
+	meta = Progress.fresh()
+	_saved_run = null
+	_save_rejected = false
+	_save()
+
+
+## How to play, in short sections. Long enough to scroll on a phone.
+func _show_help() -> void:
+	_open_overlay("help")
+	_card.add_child(_centered("How to play", 26, YELLOW))
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = maxf(240.0, safe_area().size.y - 190.0)
+	_card.add_child(scroll)
+	var body := _stack(6)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(body)
+	var lift_secs := 15
+	var sections := [
+		["The job", [
+			"Dig ore out of the asteroid and [color=#ffd23f]lift off[/color] with it before the window closes. Ore counts once a hauler carries it into the rig's hold.",
+		]],
+		["Digging", [
+			"[color=#ffd23f]Drag[/color] from the shaft or any tunnel to plan a tunnel. The drill bot digs it, and the hauler fetches the ore behind it.",
+			"Drag back along a plan to erase it. Hard rock is slow. [color=#ffd23f]Scan[/color] shows the ore, gas and nests around your tunnels.",
+		]],
+		["Tremor and nests", [
+			"Every tile dug shakes the rock. At each mark on the [color=#5ff0c0]tremor[/color] meter a nest wakes, and its brood climbs your tunnels to the rig.",
+			"Sleepers walk only where you dug, so your tunnels are their roads. Make the roads long, and make them pass your devices.",
+			"Borers dig their own way in. A brood guard stays in its nest unless you go near it.",
+		]],
+		["Devices", [
+			"[color=#ffd23f]Tap a tunnel tile, then a device.[/color] Each device costs power. Tap a placed device to remove it and get its power back.",
+		]],
+		["Waves and upgrades", [
+			"Clear a nest's wave to pick an upgrade. Amber from cleared nests rerolls the offer or takes two.",
+		]],
+		["Leaving", [
+			"[color=#ffd23f]Hold Lift off[/color]. The rig needs %d seconds to launch and must survive them." % lift_secs,
+			"If the hull breaks, the escape pod keeps a quarter of the hold. If the window closes, an emergency launch keeps the same.",
+		]],
+		["Buttons", [
+			"[color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.",
+		]],
+		["Between drops", [
+			"Spend banked ore in the [color=#ffd23f]workshop[/color]. Contracts pay upgrades and amber. Clear a core nest to open the next hazard level.",
+		]],
+	]
+	for section: Array in sections:
+		body.add_child(_label(String(section[0]), 15, ORANGE))
+		for line: String in section[1]:
+			body.add_child(_rich(line))
+	body.add_child(_label("The devices", 15, ORANGE))
+	for def in Content.devices:
+		var row := _row(10)
+		row.add_child(Widgets.DeviceIcon.new(def.id, 30.0))
+		var owned: bool = meta.devices.has(def.id)
+		row.add_child(_rich("[color=#ffd23f]%s[/color], %d power. %s%s" % [
+			def.name, def.power, def.hint, "" if owned else " [color=#a79fc9](in the workshop)[/color]"]))
+		body.add_child(row)
+	var back := _big_button("Back", true)
+	back.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_home())
+	_card.add_child(back)
+
+
+func _rich(text: String) -> RichTextLabel:
+	var label := RichTextLabel.new()
+	label.bbcode_enabled = true
+	label.fit_content = true
+	label.scroll_active = false
+	label.text = text
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.add_theme_color_override("default_color", TEXT)
+	label.add_theme_font_size_override("normal_font_size", 14)
+	return label
 
 
 ## Toggles for the player's settings. `redraw` rebuilds the card they sit on.
@@ -1259,10 +1601,10 @@ func _show_menu() -> void:
 		_hide_overlay())
 	_card.add_child(resume)
 	_settings(_show_menu_again)
-	var quit := _big_button("Quit to title", true)
-	quit.pressed.connect(_quit_to_title)
+	var quit := _big_button("Quit to home", true)
+	quit.pressed.connect(_quit_to_home)
 	_card.add_child(quit)
-	_card.add_child(_centered("The run is saved. Resume it from the title.", 12, DIM))
+	_card.add_child(_centered("The run is saved. Resume it from the home screen.", 12, DIM))
 
 
 func _show_menu_again() -> void:
@@ -1270,12 +1612,11 @@ func _show_menu_again() -> void:
 	_show_menu()
 
 
-func _quit_to_title() -> void:
+func _quit_to_home() -> void:
 	_saved_run = JSON.parse_string(JSON.stringify(current_run()))
-	screen = "title"
 	board.reset()
+	_show_home()
 	_save()
-	_show_title()
 
 
 func _show_pick() -> void:
@@ -1353,11 +1694,12 @@ func _show_results() -> void:
 		sub = "Hull gone. The escape pod kept %d%% of the hold." % keep
 	_card.add_child(_centered(title, 26))
 	_card.add_child(_centered(sub, 14, DIM))
-	var score := _centered(str(w.banked), 54, YELLOW)
+	var score := _centered("0", 54, YELLOW)
 	score.add_theme_color_override("font_shadow_color", INK)
 	score.add_theme_constant_override("shadow_offset_x", 0)
 	score.add_theme_constant_override("shadow_offset_y", 4)
 	_card.add_child(score)
+	_tally(score, w.banked, clampf(0.6 + w.banked / 150.0, 0.6, 1.8), "ding")
 	_card.add_child(_centered("ore banked", 14, DIM))
 	if not contracts.is_empty():
 		_card.add_child(_label("Contracts", 13, DIM))
@@ -1385,7 +1727,9 @@ func _show_results() -> void:
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		panel.add_theme_stylebox_override("panel", _box(PANEL_2, 2, 12, false))
 		var inside := _stack(0)
-		inside.add_child(_centered(str(cell[0]), 18))
+		var number := _centered("0", 18)
+		inside.add_child(number)
+		_tally(number, int(cell[0]), 0.4)
 		inside.add_child(_centered(cell[1], 11, DIM))
 		panel.add_child(inside)
 		grid.add_child(panel)
@@ -1396,6 +1740,7 @@ func _show_results() -> void:
 	_card.add_child(again)
 	_card.add_child(_workshop_button())
 	_card.add_child(_centered("Total banked %d. Best haul %d. Hazard %d, seed %d." % [meta.bank, meta.best, w.hazard, w.seed_value], 12, DIM))
+	_counted = true
 
 
 # ------------------------------------------------------------------- workshop
@@ -1410,7 +1755,7 @@ func _workshop_button() -> Button:
 		b.add_theme_color_override("font_color", YELLOW)
 		b.add_theme_color_override("font_hover_color", YELLOW)
 		b.add_theme_color_override("font_pressed_color", YELLOW)
-	var back := _show_results if screen == "over" else _show_title
+	var back := _show_results if screen == "over" else _show_home
 	b.pressed.connect(func() -> void:
 		sound.cue("beep")
 		_show_workshop(back))

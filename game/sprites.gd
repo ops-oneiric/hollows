@@ -211,6 +211,27 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	p.pop()
 
 
+## The rig's escape pod: a small capsule with one window and a flame.
+static func pod(p: Pen, x: float, y: float, t: float, burning: bool) -> void:
+	p.push()
+	p.move(x, y)
+	if burning:
+		var length := 0.9 + sin(t * 40.0) * 0.2
+		var flame := PackedVector2Array([Vector2(-0.3, 0.75)])
+		flame.append_array(Pen.curve(Vector2(-0.3, 0.75), Vector2(0, 0.75 + length * 2.0), Vector2(0.3, 0.75)))
+		p.fill(flame, YELLOW)
+		var core := PackedVector2Array([Vector2(-0.15, 0.75)])
+		core.append_array(Pen.curve(Vector2(-0.15, 0.75), Vector2(0, 0.75 + length * 1.1), Vector2(0.15, 0.75)))
+		p.fill(core, WHITE)
+	for s: float in [-1.0, 1.0]:
+		p.shape(PackedVector2Array([Vector2(s * 0.45, 0.1), Vector2(s * 0.85, 0.8), Vector2(s * 0.4, 0.7)]), ORANGE_DARK)
+	p.shape(Pen.rrect(-0.55, -1.0, 1.1, 1.8, 0.5), ORANGE)
+	p.fill(Pen.rrect(-0.55, 0.25, 1.1, 0.22, 0.05), YELLOW, false)
+	p.blob(0, -0.35, 0.28, Color("#ffe9a3"), 0.09)
+	p.circle(0.06, -0.33, 0.11, OUTLINE)
+	p.pop()
+
+
 # -------------------------------------------------------------------- devices
 
 static func sentry(p: Pen, x: float, y: float, angle: float, flash: float) -> void:

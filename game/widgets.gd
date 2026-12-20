@@ -53,7 +53,8 @@ class Bar extends Control:
 			draw_rect(Rect2(x - 1.5, -3, 3, size.y + 6), Color("#5ff0c0", 0.35) if passed else Color("#f4efff", 0.9))
 
 
-## A flat icon with the house outline: "hull", "ore", "amber", "power", "pause" or "dot".
+## A flat icon with the house outline: "hull", "ore", "amber", "power", "pause",
+## "gear", "help" or "dot".
 class Icon extends Control:
 	var kind := "ore"
 
@@ -88,6 +89,28 @@ class Icon extends Control:
 					var r := Rect2(Vector2(size.x * x, (size.y - bar.y) / 2.0), bar)
 					draw_rect(r, Color("#f4efff"))
 					draw_rect(r, INK, false, 1.5, true)
+				return
+			"gear":
+				# Eight teeth round a ring, with a hole.
+				var c := size / 2.0
+				var teeth := PackedVector2Array()
+				for i in 32:
+					var a := float(i) / 32.0 * TAU + PI / 16.0
+					var r := size.x * (0.46 if (i / 2) % 2 == 0 else 0.34)
+					teeth.append(c + Vector2(cos(a), sin(a)) * r)
+				draw_colored_polygon(teeth, Color("#f4efff"))
+				teeth.append(teeth[0])
+				draw_polyline(teeth, INK, maxf(1.5, 1.6 * k), true)
+				draw_circle(c, size.x * 0.14, INK, true, -1.0, true)
+				return
+			"help":
+				var c := size / 2.0
+				draw_circle(c, size.x * 0.46, Color("#f4efff"), true, -1.0, true)
+				draw_circle(c, size.x * 0.46, INK, false, maxf(1.5, 1.6 * k), true)
+				var font := get_theme_default_font()
+				var px := int(size.y * 0.72)
+				var w := font.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+				draw_string(font, Vector2(c.x - w / 2.0, c.y + px * 0.36), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, px, INK)
 				return
 			"dot":
 				draw_circle(size / 2.0, size.x * 0.32, Color("#ff9a3c"))
@@ -161,6 +184,14 @@ class Starfield extends Control:
 	const MID := Color("#141230")
 	const LOW := Color("#1c1430")
 
+	## How far the camera has climbed, in interface units. Stars drift down
+	## at a fraction of it, nearer ones faster; the planet sinks out of sight.
+	var scroll := 0.0:
+		set(v):
+			if v != scroll:
+				scroll = v
+				queue_redraw()
+
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -186,13 +217,20 @@ class Starfield extends Control:
 			PackedColorArray([MID, MID, LOW, LOW]))
 		# A far-off planet, low enough to clear the status strip, and a field of stars.
 		var s := minf(w, h * 0.5)
-		var planet := Vector2(w * 0.94, h * 0.17)
-		draw_circle(planet, s * 0.2, Color("#231a44"), true, -1.0, true)
-		draw_circle(planet + Vector2(s * 0.03, -s * 0.02), s * 0.17, Color("#2c2152"), true, -1.0, true)
+		var up := scroll * dpr
+		# Out past the rock the sky darkens toward deep space.
+		var deep := clampf(up / (h * 2.0), 0.0, 1.0) * 0.6
+		if deep > 0.0:
+			draw_rect(Rect2(0, 0, w, h), Color(0.02, 0.02, 0.06, deep))
+		var planet := Vector2(w * 0.94, h * 0.17 + up * 0.25)
+		if planet.y - s * 0.2 < h:
+			draw_circle(planet, s * 0.2, Color("#231a44"), true, -1.0, true)
+			draw_circle(planet + Vector2(s * 0.03, -s * 0.02), s * 0.17, Color("#2c2152"), true, -1.0, true)
 		var count := int(w * h / (dpr * dpr) / 1900.0)
 		for i in count:
 			var r := _hash2(i, 77) & 0x3FFFFFFF
-			var at := Vector2((r % 1000) / 1000.0 * w, ((r >> 10) % 1000) / 1000.0 * h)
+			var depth := 0.1 + ((r >> 26) & 7) / 7.0 * 0.3
+			var at := Vector2((r % 1000) / 1000.0 * w, fposmod(((r >> 10) % 1000) / 1000.0 * h + up * depth, h))
 			var color := Color("#ffe9c4") if i % 5 == 0 else Color("#cfd6ff")
 			color.a = 0.25 + ((r >> 20) % 60) / 100.0
 			draw_circle(at, (1.6 if i % 17 == 0 else 0.8) * dpr, color, true, -1.0, true)

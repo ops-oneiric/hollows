@@ -63,7 +63,7 @@ func _process(dt: float) -> bool:
 	var w = _game.world
 	match _step:
 		1:
-			_shot("1-title")
+			_shot("1-home")
 			# Every device unlocked, so all of them show up in the shots.
 			for def in Content.devices:
 				if not _game.meta.devices.has(def.id):
@@ -127,10 +127,21 @@ func _process(dt: float) -> bool:
 			_game.board.stroke = none
 			_game.board.loupe = null
 			w.apply({"k": "liftoff"})
-			_skip(430)
+			_skip(370)
 		9:
-			_shot("7-liftoff")
+			_shot("7-countdown")
+			_skip(80)
+		10:
+			_shot("7b-flight")
+		11:
+			_shot("7c-flight")
+		12:
+			_shot("7d-flight")
 		13:
+			# Wait for the flight to end and the numbers to finish counting.
+			if _game._overlay_kind != "over" or not _game._tallies.is_empty():
+				_step -= 1
+				return false
 			_shot("8-results")
 			_game.meta.hazard = 3
 			_game.meta.level = 3
@@ -141,11 +152,17 @@ func _process(dt: float) -> bool:
 			_game.meta.devices = ["sentry", "door", "charge", "coil"]
 			_game.meta.workshop = {"hull": 1}
 			_game.meta.ore = 640
-			_game._show_workshop(_game._show_title)
+			_game._show_workshop(_game._show_home)
 		15:
 			_shot("10-workshop")
-			_game._show_title()
+			_game._show_home()
 		16:
-			_shot("11-title-later")
+			_shot("11-home-later")
+			_game._show_settings()
+		17:
+			_shot("12-settings")
+			_game._show_help()
+		18:
+			_shot("13-help")
 			return true
 	return false

@@ -164,12 +164,31 @@ func _run() -> void:
 	# The game keeps its totals between launches, so compare against these.
 	_runs_before = int(_game.meta.runs)
 	_bank_before = int(_game.meta.bank)
-	print("title")
-	ok(_game.screen == "title" and _game._overlay.visible, "the title card is showing")
-	var drop := _find(_game._card, "Drop")
-	ok(drop != null, "the title card has a Drop button")
+	print("home")
+	ok(_game.screen == "home" and _game._home.visible and not _game._overlay.visible, "the home screen is showing")
+	ok(_find_meta(_game._home, "icon", "gear") != null and _find_meta(_game._home, "icon", "help") != null,
+		"it has settings and help buttons")
+	await _press(_find_meta(_game._home, "icon", "help"))
+	ok(_game._overlay_kind == "help" and _find_label(_game._card, "How to play") != null, "help opens the instructions")
+	await _press(_find(_game._card, "Back"))
+	ok(_game._overlay_kind == "" and _game._home.visible, "Back returns home")
+	await _press(_find_meta(_game._home, "icon", "gear"))
+	ok(_game._overlay_kind == "settings", "the gear opens settings")
+	var restore := _find(_game._card, "Restore purchases")
+	ok(restore != null and restore.disabled, "settings shows Restore purchases, not yet active")
+	var sound_on: bool = _game.settings.sound
+	await _press(_find(_game._card, "Sound on" if sound_on else "Sound off"))
+	ok(_game.settings.sound != sound_on and _game._overlay_kind == "settings", "a toggle flips and stays in settings")
+	await _press(_find(_game._card, "Sound off" if sound_on else "Sound on"))
+	await _press(_find(_game._card, "Reset progress"))
+	ok(_game._overlay_kind == "reset", "Reset progress asks first")
+	await _press(_find(_game._card, "Keep my progress"))
+	ok(_game._overlay_kind == "settings", "and can be called off")
+	await _press(_find(_game._card, "Back"))
+	var drop := _find(_game._home, "Start run")
+	ok(drop != null, "the home screen has a Start run button")
 	await _press(drop)
-	ok(_game.screen == "play" and not _game._overlay.visible, "tapping Drop starts a run")
+	ok(_game.screen == "play" and not _game._overlay.visible and not _game._home.visible, "tapping Start run starts a run")
 	var w = _game.world
 	ok(_game.tray_ids() == ["sentry", "door", "charge"] and _game._device_buttons.sentry.visible
 		and not _game._device_buttons.coil.visible, "a new player's tray has the three starting devices")
@@ -301,9 +320,10 @@ func _run() -> void:
 	await _press(_game._pause_button)
 	var hash_quit: int = w.state_hash()
 	var tick_quit: int = w.tick
-	await _press(_find(_game._card, "Quit to title"))
-	ok(_game.screen == "title" and _find(_game._card, "Resume run") != null, "Quit to title offers to resume the run")
-	await _press(_find(_game._card, "Resume run"))
+	await _press(_find(_game._card, "Quit to home"))
+	ok(_game.screen == "home" and _find(_game._home, "Resume run") != null and _find(_game._home, "New drop") != null,
+		"Quit to home offers to resume the run, or a new drop")
+	await _press(_find(_game._home, "Resume run"))
 	w = _game.world
 	ok(_game.screen == "play" and w.tick == tick_quit and w.state_hash() == hash_quit, "Resume run continues where it left off")
 	ok(_game.paused, "in plan pause")
@@ -318,8 +338,15 @@ func _run() -> void:
 	_button(lift.get_global_rect().get_center(), false)
 	await _frames()
 	ok(w.liftoff >= 0, "holding Lift off starts the countdown")
+	_advance(2000, func() -> bool: return w.liftoff <= 4 * C.TPS)
+	await _frames(2)
+	ok(_game._count_label.text == "4" and _game._count_label.modulate.a > 0.5, "the last five seconds are counted out")
 	_advance(2000, func() -> bool: return w.phase == "over")
 	ok(w.phase == "over" and w.result == "lifted", "the rig lifts off")
+	await _frames(3)
+	ok(_game.board.flight >= 0.0 and _game.board.flight_kind == "rig", "and flies off the rock")
+	await _wait(1.6)
+	ok(_game.board.cam > 5.0 and not _game._tray.visible, "the camera follows it up, and the tray fades")
 	var again: Button = null
 	for i in 80:
 		await _wait(0.1)
@@ -327,6 +354,9 @@ func _run() -> void:
 		if again != null and _game._overlay.visible:
 			break
 	ok(again != null, "the results card appears")
+	ok(not _game._shade.visible and _game.board.cam > 20.0, "over open space, with the rock out of sight")
+	await _wait(2.5)
+	ok(_game._tallies.is_empty(), "its numbers finish counting up")
 	ok(int(_game.meta.runs) == _runs_before + 1 and int(_game.meta.bank) == _bank_before + w.banked,
 		"the haul is banked (%d ore)" % w.banked)
 	ok(_game.meta.asteroids.has("ice") and _find_label(_game._card, "New in range: Ice") != null,
@@ -432,6 +462,17 @@ func _run() -> void:
 	ok(_game.screen == "play" and hw.hazard == 3 and hw.modifiers == terms.mods, "the run starts with those terms")
 	ok(hw.window_left <= 540 * 30, "with at most nine minutes")
 	ok(hw.config().terms.hazard == 3, "and saves them with the run")
+
+	print("reset")
+	_game._quit_to_home()
+	await _frames(2)
+	await _press(_find_meta(_game._home, "icon", "gear"))
+	await _press(_find(_game._card, "Reset progress"))
+	await _press(_find(_game._card, "Erase all progress"))
+	ok(_game.screen == "home" and int(_game.meta.runs) == 0 and int(_game.meta.bank) == 0 and _game._saved_run == null,
+		"erasing progress starts over, run and all")
+	ok(_find(_game._home, "Start run") != null and _find_meta(_game._home, "workshop") == null, "home is a new player's again")
+	ok(int(Progress.read(Storage.read_save().get("meta")).runs) == 0, "and the fresh start is saved")
 
 	print("\n%d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
