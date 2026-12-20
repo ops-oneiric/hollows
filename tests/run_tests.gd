@@ -944,6 +944,118 @@ func test_a_brood_guard_waits_until_its_nest_is_disturbed() -> void:
 	ok(seen > 0, "guards do turn up (%d)" % seen)
 
 
+func test_hollow_caverns_link_every_nest_and_show_from_the_start() -> void:
+	var def := Content.rock("hollow", [])
+	eq(def.boss, "bore_worm", "a Hollow core holds a bore worm")
+	eq(Content.rock("iron", []).boss, "matriarch", "Iron keeps the matriarch")
+	for seed_value in range(1, 41):
+		var a := Gen.generate(seed_value, def)
+		var rock := 0
+		var open := 0
+		for t in a.tiles:
+			if t != C.VOID:
+				rock += 1
+			if t == C.OPEN:
+				open += 1
+		ok(open * 100 >= rock * 21, "seed %d: big caverns (%d of %d tiles open)" % [seed_value, open, rock])
+		# Every nest reachable from the first through caverns alone.
+		var seen := {a.nests[0].center: true}
+		var queue: Array[int] = [a.nests[0].center]
+		while not queue.is_empty():
+			var t: int = queue.pop_back()
+			for d in 4:
+				var n := C.nb(t, d)
+				if n >= 0 and not seen.has(n) and (a.tiles[n] == C.OPEN or a.tiles[n] == C.NEST):
+					seen[n] = true
+					queue.append(n)
+		for k in a.nests.size():
+			ok(seen.has(a.nests[k].center), "seed %d: nest %d linked by caverns" % [seed_value, k])
+	var w := World.new(4, "hollow")
+	var hidden := 0
+	for i in World.N:
+		if w.tiles[i] == C.OPEN and w.revealed[i] == 0:
+			hidden += 1
+	eq(hidden, 0, "the caverns show from the start")
+
+
+func _worm(w: World) -> World.Enemy:
+	var core: World.Nest = null
+	for n in w.nests:
+		if n.core:
+			core = n
+	w._wake(core, false)
+	core.queue.clear()
+	core.state = World.AWAKE
+	w._spawn(Content.enemy("bore_worm"), core.center, core.id)
+	return w.enemies[w.enemies.size() - 1]
+
+
+func test_a_bore_worm_loops_through_the_rock_then_comes_for_the_rig() -> void:
+	var w := World.new(6, "hollow")
+	# A short shaft is the only way into the rig, with a door across it.
+	for k in range(1, 5):
+		w.tiles[w.entrance + k * W] = C.OPEN
+	for t in [w.entrance - 1, w.entrance + 1, w.entrance + W - 1, w.entrance + W + 1]:
+		w.tiles[t] = C.VOID
+	w.dirty_tiles = true
+	w.tick_once()
+	var door := w.entrance + 2 * W
+	eq(w.place_error(door, "door"), "", "the door can go in the shaft")
+	w.apply({"k": "place", "tile": door, "dev": "door"})
+	var e := _worm(w)
+	var route := w.worm_route(e)
+	ok(route.size() > 0 and route[route.size() - 1] == w.entrance, "its route ends at the rig")
+	var steps_ok := C.manhattan(route[0], e.tile) == 1
+	var x0 := W
+	var x1 := 0
+	for i in route.size():
+		if i > 0 and C.manhattan(route[i], route[i - 1]) != 1:
+			steps_ok = false
+		ok(World._worm_can(w.tiles[route[i]]), "no void or sleeping nest on the route")
+		x0 = mini(x0, route[i] % W)
+		x1 = maxi(x1, route[i] % W)
+	ok(steps_ok, "the route goes one tile at a time")
+	ok(route.size() > 4 * C.manhattan(e.tile, w.entrance), "it loops (%d tiles for a %d-tile climb)" % [route.size(), C.manhattan(e.tile, w.entrance)])
+	ok(x1 - x0 >= 14, "the loops are wide (%d tiles)" % (x1 - x0))
+	ok(route.has(door), "and come up through the door")
+	var open := 0
+	for t in w.tiles:
+		if t == C.OPEN:
+			open += 1
+	var hull := w.hull
+	var left := route.size()
+	var chewed := false
+	for i in 300:
+		run(w, TPS)
+		if w.device_at[door] < 0:
+			chewed = true
+		if w.hull < hull:
+			break
+		if i == 30:
+			ok(w.worm_route(e).size() < left, "it keeps to its route")
+	ok(chewed, "it chews through the door in its way")
+	ok(w.hull < hull, "and reaches the rig")
+	var after := 0
+	for t in w.tiles:
+		if t == C.OPEN:
+			after += 1
+	ok(after >= open + 40, "it leaves new tunnels behind (%d tiles dug)" % (after - open))
+
+
+func test_the_hollow_rock_is_bought_with_ore() -> void:
+	var m := Progress.fresh()
+	ok(not m.asteroids.has("hollow"), "not in range to start")
+	eq(Progress.price(m, "asteroid/hollow"), Progress.asteroid_price("hollow"), "for sale")
+	ok(Progress.asteroid_price("hollow") > 0, "for ore")
+	m.ore = Progress.asteroid_price("hollow") - 1
+	ok(not Progress.buy(m, "asteroid/hollow"), "not affordable one ore short")
+	m.ore = int(m.ore) + 1
+	ok(Progress.buy(m, "asteroid/hollow") and m.asteroids.has("hollow"), "bought")
+	eq(int(m.ore), 0, "at its price")
+	ok(not Progress.buy(m, "asteroid/hollow"), "only once")
+	eq(Progress.read(JSON.parse_string(JSON.stringify(m))).asteroids.has("hollow"), true, "and it is saved")
+
+
 func test_runs_still_match_the_recorded_hashes() -> void:
 	var lines := FileAccess.get_file_as_string("res://tests/golden.txt").strip_edges().split("\n")
 	ok(lines.size() >= 3, "golden file has runs")

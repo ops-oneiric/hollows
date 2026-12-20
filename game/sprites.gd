@@ -429,7 +429,7 @@ static func device_icon(p: Pen, id: String, t: float) -> void:
 
 ## `pts` runs head first, then one point per body segment.
 ## `asleep`: a brood guard still waiting in its nest. `boring`: a borer at the
-## rock face, drilling.
+## rock face, drilling (a bore worm too).
 static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: Vector2, t: float, attack: float, hurt: bool, slowed: bool,
 		asleep: bool = false, boring: bool = false) -> void:
 	var id := def.id
@@ -449,9 +449,21 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 
 	# Tail to head, so the head draws on top.
 	var count := pts.size()
+	var worm := id == "bore_worm"
 	for j in range(count - 1, 0, -1):
 		var s := pts[j]
 		var wob := sin(t * 9.0 + j * 1.3) * r * 0.12
+		if worm:
+			# No legs: a fat ringed body that tapers late, pulsing as it goes.
+			var sr := r * (0.9 - float(j) / count * 0.3) * (1.0 + sin(t * 6.0 - j * 0.9) * 0.06)
+			var c := s + perp * wob
+			p.blob(c.x, c.y, sr, body if j % 2 == 0 else body.darkened(0.18))
+			var back := (pts[j - 1] - s).normalized() if pts[j - 1] != s else dir
+			var side := Vector2(-back.y, back.x)
+			var a := c + side * (sr * 0.8) + back * (sr * 0.15)
+			var b := c - side * (sr * 0.8) + back * (sr * 0.15)
+			p.line(a.x, a.y, b.x, b.y, Color(accent, 0.55), LW * 0.6, false)
+			continue
 		var sr := r * (0.92 - float(j) / count * 0.45)
 		# Little legs.
 		var kick := dir * (sin(t * 16.0 + j * 2.0) * sr * 0.5)
@@ -491,6 +503,20 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 			for j in 2:
 				var g := tip + Vector2.from_angle(t * 11.0 + j * PI) * r * 0.5
 				p.circle(g.x, g.y, r * 0.12, Color(accent, 0.8))
+	if worm:
+		# A ring of grinding teeth round the front, turning fast at the rock.
+		var spin := t * (9.0 if boring else 1.5)
+		for j in 7:
+			var a := facing + (j - 3) * 0.42 + sin(spin + j) * 0.08
+			var base := h + Vector2.from_angle(a) * (r * 0.78)
+			var out := Vector2.from_angle(a)
+			var side := Vector2(-out.y, out.x) * (r * 0.17)
+			var reach := r * (0.55 + 0.12 * sin(spin * 2.0 + j * 1.7))
+			p.shape(PackedVector2Array([base + side, base + out * reach, base - side]), accent, LW * 0.7)
+		if boring:
+			for j in 3:
+				var g := h + dir * (r * 1.5) + Vector2.from_angle(t * 10.0 + j * TAU / 3.0) * r * 0.45
+				p.circle(g.x, g.y, r * 0.1, Color(accent, 0.8))
 	if id == "brood_guard":
 		# Heavy mandibles.
 		for s: float in [-1.0, 1.0]:
@@ -534,7 +560,7 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 	# Face.
 	var er := r * (0.5 if id == "swarmling" else 0.36)
 	var f := h + dir * (r * 0.3)
-	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" or id == "brood_guard" else 0.0
+	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" or id == "brood_guard" or worm else 0.0
 	if asleep:
 		# Shut eyes: a dark lid with a pale crease, no pupil.
 		var side := perp * (r * 0.42)
@@ -554,6 +580,11 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 			p.shape(PackedVector2Array([
 				b + perp * (r * 0.16), b + dir * (r * 0.45), b - perp * (r * 0.16),
 			]), WHITE, LW * 0.6)
+	if worm:
+		# The maw, below the eyes.
+		var m := h + dir * (r * 0.62)
+		p.blob(m.x, m.y, r * 0.3, Color("#2a1440"), LW * 0.7)
+		p.ring(m.x, m.y, r * 0.2, Color(accent, 0.7), LW * 0.5)
 	if id == "spitter":
 		var m := h + dir * (r * 1.05)
 		p.blob(m.x, m.y, r * 0.3, accent, LW * 0.7)

@@ -13,5 +13,13 @@
     "caverns": 3, "gasPockets": 4, "hardBias": -10,
     "digPercent": 60, "refreezeSeconds": 90,
     "oreValueRange": [200, 560], "oreHint": [304, 329],
-    "palette": { "rock": "#26324d", "rockAlt": "#2c3a58", "hard": "#1b2238", "regolith": "#7d93b8", "rim": "#b9cdf0", "tunnel": "#556a96", "glow": "#e4ecff", "frost": "#cfe4ff" } }
+    "palette": { "rock": "#26324d", "rockAlt": "#2c3a58", "hard": "#1b2238", "regolith": "#7d93b8", "rim": "#b9cdf0", "tunnel": "#556a96", "glow": "#e4ecff", "frost": "#cfe4ff" } },
+  { "id": "hollow", "name": "Hollow", "nests": 4,
+    "twist": "Caverns link every nest. Little digging, many routes, early trouble.",
+    "thresholds": [30, 90, 160, 250, 360],
+    "veins": { "iron": 11, "cobalt": 7, "lumen": 5 },
+    "caverns": 0, "gasPockets": 4, "hardBias": -6,
+    "cavernCut": 145, "linkNests": true, "revealCaverns": true, "boss": "bore_worm",
+    "oreValueRange": [200, 560], "oreHint": [276, 307],
+    "palette": { "rock": "#2e2540", "rockAlt": "#352b4a", "hard": "#221c33", "regolith": "#5d4a78", "rim": "#a58ad0", "tunnel": "#6b4f9a", "glow": "#dcc2ff" } }
 ]

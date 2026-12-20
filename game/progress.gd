@@ -179,7 +179,12 @@ static func next_tier(m: Dictionary, id: String) -> Dictionary:
 	return it.tiers[lv] if not it.is_empty() and lv < it.tiers.size() else {}
 
 
-## Price of a purchase key: "device/<id>" or "workshop/<id>". 0 if not for sale.
+static func asteroid_price(id: String) -> int:
+	return int(data().get("asteroids", {}).get(id, 0))
+
+
+## Price of a purchase key: "device/<id>", "workshop/<id>" or "asteroid/<id>".
+## 0 if not for sale. Rocks bought with ore are part of the full game.
 static func price(m: Dictionary, key: String) -> int:
 	var parts := key.split("/")
 	if parts.size() != 2:
@@ -189,6 +194,8 @@ static func price(m: Dictionary, key: String) -> int:
 	if parts[0] == "workshop":
 		var tier := next_tier(m, parts[1])
 		return int(tier.get("price", 0))
+	if parts[0] == "asteroid":
+		return 0 if m.asteroids.has(parts[1]) or not full_game(m) else asteroid_price(parts[1])
 	return 0
 
 
@@ -202,6 +209,8 @@ static func buy(m: Dictionary, key: String) -> bool:
 	var parts := key.split("/")
 	if parts[0] == "device":
 		m.devices.append(parts[1])
+	elif parts[0] == "asteroid":
+		m.asteroids.append(parts[1])
 	else:
 		m.workshop[parts[1]] = level(m, parts[1]) + 1
 	return true
@@ -249,6 +258,8 @@ static func for_sale(m: Dictionary) -> Vector2i:
 		keys.append("device/" + id)
 	for it: Dictionary in data().workshop:
 		keys.append("workshop/" + String(it.id))
+	for id: String in data().get("asteroids", {}):
+		keys.append("asteroid/" + id)
 	for key in keys:
 		var p := price(m, key)
 		if p > 0:

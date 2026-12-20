@@ -77,11 +77,11 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 
 | Area | Built | Not yet |
 | --- | --- | --- |
-| Rock | 36 x 56 grid, all seven tile types, scan and fog; the Iron and Ice asteroid types; all eight modifiers | Hollow and Hive types |
+| Rock | 36 x 56 grid, all seven tile types, scan and fog; the Iron, Ice and Hollow asteroid types; all eight modifiers | Hive type |
 | Digging | Draw-to-dig with snapping, drag-back to erase, tap to cancel, magnifier above the finger | Wide bore, backfill |
 | Hauling | Haulers, loose ore, ore counts only in the hold | Conveyor, magnet, priority haul |
 | Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests | Seismograph, lullaby |
-| Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, borer, brood guard, Matriarch | Bore worm, rime queen |
+| Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, borer, brood guard, Matriarch, bore worm | Rime queen |
 | Devices | All eight: sentry, arc coil, blast door, foam emitter, seismic charge, flame vent, decoy beacon, repair station. A new player has the sentry, door and charge; the other five are bought with ore | |
 | Run | Drop choice of three asteroids, three contracts a run, lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick | Choice of rig |
 | Upgrades | 27 of 40; a new player's pool holds 13, and contracts add the rest | The relics and a few that need unbuilt systems |
@@ -109,6 +109,8 @@ These are decisions the document left open. Each is a starting point and easy to
 - **How a borer digs.** It digs across first, toward the rig's column, then straight up, so its tunnel is an L the player can read and cut. It walks any open tile on that line, chews through a device in its way, and digs rock at 1.6 seconds a tile, more for hard rock as for the drill. It never digs through a nest, amber or the rock's edge. A seismic charge on its tunnel refills the rock and shoves the borer to the nearest open tile, so it digs that stretch again; a sentry moved onto its line meets it on the way. It first appears at depth 2.
 - **How a brood guard waits.** At most one per wave, only from nests at depth 3 and below, and on top of the wave's usual budget rather than in place of attackers. It sits in its chamber and is not counted as part of the wave: the nest falls, and the next upgrade pick comes, without it. It wakes when it is hit, when a bot or device comes within two tiles or onto its chamber, or when the player digs into its chamber; a nest dug into wakes its guard at once. Awake, it hunts bots. While it sleeps it shows Z's; waking shakes the screen.
 - **Ice: what freezes.** A tunnel joined to the rig's network freezes shut after 90 seconds with nothing moving through or standing on it. The rig's entrance, nest chambers, tiles holding a device or loose ore never freeze. A frozen tile is thin ice: drawn pale, as quick to dig as regolith, and passable to no one until dug. A brood cut off by ice digs its way out, as any stranded sleeper does. Ice digs in 60% of the usual time, has a little less hard rock, and holds four nests and a core.
+- **Hollow.** Big caverns cut by a coarse noise field, about 31% of the rock and never less than 24%, kept 9 tiles clear of the rig's shaft and 3 tiles inside the surface. Winding corridors then join every nest to the next one, deepest last, so reaching any cavern puts a road between the rig and every nest on it. The caverns show from the start, drawn darker until a tunnel joins them to the rig; the nests in their walls stay hidden until scanned or reached. The tremor marks are 30, 90, 160, 250 and 360, half Iron's, because there is so little to dig before the first nest stirs. Four nests and a core, with a bore worm in the core instead of the Matriarch. It is bought in the workshop for 900 ore and belongs to the full game (which this prototype owns).
+- **How a bore worm moves.** When it hatches it works out its whole route: two loops round the rock, centered on the rig's column and kept 7 tiles below the rig, the first nearly as wide as the rock and the second two thirds of that, starting at the point nearest its nest; then up to the rig. Each loop is 16 points joined by shortest paths through anything it can dig. It walks open tiles at 2.4 tiles a second, digs rock at 0.25 seconds a tile (more for hard rock), chews through any device on its route and bites any bot in its way. It never digs a sleeping nest, amber or the rock's edge, and goes round anything that gets in the way after it hatched. On an untouched rock it reaches the rig in about two and a half minutes and leaves 150 to 200 tiles of new tunnel behind. Its route is drawn as a pink dashed line, bright where it is going next and fainter further on. 900 health (more at higher hazard levels, as every boss) and 30 hull damage every 1.2 seconds.
 - **The drop choice.** Each drop offers three rocks of the free types, at random but never all one type. A card shows the rock's outline, its type and twist, its nests, and whether its ore is lean, fair or rich for its type (each a third of rocks, measured over 600 seeds). A player's very first drop skips the choice and goes to the guided Iron rock. Leaving a saved run for a new drop gives it up only once a rock is picked.
 - **The upgrade pick waits for quiet tunnels.** Each cleared nest earns a pick, but the card opens only when no nest is awake or digging out and every sleeper is dead. Two nests cleared in one fight give two picks in a row.
 - **A long straight is a fast road, literally.** After three steps without turning, sleepers move 50% faster until the next bend. The document calls a long straight "a long firing lane and also a fast road"; this is the fast-road half.
@@ -130,10 +132,11 @@ These are decisions the document left open. Each is a starting point and easy to
   | Hull plating: +7%, +14%, +20% | 300, 600, 1,000 |
   | Spare cell: 1 more power | 1,200 |
   | Amber stash: start with 1, 2, 3 amber | 200, 450, 800 |
-  | All of the above | 6,600 |
+  | Hollow asteroid | 900 |
+  | All of the above | 7,500 |
 
 - **The workshop's 20% cap is per stat.** Hull stops at +20%. Power is whole units, so one tier (6 to 7 power, +17%) is all that fits under the cap; the document's three tiers each would break it. Amber has no base to take a percentage of, so its tiers are 1, 2 and 3 amber at the start of a run, which pays for one reroll or one second pick.
-- **Ice opens after the first lift-off**, as the document says. Until then every drop offers three Iron rocks.
+- **Ice opens after the first lift-off**, as the document says. Until then every drop offers three Iron rocks. Hollow is in the workshop under Rocks; once bought, it joins the drop choice.
 - **Upgrades follow the unlocks.** Wide arc and Sticky foam are offered only once the player owns the coil and the foam emitter. The bots and the golden runs play with every device and no workshop bonus, so their numbers are unchanged.
 - **Hazard levels** are in `data/hazards.json`, with the modifiers. Each level includes the ones below it:
 
@@ -232,6 +235,20 @@ The same 100 seeds, hazard 1, lifted off and mean ore:
 | Combination | 73%, 76 | 64%, 54 | 40%, 49 |
 
 The winding layouts gained: a borer ignores the maze but walks into the rig's gun, so it costs the rig hull instead of costing haulers and devices, and a borer's place in a wave is a place a stalker or spitter does not take. A first build that had the guard spend wave budget made waves weaker still, so the guard now comes on top. The trunk layouts are about where they were. These bots never move a sentry onto a borer's line or collapse its tunnel, so a person will meet borers with more than the rig's gun.
+
+### Hollow
+
+The same 100 seeds, hazard 1 (`--asteroid hollow`), lifted off and mean ore, with Iron from the table above:
+
+| Policy | Hollow | Iron |
+| --- | --- | --- |
+| Straight shaft | 82%, 101 | 77%, 108 |
+| Comb | 88%, 106 | 74%, 100 |
+| Spiral | 71%, 70 | 78%, 82 |
+| Wide loop | 60%, 53 | 76%, 70 |
+| Combination | 55%, 55 | 73%, 76 |
+
+Hollow turns Gate 1's lesson round: winding layouts do worse, because the caverns already give sleepers short roads past any maze, and trunk layouts that keep the fight near the rig do better. That fits a rock whose problem is defense rather than digging. With Iron's tremor marks Hollow was the easiest rock (94% lifted for the shaft); halving them brought the winding layouts down more than the trunks. No bot run reached the core (0% in every row), so these numbers say nothing about the bore worm; its tests check that it loops, digs, chews a door on its route and reaches the rig.
 
 Wave strength is set by four constants at the top of `sim/world.gd` (`WAVE_BASE` and its neighbors) and by each enemy's `cost` in `data/enemies.json`.
 

@@ -312,6 +312,8 @@ func _paint_terrain() -> void:
 				_halo_corner(p, x, y + 1, grow, PI * 0.5, halo)
 	var lit := Color(glow, 0.95)
 	var nest_floor := Color("#1f4d47")
+	# Caverns not yet joined to the rig are darker than the network.
+	var cavern := Color(pal.tunnel).darkened(0.38)
 	var bend := 0.4
 	for i in open:
 		var x := i % W
@@ -320,7 +322,7 @@ func _paint_terrain() -> void:
 		var e := not (x < W - 1 and is_open[i + 1] == 1)
 		var s := not (y < H - 1 and is_open[i + W] == 1)
 		var wv := not (x > 0 and is_open[i - 1] == 1)
-		var color: Color = nest_floor if w.nest_at[i] >= 0 else pal.tunnel
+		var color: Color = nest_floor if w.nest_at[i] >= 0 else (pal.tunnel if w.rig_all[i] < C.INF else cavern)
 		if (n and wv) or (n and e) or (s and e) or (s and wv):
 			p.fill(Pen.rrect4(
 				x - 0.01, y - 0.01, 1.02, 1.02,
@@ -563,7 +565,7 @@ func _update_poses() -> void:
 		_poses.append({
 			"def": def, "pts": pts, "dir": Vector2(C.DX[e.dir], C.DY[e.dir]), "t": time + e.id,
 			"attack": 1.0 - age / 8.0 if age < 8 else 0.0, "hurt": trail.hurt > time, "slowed": e.slowed,
-			"asleep": def.guard and not e.roused, "boring": def.bore_ticks > 0 and e.next < 0 and e.tile != w.entrance,
+			"asleep": def.guard and not e.roused, "boring": (def.bore_ticks > 0 or def.loop_laps > 0) and e.next < 0 and e.tile != w.entrance,
 			"at": at, "hp": float(e.hp) / e.hp_max,
 		})
 	if _trails.size() > alive.size():
@@ -644,6 +646,25 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 			continue
 		for run in _runs(b.path.slice(b.at)):
 			p.dashes(run, 0.3, 0.45, -t * 3.0, CYAN, 0.2)
+
+	# A bore worm's route: every tile it will dig or walk on its way round,
+	# brightest where it is going next.
+	for e in w.enemies:
+		if e.def.loop_laps <= 0 or e.hp <= 0:
+			continue
+		var ahead: Array[int] = [e.tile]
+		ahead.append_array(w.worm_route(e))
+		var pink := Color(e.def.body).lightened(0.25)
+		var under := Color("#1a0f24")
+		var at := 0
+		while at < ahead.size() - 1:
+			var part := ahead.slice(at, mini(ahead.size(), at + 25))
+			p.alpha = maxf(0.3, 0.95 - (at / 24) * 0.13) * (0.85 + 0.15 * sin(t * 6.0))
+			for run in _runs(part):
+				p.dashes(run, 0.34, 0.4, -t * 2.5, under, 0.3)
+				p.dashes(run, 0.34, 0.4, -t * 2.5, pink, 0.17)
+			at += 24
+		p.alpha = 1.0
 
 	# The plan: a dotted path the drill will dig in order.
 	if not w.plan.is_empty():

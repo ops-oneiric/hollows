@@ -47,6 +47,10 @@ class EnemyDef:
 	var boss: bool
 	## Borers dig their own straight tunnel: ticks per tile of plain rock.
 	var bore_ticks: int
+	## Bore worms tunnel in shrinking loops before going for the rig: ticks
+	## per tile of plain rock, and how many loops.
+	var loop_ticks: int
+	var loop_laps: int
 	## Brood guards wait in their nest until it is disturbed.
 	var guard: bool
 	## At most this many in one wave; 0 for no limit.
@@ -115,6 +119,14 @@ class AsteroidDef:
 	var refreeze_ticks: int
 	## One line on what makes this rock different, for the drop choice.
 	var twist: String
+	## Hollow rocks: noise level above which rock is carved into caverns (0 for
+	## none), whether cavern corridors chain the nests together, and whether
+	## caverns can be seen from the start.
+	var cavern_cut: int = 0
+	var link_nests: bool = false
+	var reveal_caverns: bool = false
+	## The enemy that comes out of the core nest.
+	var boss: String = "matriarch"
 	## Color name to Color.
 	var palette: Dictionary
 
@@ -177,6 +189,9 @@ static func ensure() -> void:
 		d.boss = bool(e.get("boss", false))
 		if e.has("bore"):
 			d.bore_ticks = C.secs(e.bore.secondsPerTile)
+		if e.has("loop"):
+			d.loop_ticks = C.secs(e.loop.secondsPerTile)
+			d.loop_laps = int(e.loop.laps)
 		d.guard = bool(e.get("guard", false))
 		d.max_per_wave = int(e.get("maxPerWave", 0))
 		d.first_depth = int(e.firstDepth)
@@ -241,6 +256,10 @@ static func ensure() -> void:
 		d.dig_pct = int(e.get("digPercent", 100))
 		d.refreeze_ticks = C.secs(e.get("refreezeSeconds", 0))
 		d.twist = e.get("twist", "")
+		d.cavern_cut = int(e.get("cavernCut", 0))
+		d.link_nests = bool(e.get("linkNests", false))
+		d.reveal_caverns = bool(e.get("revealCaverns", false))
+		d.boss = String(e.get("boss", "matriarch"))
 		for k: String in e.palette:
 			d.palette[k] = Color(String(e.palette[k]))
 		asteroids.append(d)
@@ -321,7 +340,8 @@ static func rock(id: String, mod_ids: Array) -> AsteroidDef:
 	if hard == 0 and ore_pct == 100 and gas_pct == 100 and mark_pct == 100:
 		return base
 	var d := AsteroidDef.new()
-	for prop in ["id", "name", "nests", "caverns", "dig_pct", "refreeze_ticks", "twist", "palette"]:
+	for prop in ["id", "name", "nests", "caverns", "dig_pct", "refreeze_ticks", "twist", "palette",
+			"cavern_cut", "link_nests", "reveal_caverns", "boss"]:
 		d.set(prop, base.get(prop))
 	d.hard_bias = base.hard_bias + hard
 	d.gas_pockets = (base.gas_pockets * gas_pct) / 100

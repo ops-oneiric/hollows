@@ -29,6 +29,8 @@ const LINES := {
 	"borer": "That one is digging its own way in. Straight at us. A sentry likes a straight line.",
 	"guard": "Something big is sitting in that nest. It has not moved. Let us keep it that way for now.",
 	"roused": "The brood guard is up. You went near its nest.",
+	"start_hollow": "Hollow rock. The caverns already join every nest. Less digging, more company.",
+	"worm": "Bore worm. It loops before it comes for us. The pink line is where it is going. Be there first.",
 }
 
 ## The five prompts of the guided first drop.
@@ -52,7 +54,7 @@ var _hide_in := 0.0
 func reset(guided: bool, w: World) -> void:
 	_said.clear()
 	if w.hazard == 1 and w.modifiers.is_empty():
-		_say("start_ice" if w.asteroid_id == "ice" else "start")
+		_say("start_" + w.asteroid_id if LINES.has("start_" + w.asteroid_id) else "start")
 	else:
 		# Harder rocks: say what is different, not the usual welcome.
 		var names: Array[String] = []
@@ -105,6 +107,8 @@ func on_event(ev: Dictionary, w: World) -> void:
 				_say("borer")
 			elif ev.def == "brood_guard":
 				_say("guard")
+			elif ev.def == "bore_worm":
+				_say("worm")
 		"roused":
 			_say("roused", true)
 

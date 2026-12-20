@@ -174,7 +174,7 @@ func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary 
 
 
 ## Asteroid types that exist in this build, in drop order.
-const DROP_TYPES: Array[String] = ["iron", "ice"]
+const DROP_TYPES: Array[String] = ["iron", "ice", "hollow"]
 
 
 ## Types the player has unlocked.
@@ -1520,6 +1520,7 @@ func _show_help() -> void:
 			"Every tile dug shakes the rock. At each mark on the [color=#5ff0c0]tremor[/color] meter a nest wakes, and its brood climbs your tunnels to the rig.",
 			"Sleepers walk only where you dug, so your tunnels are their roads. Make the roads long, and make them pass your devices.",
 			"Borers dig their own way in. A brood guard stays in its nest unless you go near it.",
+			"The core holds the boss. On a Hollow rock it is a [color=#ff8cc6]bore worm[/color]: it digs wide loops before it comes up, and a pink line shows its way. Put devices on that line.",
 		]],
 		["Devices", [
 			"[color=#ffd23f]Tap a tunnel tile, then a device.[/color] Each device costs power. Tap a placed device to remove it and get its power back.",
@@ -1807,6 +1808,13 @@ func _show_workshop(back: Callable) -> void:
 			continue
 		_card.add_child(_shop_row(Widgets.DeviceIcon.new(def.id, 30.0), def.name, def.hint, "device/" + def.id, back))
 
+	_card.add_child(_label("Rocks", 13, DIM))
+	for id: String in Progress.data().get("asteroids", {}):
+		var def := Content.rock(id, [])
+		var rock := Gen.generate(7, def)
+		var thumb := Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 30.0)
+		_card.add_child(_shop_row(thumb, def.name, def.twist, "asteroid/" + id, back))
+
 	_card.add_child(_label("Rig", 13, DIM))
 	for item: Dictionary in Progress.data().workshop:
 		var lv := Progress.level(meta, item.id)
@@ -1855,7 +1863,8 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 	row.add_child(words)
 	var cost := Progress.price(meta, key)
 	if cost <= 0:
-		var owned := _label("Owned", 13, CYAN)
+		var full := key.begins_with("asteroid/") and not Progress.full_game(meta)
+		var owned := _label("Full game" if full else "Owned", 13, DIM if full else CYAN)
 		owned.custom_minimum_size.x = 76
 		owned.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		owned.size_flags_vertical = Control.SIZE_SHRINK_CENTER

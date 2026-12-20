@@ -370,7 +370,7 @@ func _run() -> void:
 		"the first lift-off brings Ice asteroids in range")
 
 	print("workshop")
-	_game.meta.ore = int(_game.meta.ore) + 1000
+	_game.meta.ore = int(_game.meta.ore) + 2000
 	var ore_before := int(_game.meta.ore)
 	var shop := _find_meta(_game._card, "workshop")
 	ok(shop != null, "the results card has a Workshop button")
@@ -386,6 +386,11 @@ func _run() -> void:
 		"buying the coil spends its price")
 	ok(_find_meta(_game._card, "buy", "device/coil") == null, "and it shows as owned")
 	ok(Progress.read(Storage.read_save().get("meta")).devices.has("coil"), "the purchase is saved")
+	var hollow := _find_meta(_game._card, "buy", "asteroid/hollow")
+	ok(hollow != null and not hollow.disabled, "the Hollow rock is for sale under Rocks")
+	if hollow != null:
+		await _press(hollow)
+	ok(_game.meta.asteroids.has("hollow") and _game.drop_types().has("hollow"), "buying it brings Hollow rocks in range")
 	await _press(_find(_game._card, "Back"))
 	again = _find(_game._card, "Drop again")
 	ok(_game._overlay_kind == "over" and again != null, "Back returns to the results")
@@ -397,14 +402,15 @@ func _run() -> void:
 		for ob in offers:
 			kinds[ob.get_meta("offer").asteroid] = true
 		ok(offers.size() == 3 and kinds.size() >= 2, "Drop again offers three rocks, not all one type")
-		var ice: Button = null
+		var other: Button = null
 		for ob in offers:
-			if ob.get_meta("offer").asteroid == "ice":
-				ice = ob
-		if ice != null:
-			await _press(ice)
-		ok(_game.screen == "play" and _game.world != w and _game.world.tick < 30 and _game.world.asteroid_id == "ice",
-			"picking the Ice rock drops on it")
+			if ob.get_meta("offer").asteroid != "iron" and other == null:
+				other = ob
+		var kind := String(other.get_meta("offer").asteroid) if other != null else ""
+		if other != null:
+			await _press(other)
+		ok(_game.screen == "play" and _game.world != w and _game.world.tick < 30 and _game.world.asteroid_id == kind,
+			"picking the %s rock drops on it" % kind)
 		ok(_game._device_buttons.coil.visible and _game.world.can_use("coil"), "the bought coil is in the next run's tray")
 
 	print("contracts")

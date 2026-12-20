@@ -5,9 +5,10 @@ extends RefCounted
 ## Steps follow the design document:
 ##   1. Shape: an ellipse roughened with noise.
 ##   2. Hardness bands that increase with depth.
-##   3. Caverns and gas pockets.
+##   3. Caverns and gas pockets. A Hollow rock is carved into large caverns.
 ##   4. Ore veins laid as random walks, richer deeper down.
-##   5. Nests, spaced apart and stronger with depth, plus one at the core.
+##   5. Nests, spaced apart and stronger with depth, plus one at the core. In
+##      a Hollow rock, cavern corridors then chain the nests together.
 ##   6. Validation; a seed that fails is rerolled.
 
 const C = preload("res://sim/consts.gd")
@@ -249,6 +250,8 @@ func _try(rng: Rng, def: Content.AsteroidDef) -> Asteroid:
 	_entrance = TOP * W + CX
 
 	# 3. Caverns and gas pockets.
+	if def.cavern_cut > 0:
+		_hollow_out(def.cavern_cut)
 	for c in def.caverns:
 		var at := _pick_tile(20, 90, 4)
 		if at < 0 or C.manhattan(at, _entrance) < 8:
@@ -311,6 +314,10 @@ func _try(rng: Rng, def: Content.AsteroidDef) -> Asteroid:
 			_nests[j - 1] = swap
 			j -= 1
 
+	if def.link_nests:
+		for i in range(_nests.size() - 1):
+			_link(_nests[i], _nests[i + 1])
+
 	# The richest ore rings the core nest. That is the reason to stay late.
 	var core := _nests[_nests.size() - 1]
 	for k in 16:
@@ -369,6 +376,90 @@ func _try(rng: Rng, def: Content.AsteroidDef) -> Asteroid:
 	out.bottom = _bottom
 	out.ore_value = ore_value
 	return out
+
+
+## Large caverns: rock where a second, coarser noise field runs high is
+## opened, well inside the surface and clear of the rig's shaft.
+const HOLLOW_MIN := 24
+
+func _hollow_out(cut: int) -> void:
+	const BIG := 7
+	var lw := W / BIG + 2
+	var lh := H / BIG + 2
+	var lattice := PackedInt32Array()
+	lattice.resize(lw * lh)
+	for i in lw * lh:
+		lattice[i] = _rng.below(256)
+	var spots := PackedInt32Array()
+	var values := PackedInt32Array()
+	for y in H:
+		for x in W:
+			var i := y * W + x
+			if _tiles[i] == C.VOID or _edge[i] < 3 or C.manhattan(i, _entrance) < 9:
+				continue
+			var gx := x / BIG
+			var gy := y / BIG
+			var fx := x % BIG
+			var fy := y % BIG
+			var a := lattice[gy * lw + gx]
+			var b := lattice[gy * lw + gx + 1]
+			var c := lattice[(gy + 1) * lw + gx]
+			var d := lattice[(gy + 1) * lw + gx + 1]
+			var v := ((a * (BIG - fx) + b * fx) * (BIG - fy) + (c * (BIG - fx) + d * fx) * fy) / (BIG * BIG)
+			spots.append(i)
+			values.append(v)
+	# A rock whose lattice came out low still gets big caverns: lower the cut
+	# until at least HOLLOW_MIN percent of the rock is open.
+	var rock := 0
+	for t in _tiles:
+		if t != C.VOID:
+			rock += 1
+	var floor_cut := cut
+	while floor_cut > cut - 40:
+		var open := 0
+		for v in values:
+			if v >= floor_cut:
+				open += 1
+		if open * 100 >= rock * HOLLOW_MIN:
+			break
+		floor_cut -= 4
+	for k in spots.size():
+		if values[k] >= floor_cut:
+			_tiles[spots[k]] = C.OPEN
+
+
+## A winding cavern corridor from one nest's chamber to the next one's. It
+## opens rock right up to both chambers, so once a tunnel reaches any part of
+## the system every nest on it has a road to the rig. Other nests' chambers
+## and the rig's shaft are kept clear.
+func _link(a: NestSeed, b: NestSeed) -> void:
+	var at := a.center
+	var goal := b.center
+	for step in 400:
+		if b.tiles.has(at):
+			return
+		var dx := goal % W - at % W
+		var dy := goal / W - at / W
+		var dir := 0
+		if _rng.chance(70):
+			# Toward the goal, along the longer way more often.
+			var along_x := absi(dx) * 100 > _rng.below((absi(dx) + absi(dy)) * 100 + 1)
+			if along_x and dx != 0:
+				dir = 1 if dx > 0 else 3
+			else:
+				dir = 2 if dy > 0 else 0
+				if dy == 0:
+					dir = 1 if dx > 0 else 3
+		else:
+			dir = _rng.below(4)
+		var n := C.nb(at, dir)
+		if n < 0 or _tiles[n] == C.VOID or _edge[n] < 2 or C.manhattan(n, _entrance) < 9:
+			continue
+		if _tiles[n] == C.NEST and not a.tiles.has(n) and not b.tiles.has(n):
+			continue
+		if _tiles[n] != C.NEST:
+			_tiles[n] = C.OPEN
+		at = n
 
 
 static func _nest_before(a: NestSeed, b: NestSeed) -> bool:

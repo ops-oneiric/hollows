@@ -51,6 +51,10 @@ const BREACH_TICKS: Array[int] = [12, 6, 12, 24, 12, 12, 12, 12, 12, 12, 12, 6]
 const BREACH_COST: Array[int] = [0, 2, 4, 8, 4, 4, 4, 12, 1, 0, 6, 2]
 
 const BIG := 1 << 30
+## Cosine and sine for 32 steps round a circle, times 1000. Integers, so the
+## same on every device.
+const COS32: Array[int] = [1000, 981, 924, 831, 707, 556, 383, 195, 0, -195, -383, -556, -707, -831, -924, -981, -1000, -981, -924, -831, -707, -556, -383, -195, 0, 195, 383, 556, 707, 831, 924, 981]
+const SIN32: Array[int] = [0, 195, 383, 556, 707, 831, 924, 981, 1000, 981, 924, 831, 707, 556, 383, 195, 0, -195, -383, -556, -707, -831, -924, -981, -1000, -981, -924, -831, -707, -556, -383, -195]
 
 
 class Mover:
@@ -79,6 +83,10 @@ class Enemy extends Mover:
 	var roused: bool = false
 	## Borers: ticks spent on the tile being dug.
 	var dig: int = 0
+	## Bore worms: the tiles still to come, worked out when it hatched, and
+	## how far along them it is.
+	var route: PackedInt32Array
+	var leg: int = 0
 	## Tick of the last attack, for drawing.
 	var acted: int = -99
 
@@ -375,6 +383,12 @@ func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector
 	for i in rig.haulers:
 		bots.append(_make_bot(false))
 	_reveal(entrance, 6)
+	if asteroid.reveal_caverns:
+		# A Hollow rock's caverns show from the start, so the player can plan
+		# around them; what lies in their walls does not.
+		for i in N:
+			if tiles[i] == OPEN:
+				revealed[i] = 1
 	_rebuild()
 
 
@@ -1059,7 +1073,7 @@ func _compose_wave(nest: Nest) -> Array[String]:
 			pool.append(e)
 	var out: Array[String] = []
 	if nest.core:
-		out.append("matriarch")
+		out.append(asteroid.boss)
 	var misses := 0
 	while budget > 0 and misses < 8:
 		var def := pool[rng.below(pool.size())]
@@ -1138,6 +1152,8 @@ func _spawn(def: Content.EnemyDef, tile: int, nest: int) -> void:
 	e.cd = def.attack_ticks
 	e.nest = nest
 	e.spawn_cd = def.spawner_ticks
+	if def.loop_laps > 0:
+		e.route = _worm_route(tile, def.loop_laps, 1 if e.id % 2 == 0 else -1)
 	if def.guard:
 		# A guard stays behind: the wave is over without it.
 		e.home = nest
@@ -1579,6 +1595,9 @@ func _update_enemy(e: Enemy) -> void:
 	if def.bore_ticks > 0:
 		_bore(e, speed)
 		return
+	if def.loop_laps > 0:
+		_loop_worm(e, speed)
+		return
 
 	if e.next >= 0:
 		if _door_blocks(e.next):
@@ -1754,6 +1773,174 @@ func _bore_next(t: int) -> int:
 		if k == OPEN or C.is_solid_diggable(k) or k == C.GAS:
 			return n
 	return -1
+
+
+## A bore worm follows the route it worked out when it hatched: open tiles it
+## walks, rock it digs, devices it chews and bots in the way it bites. The
+## tunnels it leaves join everything they touch.
+func _loop_worm(e: Enemy, speed: int) -> void:
+	if e.next >= 0:
+		if device_at[e.next] >= 0:
+			e.next = -1
+			e.prog = 0
+		elif not _step(e, speed):
+			return
+	var t := e.tile
+	if t == entrance:
+		if e.cd == 0:
+			hull -= e.def.damage
+			e.cd = e.def.attack_ticks
+			e.acted = tick
+			if emit:
+				events.append({"e": "hull", "amount": e.def.damage})
+		e.prog = 0
+		return
+	if e.leg < e.route.size() and e.route[e.leg] == t:
+		e.leg += 1
+	if e.leg >= e.route.size() or C.manhattan(e.route[e.leg], t) != 1 or not _worm_can(tiles[e.route[e.leg]]):
+		_worm_detour(e)
+		if e.route.is_empty():
+			e.prog = 0
+			return
+	var n := e.route[e.leg]
+	if device_at[n] >= 0:
+		if e.cd == 0:
+			_hit_device(e, n)
+		e.prog = 0
+		return
+	if e.cd == 0:
+		for b in bots:
+			if b.alive and b.tile == n:
+				b.hp -= e.def.damage
+				e.cd = e.def.attack_ticks
+				e.acted = tick
+				break
+	if tiles[n] == OPEN:
+		e.dig = 0
+		_set_next(e, n)
+		return
+	_set_next(e, n)
+	e.next = -1  # Face the rock it is digging.
+	e.dig += 1
+	if e.dig >= (e.def.loop_ticks * BREACH_TICKS[tiles[n]] * bore_pct) / (12 * 100):
+		e.dig = 0
+		e.acted = tick
+		_open_tile(n, false)
+
+
+## The tiles a bore worm has still to cover, for drawing its path ahead.
+func worm_route(e: Enemy) -> PackedInt32Array:
+	return e.route.slice(e.leg)
+
+
+static func _worm_can(kind: int) -> bool:
+	return kind != C.VOID and kind != C.NEST and kind != C.AMBER
+
+
+## Something now stands where the route went (a cleared nest, a shove): find
+## the next tile of the route it can still reach and go round to it.
+func _worm_detour(e: Enemy) -> void:
+	var j := e.leg
+	while j < e.route.size() and not _worm_can(tiles[e.route[j]]):
+		j += 1
+	var goal := entrance if j >= e.route.size() else e.route[j]
+	var head := _worm_path(e.tile, goal)
+	if goal == e.tile:
+		head.append_array(e.route.slice(j + 1))
+		e.route = head
+	elif head.is_empty():
+		e.route = PackedInt32Array()
+	else:
+		head.append_array(e.route.slice(j + 1))
+		e.route = head
+	e.leg = 0
+
+
+## A bore worm's whole route, worked out when it hatches: loops round the
+## rock, each smaller and higher than the last, then up to the rig. The player
+## sees it, so devices can wait where it will pass.
+func _worm_route(from: int, laps: int, turn: int) -> PackedInt32Array:
+	var x0 := W
+	var x1 := 0
+	var y1 := 0
+	for i in N:
+		if tiles[i] != C.VOID:
+			x0 = mini(x0, i % W)
+			x1 = maxi(x1, i % W)
+			y1 = maxi(y1, i / W)
+	var cx := (x0 + x1) / 2
+	var top := entrance / W + 7
+	var rx0 := maxi(3, (x1 - x0) / 2 - 3)
+	var ry0 := maxi(3, (y1 - 3 - top) / 2)
+	# Start the first loop at the point nearest the hatching tile.
+	var fx := from % W
+	var fy := from / W
+	var a0 := 0
+	var best := BIG
+	for a in 32:
+		var dx := cx + (rx0 * COS32[a]) / 1000 - fx
+		var dy := top + ry0 + (ry0 * SIN32[a]) / 1000 - fy
+		if dx * dx + dy * dy < best:
+			best = dx * dx + dy * dy
+			a0 = a
+	var ways: Array[int] = []
+	for k in laps:
+		var rx := (rx0 * (laps + 1 - k)) / (laps + 1)
+		var ry := (ry0 * (laps + 1 - k)) / (laps + 1)
+		var cy := top + ry
+		for s in 16:
+			var a := (a0 + turn * 2 * s) & 31
+			var x := cx + (rx * COS32[a]) / 1000
+			var y := maxi(top, cy + (ry * SIN32[a]) / 1000)
+			# Pull points that fall off the rock back onto it.
+			var tries := 0
+			while tiles[y * W + x] == C.VOID and tries < 30:
+				x += signi(cx - x)
+				y += signi(cy - y)
+				tries += 1
+			ways.append(y * W + x)
+	ways.append(entrance)
+	var out := PackedInt32Array()
+	var cur := from
+	for w in ways:
+		if w == cur or not _worm_can(tiles[w]):
+			continue
+		var seg := _worm_path(cur, w)
+		if seg.is_empty():
+			continue
+		out.append_array(seg)
+		cur = w
+	return out
+
+
+## Shortest way from a to b through anything a worm can dig or walk, without
+## a; empty if there is none.
+func _worm_path(a: int, b: int) -> PackedInt32Array:
+	var from := PackedInt32Array()
+	from.resize(N)
+	from.fill(-1)
+	from[a] = a
+	var queue: Array[int] = [a]
+	var head := 0
+	while head < queue.size():
+		var t := queue[head]
+		head += 1
+		if t == b:
+			break
+		for d in 4:
+			var n := C.nb(t, d)
+			if n >= 0 and from[n] < 0 and _worm_can(tiles[n]):
+				from[n] = t
+				queue.append(n)
+	var out := PackedInt32Array()
+	if from[b] < 0:
+		return out
+	var t := b
+	while t != a:
+		out.append(t)
+		t = from[t]
+	out.reverse()
+	return out
 
 
 ## Follows a field downhill to the source tile it leads to.
@@ -2153,6 +2340,9 @@ func state_hash() -> int:
 		_mix(e.next)
 		_mix(e.prog)
 		_mix(e.hp)
+		if e.def.loop_laps > 0:
+			_mix(e.leg)
+			_mix(e.dig)
 	for b in bots:
 		_mix(b.tile)
 		_mix(b.next)
