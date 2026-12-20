@@ -17,6 +17,7 @@ const Haptics = preload("res://game/haptics.gd")
 const RunLog = preload("res://game/runlog.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
+const Contracts = preload("res://sim/contracts.gd")
 
 const INK := Color("#170d12")
 const PANEL := Color("#1d1a36")
@@ -54,6 +55,14 @@ var _over_at := -1.0
 var _overlay_kind := ""
 ## What the last run opened up, for the results card.
 var _news: Array[String] = []
+## The current run's contracts, those already met (kept even if a later loss
+## would undo them), and what the last finished run's contracts paid.
+var contracts: Array[String] = []
+var _contracts_met := {}
+var _paid: Array[Dictionary] = []
+## Amber from earlier contracts loaded into the current run, for its card.
+var _amber_brought := 0
+var _contract_check_at := 0.0
 var _pick_two := false
 var _save_at := 0.0
 var _lift_hold := -1.0
@@ -130,7 +139,18 @@ func _notification(what: int) -> void:
 
 func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary = {}) -> void:
 	world = World.new(randi() if seed_value < 0 else seed_value, asteroid, "prospector", Progress.loadout(meta), terms)
+	# Contract amber is spent by loading it into this run.
+	_amber_brought = int(meta.amber_next)
+	meta.amber_next = 0
+	# The guided first drop has no contracts.
+	contracts.clear()
+	if int(meta.runs) > 0:
+		contracts = Progress.pick_contracts(meta, asteroid)
+	_contracts_met = {}
 	_begin(int(meta.runs) == 0)
+	_save()
+	if not contracts.is_empty():
+		_show_contracts()
 
 
 ## Asteroid types that exist in this build, in drop order.
@@ -267,6 +287,13 @@ func _start_drop(seed_value: int, asteroid: String, terms: Dictionary = {}) -> v
 
 func _resume(saved: Dictionary) -> void:
 	world = World.replay(saved.cfg, saved.log, int(saved.tick))
+	contracts = []
+	for id: Variant in saved.get("contracts", []):
+		if not Contracts.find(String(id)).is_empty():
+			contracts.append(String(id))
+	_contracts_met = {}
+	for id: Variant in saved.get("met", []):
+		_contracts_met[String(id)] = true
 	_begin(false)
 	paused = true
 
@@ -298,7 +325,8 @@ func current_run() -> Variant:
 		return _saved_run
 	if screen != "play" or world.phase == "over":
 		return null
-	return {"cfg": world.config(), "log": world.history, "tick": world.tick}
+	return {"cfg": world.config(), "log": world.history, "tick": world.tick,
+		"contracts": contracts, "met": _contracts_met.keys()}
 
 
 func _cmd(c: Dictionary) -> void:
@@ -363,6 +391,9 @@ func _process(dt: float) -> void:
 		if _lift_hold >= 0.0 and _now - _lift_hold >= LIFT_HOLD:
 			_lift_hold = -1.0
 			_cmd({"k": "liftoff"})
+		if _now > _contract_check_at and w.phase == "play":
+			_contract_check_at = _now + 0.5
+			_check_contracts(true)
 		if _ptr != null and not _ptr.moved and not _ptr.fired and _now - float(_ptr.since) >= LONG_PRESS:
 			_long_press()
 	elif screen == "over":
@@ -400,6 +431,8 @@ func _finish() -> void:
 	paused = false
 	voice.stop()
 	_news = Progress.bank_run(meta, w.banked, w.result, w.hazard, w.core_cleared())
+	_check_contracts(false)
+	_paid = Progress.pay_contracts(meta, contracts.filter(func(id: String) -> bool: return _contracts_met.has(id)))
 	_saved_run = null
 	_save()
 	if not _fresh:
@@ -1218,6 +1251,8 @@ func _show_menu() -> void:
 	_card.add_child(_centered("Paused", 28))
 	var left := maxi(0, ceili(float(w.window_left) / C.TPS))
 	_card.add_child(_centered("%d:%02d left in the window. %d ore in the hold." % [left / 60, left % 60, w.hold_value()], 14, DIM))
+	for id in contracts:
+		_card.add_child(_contract_row(Contracts.find(id), _contract_status(id), {}))
 	var resume := _big_button("Resume")
 	resume.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -1324,6 +1359,14 @@ func _show_results() -> void:
 	score.add_theme_constant_override("shadow_offset_y", 4)
 	_card.add_child(score)
 	_card.add_child(_centered("ore banked", 14, DIM))
+	if not contracts.is_empty():
+		_card.add_child(_label("Contracts", 13, DIM))
+		for id in contracts:
+			var paid: Dictionary = {}
+			for p: Dictionary in _paid:
+				if p.id == id:
+					paid = p
+			_card.add_child(_contract_row(Contracts.find(id), _contract_status(id), paid))
 	if _news.has("hazard"):
 		_card.add_child(_centered("Core cleared. Hazard %d is open: %s." % [int(meta.hazard), String(Content.hazard(int(meta.hazard)).text).to_lower()], 13, ORANGE))
 	if _news.has("ice"):
@@ -1406,6 +1449,8 @@ func _show_workshop(back: Callable) -> void:
 		var name := "%s  %d/%d" % [item.name, lv, tiers.size()] if tiers.size() > 1 else String(item.name)
 		_card.add_child(_shop_row(Widgets.Icon.new(String(item.icon), 26.0), name, text, "workshop/" + String(item.id), back))
 
+	var pool := _centered("Upgrade pool: %d of %d. Contracts add the rest." % [meta.upgrades.size(), Content.upgrades.size()], 12, DIM)
+	_card.add_child(pool)
 	var done := _big_button("Back", true)
 	done.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -1459,4 +1504,89 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 			_save()
 			_show_workshop(back))
 	row.add_child(b)
+	return panel
+
+
+# ------------------------------------------------------------------ contracts
+
+## Where a contract of the current run stands. Once met it stays met, even
+## if, say, a device is lost after the second nest was cleared.
+func _contract_status(id: String) -> Dictionary:
+	var st := Contracts.status(world, Contracts.find(id))
+	if _contracts_met.has(id):
+		st.state = "done"
+	return st
+
+
+## Latches newly met contracts; with `say`, tells the player.
+func _check_contracts(say: bool) -> void:
+	for id in contracts:
+		if _contracts_met.has(id):
+			continue
+		var c := Contracts.find(id)
+		if Contracts.status(world, c).state == "done":
+			_contracts_met[id] = true
+			if say:
+				_toast_say("Contract done: %s" % Contracts.goal(c))
+				sound.cue("cleared")
+
+
+## The card at the start of a run: three optional jobs.
+func _show_contracts() -> void:
+	_open_overlay("contracts")
+	_card.add_child(_centered("Contracts", 26, YELLOW))
+	_card.add_child(_centered("Optional jobs for this drop. Do any, all or none.", 13, DIM))
+	for id in contracts:
+		_card.add_child(_contract_row(Contracts.find(id), {}, {}))
+	if _amber_brought > 0:
+		_card.add_child(_centered("Last drop's contracts paid %d amber. It is in the hold." % _amber_brought, 12, CYAN))
+	var go := _big_button("Start digging")
+	go.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_hide_overlay())
+	_card.add_child(go)
+
+
+## One contract. With a status it shows progress; with a payout, what it paid.
+func _contract_row(c: Dictionary, st: Dictionary, paid: Dictionary) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := _box(PANEL_2, 2, 12, false)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 5
+	style.content_margin_bottom = 6
+	panel.add_theme_stylebox_override("panel", style)
+	panel.set_meta("contract", c.id)
+	var words := _stack(1)
+	panel.add_child(words)
+	var who := Contracts.client(c)
+	var head := _row(6)
+	var firm := _label(String(who.firm), 12, YELLOW)
+	firm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(firm)
+	var state := String(st.get("state", ""))
+	if state != "":
+		var tag := {"done": "Done", "failed": "Missed", "ready": "On lift-off", "open": ""}[state] as String
+		if state == "open" and st.counted:
+			tag = "%d/%d" % [mini(int(st.have), int(st.need)), int(st.need)]
+		var color := {"done": CYAN, "failed": RED, "ready": YELLOW, "open": DIM}[state] as Color
+		head.add_child(_label(tag, 12, color))
+	words.add_child(head)
+	if st.is_empty():
+		var line := _label("\u201c%s\u201d" % c.line, 11, DIM)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		words.add_child(line)
+	var goal := _label(Contracts.goal(c), 14, TEXT)
+	goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(goal)
+	var pays := ""
+	if paid.has("upgrade"):
+		pays = "Paid: %s joins your upgrades" % Content.upgrade(paid.upgrade).name
+	elif paid.has("amber"):
+		pays = "Paid: %d amber at the start of the next drop" % int(paid.amber)
+	elif Contracts.pays_upgrade(c):
+		pays = "Pays: a new upgrade for your pool"
+	else:
+		pays = "Pays: %d amber at the start of the next drop" % Contracts.amber(c)
+	words.add_child(_label(pays, 11, CYAN if not paid.is_empty() else DIM))
 	return panel

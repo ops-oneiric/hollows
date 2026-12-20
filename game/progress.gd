@@ -14,8 +14,14 @@ extends RefCounted
 ##   workshop           workshop item id -> tiers bought
 ##   hazard             highest hazard level open (1 to 5)
 ##   level              hazard level picked for the next drop
+##   upgrades           upgrade ids in the pool runs draw from
+##   amber_next         amber from contracts, paid at the start of the next run
 
 const Content = preload("res://sim/content.gd")
+const Contracts = preload("res://sim/contracts.gd")
+
+## Contract amber waiting for the next run is capped here.
+const AMBER_NEXT_CAP := 6
 
 ## Hazard levels 3 to 5 belong to the $4.99 unlock. The purchase is not built
 ## yet, so the prototype owns it; the gate is in place for when it is.
@@ -39,6 +45,8 @@ static func fresh() -> Dictionary:
 		"asteroids": _strings(data().startAsteroids),
 		"workshop": {},
 		"hazard": 1, "level": 1,
+		"upgrades": _strings(data().startUpgrades),
+		"amber_next": 0,
 	}
 
 
@@ -62,6 +70,12 @@ static func read(raw: Variant) -> Dictionary:
 	elif m.runs > 0 and not m.asteroids.has("ice"):
 		# Testers from before the unlock track have flown already.
 		m.asteroids.append("ice")
+	if raw.get("upgrades") is Array:
+		Content.ensure()
+		for id: Variant in raw.upgrades:
+			if id is String and not m.upgrades.has(id) and Content._by_id.has("upgrade/" + id):
+				m.upgrades.append(id)
+	m.amber_next = clampi(int(raw.get("amber_next", 0)), 0, AMBER_NEXT_CAP)
 	m.hazard = clampi(int(raw.get("hazard", 1)), 1, 5)
 	m.level = clampi(int(raw.get("level", 1)), 1, m.hazard)
 	if raw.get("workshop") is Dictionary:
@@ -72,12 +86,70 @@ static func read(raw: Variant) -> Dictionary:
 
 ## What the next run starts with, for World.new.
 static func loadout(m: Dictionary) -> Dictionary:
-	var out := {"devices": m.devices.duplicate()}
+	var out := {"devices": m.devices.duplicate(), "upgrades": m.upgrades.duplicate()}
 	for item: Dictionary in data().workshop:
 		var level := int(m.workshop.get(item.id, 0))
 		if level > 0:
 			out[item.id] = int(item.tiers[level - 1].value)
+	var bonus := int(m.get("amber_next", 0))
+	if bonus > 0:
+		out["amber"] = int(out.get("amber", 0)) + bonus
 	return out
+
+
+## Upgrades not yet in the pool, in data order.
+static func locked_upgrades(m: Dictionary) -> Array[String]:
+	Content.ensure()
+	var out: Array[String] = []
+	for u in Content.upgrades:
+		if not m.upgrades.has(u.id):
+			out.append(u.id)
+	return out
+
+
+## Three contracts for a run on this asteroid type: from three different
+## clients, and while upgrades remain locked, at least one that pays one.
+static func pick_contracts(m: Dictionary, asteroid: String) -> Array[String]:
+	var pool: Array = Contracts.all().filter(func(c: Dictionary) -> bool: return Contracts.fits(c, asteroid))
+	pool.shuffle()
+	var out: Array[String] = []
+	var clients := {}
+	var want_upgrade := not locked_upgrades(m).is_empty()
+	if want_upgrade:
+		for c: Dictionary in pool:
+			if Contracts.pays_upgrade(c):
+				out.append(c.id)
+				clients[c.client] = true
+				break
+	for c: Dictionary in pool:
+		if out.size() >= 3:
+			break
+		if not clients.has(c.client) and not out.has(c.id):
+			out.append(c.id)
+			clients[c.client] = true
+	out.shuffle()
+	return out
+
+
+## Pays out the contracts a run completed. Upgrade rewards add a random locked
+## upgrade to the pool, or 2 amber once the pool is full; amber waits for the
+## next run. Returns one entry per contract paid: {id, upgrade} or {id, amber}.
+static func pay_contracts(m: Dictionary, done: Array) -> Array[Dictionary]:
+	var paid: Array[Dictionary] = []
+	for id: Variant in done:
+		var c := Contracts.find(String(id))
+		if c.is_empty():
+			continue
+		var locked := locked_upgrades(m)
+		if Contracts.pays_upgrade(c) and not locked.is_empty():
+			var u: String = locked[randi() % locked.size()]
+			m.upgrades.append(u)
+			paid.append({"id": c.id, "upgrade": u})
+		else:
+			var gain := Contracts.amber(c) if not Contracts.pays_upgrade(c) else 2
+			m.amber_next = mini(AMBER_NEXT_CAP, int(m.amber_next) + gain)
+			paid.append({"id": c.id, "amber": gain})
+	return paid
 
 
 static func device_price(id: String) -> int:

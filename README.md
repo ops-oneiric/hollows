@@ -39,11 +39,12 @@ godot --headless --path . --import
 ```
 project.godot  Portrait, 390 x 844 base, Compatibility renderer
 main.tscn      One node. The interface is built in code
-data/          Content as JSON: enemies, devices, upgrades, asteroid types, rigs, unlock prices
+data/          Content as JSON: enemies, devices, upgrades, asteroid types, rigs, unlock prices, hazards, contracts
 sim/           The simulation. Integer math, seeded, no nodes, no rendering
   world.gd       Run state, tick, commands, flow fields, replay
   gen.gd         Asteroid generation and validation
   bots.gd        Scripted players for the balance simulation
+  contracts.gd   Contract checks against a run's statistics
 game/          The client
   game.gd        Input, HUD, game loop, saving, the workshop card
   progress.gd    What the player keeps between runs: ore, unlocks, workshop
@@ -80,9 +81,9 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests | Seismograph, lullaby |
 | Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, Matriarch | Borer, brood guard, bore worm, rime queen |
 | Devices | All eight: sentry, arc coil, blast door, foam emitter, seismic charge, flame vent, decoy beacon, repair station. A new player has the sentry, door and charge; the other five are bought with ore | |
-| Run | Drop choice of three asteroids, lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick | Contracts, choice of rig |
-| Upgrades | 27 of 40 | The relics and a few that need unbuilt systems |
-| Meta | Ore to spend, the device, asteroid and hazard unlock tracks, the workshop (hull, power, starting amber), hazard levels 1 to 5, banked total and best haul | Rig and upgrade-pool tracks, contracts, daily asteroid, the $4.99 unlock and the looks store |
+| Run | Drop choice of three asteroids, three contracts a run, lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick | Choice of rig |
+| Upgrades | 27 of 40; a new player's pool holds 13, and contracts add the rest | The relics and a few that need unbuilt systems |
+| Meta | Ore to spend, the device, asteroid, hazard and upgrade-pool unlock tracks, the workshop (hull, power, starting amber), hazard levels 1 to 5, contracts (28 templates from six clients), banked total and best haul | The rig track, daily asteroid, the $4.99 unlock and the looks store |
 | Audio and touch | A dozen synthesized cues, each with a visual twin; haptics for drilling, a nest waking, a device under attack, hull damage and the last minute | Real sound, music |
 | First run | The five guided prompts | |
 | Playtesting | Every run recorded for replay; the Gate 1 report | Sending runs from inside the game |
@@ -144,6 +145,11 @@ These are decisions the document left open. Each is a starting point and easy to
 - **A level opens by clearing a core at the level below**, as the document says, whether the rig then lifts off or not. The drop screen has a hazard picker; levels not yet open are greyed out, with what opens the next one. Rocks show their modifiers on the drop cards, and each rock keeps the same two candidate modifiers while the player flips between levels (hazard 3 uses the first).
 - **Hazard 3 to 5 sit behind the $4.99 unlock** in the document. The purchase is not built, so the prototype owns it (`PROTOTYPE_OWNS_FULL_GAME` in `game/progress.gd`); the gate is in place.
 - **Modifiers.** Dense adds 16 to the hardness bias (about 50% more hard rock) and 30% more ore veins. Twin nests pairs the ordinary nests in generation order, shallowest first, and waking either one wakes its partner; the nests are not moved closer together. Brittle doubles a seismic charge's collapse (6 tiles). The borer half of Brittle waits for the borer. Short window and the hazard's nine minutes do not stack: the shorter wins.
+- **Contracts.** Every drop after the first offers three, from three different clients, on a card before digging starts; they are optional and need no accepting. Progress shows in the pause menu, a toast says when one is met, and the results card shows what each paid. The 28 templates and six clients are in `data/contracts.json`; the checks are in `sim/contracts.gd` and read only the run's statistics, so they never change how a run plays and the golden runs are unaffected.
+- **What contracts pay.** Fifteen templates pay an upgrade: a random one not yet in the player's pool joins it. The other thirteen pay 1 to 3 amber, loaded into the next drop (up to 6 waiting at once). While any upgrade is still locked, one of the three contracts always pays an upgrade. Once the pool is full, upgrade contracts pay 2 amber.
+- **The upgrade pool.** A new player's runs draw from 13 of the 27 upgrades (the plain stat ones: dig speed, quiet bit, armor, deep scan, haulers, overcharge, long barrels, capacitors, doors, plating, field repairs). The other 14 come from contracts. The document's split is 16 of 40.
+- **"Lift off with" means it.** Contracts about the hold, the hull or the clock count only if the rig lifts off; ejecting or being stranded misses them. Contracts about kills, digging or nests count the moment they are met and stay met, even if, say, a device is lost after the second nest falls.
+- **How often the bots meet each contract by accident** (60 seeds, all five policies, `--contracts`) runs from 0% (setting off charges, digging into a nest, gathering amber, digging blind: things the bots never do) to about 60% (no blast doors, few devices: the bots place few devices). Targets were raised where a contract paid well for something that happens anyway.
 - **A run carries its loadout and its terms.** The devices, bonuses, hazard level and modifiers a run started with are saved with its seed and log, so a saved run resumes, and a recorded run replays, with the loadout it had even after the player buys more.
 
 ## Balance, as it stands

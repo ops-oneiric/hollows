@@ -6,6 +6,7 @@ extends RefCounted
 
 const C = preload("res://sim/consts.gd")
 const World = preload("res://sim/world.gd")
+const Contracts = preload("res://sim/contracts.gd")
 
 const W := C.W
 const H := C.H
@@ -310,5 +311,15 @@ static func run_bot(seed_value: int, policy: String, asteroid: String = "iron", 
 		"hull": maxi(0, w.hull),
 		"dug": w.stat_dug,
 		"core": 1 if w.core_cleared() else 0,
+		"contracts": contracts_done(w),
 		"hash": w.state_hash(),
 	}
+
+
+## Ids of every contract this finished run would have completed.
+static func contracts_done(w: World) -> Array[String]:
+	var out: Array[String] = []
+	for c: Dictionary in Contracts.all():
+		if Contracts.fits(c, w.asteroid_id) and Contracts.status(w, c).state == "done":
+			out.append(String(c.id))
+	return out

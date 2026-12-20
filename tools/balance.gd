@@ -7,6 +7,11 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/balance.gd -- --asteroid ice
 ##   godot --headless --path . --script res://tools/balance.gd -- --hazard 4
 ##   godot --headless --path . --script res://tools/balance.gd -- --hazard 3 --mods dense,dark
+##   godot --headless --path . --script res://tools/balance.gd -- --contracts
+##
+## `--contracts` adds how often the bots complete each contract. The bots play
+## for ore, not for contracts, so read these as rates for a player who ignores
+## them: a contract nobody completes by accident is a real job.
 ##
 ## At hazard 3 and up, rocks carry modifiers. Without --mods each seed draws
 ## its own, as the drop screen would; with --mods every rock carries those.
@@ -18,6 +23,7 @@ extends SceneTree
 const Content = preload("res://sim/content.gd")
 const Bots = preload("res://sim/bots.gd")
 const Rng = preload("res://sim/rng.gd")
+const Contracts = preload("res://sim/contracts.gd")
 
 
 
@@ -87,7 +93,7 @@ func _farm(policies: Array[String], first: int, seeds: int, jobs: int, asteroid:
 		for line in FileAccess.get_file_as_string(paths[k]).split("\n", false):
 			var row: Dictionary = JSON.parse_string(line)
 			for key: String in row:
-				if row[key] is float:
+				if row[key] is float and key != "contracts":
 					row[key] = int(row[key])
 			by_policy[row.policy].append(row)
 		DirAccess.remove_absolute(paths[k])
@@ -193,5 +199,18 @@ func _init() -> void:
 		else:
 			print("No single policy leads both columns: \"%s\" survives most, \"%s\" banks most." % [
 				best_life.policy, best_ore.policy])
+	if args.has("--contracts"):
+		var all_rows: Array = []
+		for policy in policies:
+			all_rows.append_array(by_policy[policy])
+		print("\nContracts completed by the bots, all policies (%d runs):" % all_rows.size())
+		for c: Dictionary in Contracts.all():
+			if not Contracts.fits(c, asteroid):
+				continue
+			var n := 0
+			for r: Dictionary in all_rows:
+				if r.contracts.has(c.id):
+					n += 1
+			print("  %-16s%4d%%   %s" % [c.id, roundi(n * 100.0 / maxi(1, all_rows.size())), Contracts.goal(c)])
 	print("\n%.1fs" % ((Time.get_ticks_msec() - started) / 1000.0))
 	quit()

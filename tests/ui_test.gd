@@ -370,6 +370,45 @@ func _run() -> void:
 			"picking the Ice rock drops on it")
 		ok(_game._device_buttons.coil.visible and _game.world.can_use("coil"), "the bought coil is in the next run's tray")
 
+	print("contracts")
+	ok(_game._overlay_kind == "contracts" and _game.contracts.size() == 3, "a second drop opens with three contracts")
+	var rows := 0
+	for child in _game._card.get_children():
+		if child.has_meta("contract"):
+			rows += 1
+	ok(rows == 3, "each shown on the card")
+	var go := _find(_game._card, "Start digging")
+	if go != null:
+		await _press(go)
+	ok(_game._overlay_kind == "" and _game.screen == "play", "Start digging closes the card")
+	var cw = _game.world
+	ok(_game.current_run().contracts == _game.contracts, "the run in progress keeps its contracts")
+	# Meet a contract by hand: a dig count.
+	_game.contracts[0] = "big_dig"
+	cw.stat_dug = 500
+	await _wait(0.7)
+	ok(_game._contracts_met.has("big_dig"), "a met contract is noticed during the run")
+	var saved_c: Variant = JSON.parse_string(JSON.stringify(_game.current_run()))
+	_game._resume(saved_c)
+	cw = _game.world
+	ok(_game._contracts_met.has("big_dig") and _game.contracts[0] == "big_dig", "and survives a save and resume")
+	await _press(_game._actions.plan.button)
+	_game._cmd({"k": "liftoff"})
+	_advance(3000, func() -> bool: return cw.phase == "over")
+	var again2: Button = null
+	for i in 80:
+		await _wait(0.1)
+		again2 = _find(_game._card, "Drop again")
+		if again2 != null and _game._overlay.visible:
+			break
+	ok(again2 != null, "the results card appears")
+	var paid_dig: Array = _game._paid.filter(func(p: Dictionary) -> bool: return p.id == "big_dig")
+	ok(paid_dig.size() == 1 and int(paid_dig[0].get("amber", 0)) == 1, "the contract is paid")
+	ok(int(_game.meta.amber_next) >= 1, "its amber waits for the next drop")
+	var waiting := int(_game.meta.amber_next)
+	_game.new_run(77, "iron")
+	ok(_game.world.amber == waiting and int(_game.meta.amber_next) == 0, "and arrives with it (%d amber)" % waiting)
+
 	print("hazard")
 	_game.meta.hazard = 3
 	_game._show_drop()

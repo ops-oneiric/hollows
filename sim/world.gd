@@ -172,6 +172,8 @@ var rig_id: String
 var loadout: Dictionary = {}
 ## Devices this run may place. Empty: all of them.
 var allowed: Array[String] = []
+## Upgrades this run may offer. Empty: all of them.
+var upgrade_pool: Array[String] = []
 ## Hazard level, 1 to 5, and the rock's modifiers (ids in data/hazards.json).
 var hazard: int = 1
 var modifiers: Array[String] = []
@@ -242,6 +244,8 @@ var threshold_idx: int = 0
 var power_spent: int = 0
 var window_left: int
 var liftoff: int = -1
+## Ticks left in the window when lift-off began, or -1.
+var lift_left: int = -1
 var recalled: bool = false
 var scan_cd: int = 0
 var gun_cd: int = 0
@@ -281,6 +285,22 @@ var stat_dug: int = 0
 var stat_kills: int = 0
 var stat_waves: int = 0
 var stat_ore_dropped: int = 0
+# Run statistics for contracts. None of them feed back into play.
+## Enemy id -> kills.
+var kills_by: Dictionary = {}
+## Device id -> times placed.
+var placed_by: Dictionary = {}
+var devices_lost: int = 0
+var drills_lost: int = 0
+var haulers_lost: int = 0
+var amber_earned: int = 0
+## Sleeping nests the drill dug into.
+var nests_dug_into: int = 0
+## Frozen tiles the drill dug back open.
+var thawed: int = 0
+var scans_used: int = 0
+## The most devices standing at once.
+var most_devices: int = 0
 
 
 ## `p_loadout` is what the player brings from the workshop and unlocks:
@@ -299,6 +319,8 @@ func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector
 	loadout = p_loadout.duplicate(true)
 	for id: Variant in loadout.get("devices", []):
 		allowed.append(String(id))
+	for id: Variant in loadout.get("upgrades", []):
+		upgrade_pool.append(String(id))
 	mods.hull_pct += int(loadout.get("hull", 0))
 	mods.power += int(loadout.get("power", 0))
 	amber = int(loadout.get("amber", 0))
@@ -580,6 +602,8 @@ func _exec(c: Dictionary) -> void:
 			if def.kind == Content.KIND_CHARGE:
 				dev.build = maxi(1, dev.build)
 			devices.append(dev)
+			placed_by[dev_id] = int(placed_by.get(dev_id, 0)) + 1
+			most_devices = maxi(most_devices, devices.size())
 			_devices_changed()
 		"remove":
 			var tile := int(c.tile)
@@ -596,6 +620,7 @@ func _exec(c: Dictionary) -> void:
 			var center := drill().tile if drill().alive else entrance
 			var radius := (SCAN_RADIUS * mods.scan_radius_pct) / 100
 			_reveal(center, radius)
+			scans_used += 1
 			scan_cd = (SCAN_TICKS * mods.scan_cd_pct) / 100
 			if emit:
 				events.append({"e": "scan", "tile": center, "radius": radius})
@@ -607,6 +632,7 @@ func _exec(c: Dictionary) -> void:
 		"liftoff":
 			if liftoff < 0:
 				liftoff = mods.lift_ticks
+				lift_left = window_left
 				if emit:
 					events.append({"e": "liftoff"})
 
@@ -836,11 +862,14 @@ func _open_tile(i: int, by_drill: bool) -> void:
 	_reveal(i, 1)
 	if by_drill:
 		stat_dug += 1
+		if was == C.FROST:
+			thawed += 1
 		tremor += ((200 if was == C.HARD else 100) * mods.tremor_pct) / 100
 		if was == C.AMBER:
 			var nest := nests[nest_at[i]]
 			var amount := ((2 + nest.depth) * mods.amber_pct) / 100
 			amber += amount
+			amber_earned += amount
 			if emit:
 				events.append({"e": "amber", "tile": i, "amount": amount})
 		if emit:
@@ -851,6 +880,7 @@ func _open_tile(i: int, by_drill: bool) -> void:
 			if n >= 0 and tiles[n] == C.NEST:
 				var nest := nests[nest_at[n]]
 				if nest.state == DORMANT:
+					nests_dug_into += 1
 					_wake(nest, true)
 	elif emit:
 		events.append({"e": "breach", "tile": i})
@@ -1239,6 +1269,10 @@ func _make_bot(is_drill: bool) -> Bot:
 
 
 func _lose_bot(b: Bot) -> void:
+	if b.drill:
+		drills_lost += 1
+	else:
+		haulers_lost += 1
 	b.alive = false
 	b.respawn = mods.respawn_ticks
 	b.cargo = []
@@ -1638,6 +1672,7 @@ func _sweep_dead() -> void:
 			continue
 		died = true
 		stat_kills += 1
+		kills_by[e.def.id] = int(kills_by.get(e.def.id, 0)) + 1
 		if e.nest >= 0:
 			nests[e.nest].alive -= 1
 		if emit:
@@ -1657,6 +1692,7 @@ func _sweep_dead() -> void:
 	for d in devices:
 		if d.hp <= 0:
 			lost = true
+			devices_lost += 1
 			if emit:
 				events.append({"e": "devlost", "tile": d.tile})
 	if lost:
@@ -1891,7 +1927,8 @@ func _update_gun() -> void:
 func _roll_offer() -> Array[String]:
 	var pool: Array[Content.UpgradeDef] = []
 	for u in Content.upgrades:
-		if not owned.has(u.id) and (u.needs == "" or owned.has(u.needs)) and (u.device == "" or can_use(u.device)):
+		if not owned.has(u.id) and (u.needs == "" or owned.has(u.needs)) and (u.device == "" or can_use(u.device)) \
+				and (upgrade_pool.is_empty() or upgrade_pool.has(u.id)):
 			pool.append(u)
 	var out: Array[String] = []
 	while out.size() < 3 and not pool.is_empty():

@@ -69,8 +69,12 @@ func _process(dt: float) -> bool:
 				if not _game.meta.devices.has(def.id):
 					_game.meta.devices.append(def.id)
 			_game.meta.asteroids = ["iron", "ice"]
+			# Not a first drop, so the run has contracts.
+			_game.meta.runs = 1
 			_game.new_run(_seed, _asteroid)
 		2:
+			_shot("1b-contracts")
+			_game._hide_overlay()
 			w.apply({"k": "scan"})
 			w.apply({"k": "plan", "tiles": Bots.plan_tiles(w, Bots.layout("comb", w.entrance % C.W, w.entrance / C.W))})
 			_skip(600)

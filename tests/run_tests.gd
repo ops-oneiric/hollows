@@ -17,6 +17,7 @@ const Gate1 = preload("res://tools/gate1.gd")
 const RunLog = preload("res://game/runlog.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
+const Contracts = preload("res://sim/contracts.gd")
 
 const W := C.W
 const TPS := C.TPS
@@ -754,6 +755,79 @@ func test_modifiers_change_the_rock_and_the_rules() -> void:
 		if n.state != World.DORMANT:
 			woke += 1
 	eq(woke, 2, "and only the pair")
+
+
+func test_contracts_track_the_run_and_pay_out() -> void:
+	var w := World.new(11)
+	var ids := {}
+	for c: Dictionary in Contracts.all():
+		ok(not ids.has(c.id), "contract ids are unique (%s)" % c.id)
+		ids[c.id] = true
+		ok(Contracts.data().clients.has(c.client), "%s has a known client" % c.id)
+		ok(not Contracts.goal(c).contains("{"), "%s fills in its numbers" % c.id)
+		ok(Contracts.pays_upgrade(c) or Contracts.amber(c) > 0, "%s pays something" % c.id)
+		ok(["open", "ready"].has(Contracts.status(w, c).state), "%s starts open" % c.id)
+	ok(ids.size() >= 25, "about thirty templates (%d)" % ids.size())
+
+	var c_dig := Contracts.find("big_dig")
+	var c_guns := Contracts.find("no_sentries")
+	var c_blind := Contracts.find("dig_blind")
+	var c_iron := Contracts.find("iron_bank")
+	var plan := shaft(w, 8)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 25 * TPS)
+	eq(Contracts.status(w, c_dig).have, w.stat_dug, "progress counts tiles dug")
+	eq(Contracts.status(w, c_blind).state, "open", "no scan yet")
+	w.apply({"k": "scan"})
+	eq(Contracts.status(w, c_blind).state, "failed", "a scan breaks Dig blind")
+	w.apply({"k": "place", "tile": plan[4], "dev": "sentry"})
+	eq(Contracts.status(w, c_guns).state, "failed", "a sentry breaks No sentries")
+	w.hold_count[1] = 40
+	eq(Contracts.status(w, c_iron).state, "ready", "iron in the hold is ready, not done, until lift-off")
+	w.apply({"k": "liftoff"})
+	run(w, 30 * TPS)
+	eq(w.result, "lifted", "lifted off")
+	eq(Contracts.status(w, c_iron).state, "done", "and done once lifted")
+	eq(Contracts.status(w, c_dig).state, "failed", "unfinished counts fail at the end")
+
+	# Picking three for a run.
+	var m := Progress.fresh()
+	for i in 40:
+		var picked := Progress.pick_contracts(m, "iron")
+		eq(picked.size(), 3, "three contracts")
+		var clients := {}
+		var upgrade := false
+		for id in picked:
+			var c := Contracts.find(id)
+			clients[c.client] = true
+			upgrade = upgrade or Contracts.pays_upgrade(c)
+			ok(Contracts.fits(c, "iron"), "no Ice-only contract on Iron (%s)" % id)
+		eq(clients.size(), 3, "from three clients")
+		ok(upgrade, "one of them pays an upgrade while some are locked")
+
+	# Paying out.
+	var start: int = m.upgrades.size()
+	var paid := Progress.pay_contracts(m, ["shell_samples", "spit_glands", "nonsense"])
+	eq(paid.size(), 2, "unknown ids are ignored")
+	ok(paid[0].has("upgrade") and m.upgrades.has(paid[0].upgrade) and m.upgrades.size() == start + 1, "an upgrade joins the pool")
+	eq(int(m.amber_next), 2, "amber waits for the next run")
+	eq(int(Progress.loadout(m).amber), 2, "and comes with its loadout")
+	Progress.pay_contracts(m, ["big_bank", "big_bank", "big_bank", "big_bank"])
+	ok(int(m.amber_next) <= Progress.AMBER_NEXT_CAP, "waiting amber is capped")
+	while not Progress.locked_upgrades(m).is_empty():
+		m.upgrades.append(Progress.locked_upgrades(m)[0])
+	m.amber_next = 0
+	eq(Progress.pay_contracts(m, ["core_job"])[0].get("amber", 0), 2, "with the pool full an upgrade contract pays 2 amber")
+
+	# The pool limits what a run offers.
+	var pool := ["tempered_bit", "quiet_bit", "plating"]
+	var pw := World.new(5, "iron", "prospector", {"upgrades": pool})
+	for i in 20:
+		for id in pw._roll_offer():
+			ok(pool.has(id), "only pool upgrades are offered (%s)" % id)
+	var fresh := Progress.fresh()
+	eq(fresh.upgrades.size(), 13, "13 upgrades to start")
+	ok(fresh.upgrades.all(func(id: String) -> bool: return Content.upgrade(id) != null), "all real upgrades")
 
 
 func test_runs_still_match_the_recorded_hashes() -> void:
