@@ -79,7 +79,7 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Digging | Draw-to-dig with snapping, drag-back to erase, tap to cancel, magnifier above the finger | Wide bore, backfill |
 | Hauling | Haulers, loose ore, ore counts only in the hold | Conveyor, magnet, priority haul |
 | Tremor | Five thresholds, breach wakes at +50%, amber from cleared nests | Seismograph, lullaby |
-| Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, Matriarch | Borer, brood guard, bore worm, rime queen |
+| Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, borer, brood guard, Matriarch | Bore worm, rime queen |
 | Devices | All eight: sentry, arc coil, blast door, foam emitter, seismic charge, flame vent, decoy beacon, repair station. A new player has the sentry, door and charge; the other five are bought with ore | |
 | Run | Drop choice of three asteroids, three contracts a run, lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick | Choice of rig |
 | Upgrades | 27 of 40; a new player's pool holds 13, and contracts add the rest | The relics and a few that need unbuilt systems |
@@ -102,6 +102,8 @@ These are decisions the document left open. Each is a starting point and easy to
 - **When the window closes without a lift-off, the rig makes an emergency launch and keeps 25%**, the same as ejecting.
 - **Enemies do not block each other in a one-tile tunnel yet.** They overlap. Queuing matters for wide bore and is not built.
 - **Hauler stats.** One hauler carrying 5 ore at 2.5 tiles a second. The document gives no numbers.
+- **How a borer digs.** It digs across first, toward the rig's column, then straight up, so its tunnel is an L the player can read and cut. It walks any open tile on that line, chews through a device in its way, and digs rock at 1.6 seconds a tile, more for hard rock as for the drill. It never digs through a nest, amber or the rock's edge. A seismic charge on its tunnel refills the rock and shoves the borer to the nearest open tile, so it digs that stretch again; a sentry moved onto its line meets it on the way. It first appears at depth 2.
+- **How a brood guard waits.** At most one per wave, only from nests at depth 3 and below, and on top of the wave's usual budget rather than in place of attackers. It sits in its chamber and is not counted as part of the wave: the nest falls, and the next upgrade pick comes, without it. It wakes when it is hit, when a bot or device comes within two tiles or onto its chamber, or when the player digs into its chamber; a nest dug into wakes its guard at once. Awake, it hunts bots. While it sleeps it shows Z's; waking shakes the screen.
 - **Ice: what freezes.** A tunnel joined to the rig's network freezes shut after 90 seconds with nothing moving through or standing on it. The rig's entrance, nest chambers, tiles holding a device or loose ore never freeze. A frozen tile is thin ice: drawn pale, as quick to dig as regolith, and passable to no one until dug. A brood cut off by ice digs its way out, as any stranded sleeper does. Ice digs in 60% of the usual time, has a little less hard rock, and holds four nests and a core.
 - **The drop choice.** Each drop offers three rocks of the free types, at random but never all one type. A card shows the rock's outline, its type and twist, its nests, and whether its ore is lean, fair or rich for its type (each a third of rocks, measured over 600 seeds). A player's very first drop skips the choice and goes to the guided Iron rock. Leaving a saved run for a new drop gives it up only once a rock is picked.
 - **The upgrade pick waits for quiet tunnels.** Each cleared nest earns a pick, but the card opens only when no nest is awake or digging out and every sleeper is dead. Two nests cleared in one fight give two picks in a row.
@@ -144,7 +146,7 @@ These are decisions the document left open. Each is a starting point and easy to
 - **"The last two nests wake together"** is read as: the last ordinary nest to wake brings the core with it, whether a tremor threshold or the drill wakes it.
 - **A level opens by clearing a core at the level below**, as the document says, whether the rig then lifts off or not. The drop screen has a hazard picker; levels not yet open are greyed out, with what opens the next one. Rocks show their modifiers on the drop cards, and each rock keeps the same two candidate modifiers while the player flips between levels (hazard 3 uses the first).
 - **Hazard 3 to 5 sit behind the $4.99 unlock** in the document. The purchase is not built, so the prototype owns it (`PROTOTYPE_OWNS_FULL_GAME` in `game/progress.gd`); the gate is in place.
-- **Modifiers.** Dense adds 16 to the hardness bias (about 50% more hard rock) and 30% more ore veins. Twin nests pairs the ordinary nests in generation order, shallowest first, and waking either one wakes its partner; the nests are not moved closer together. Brittle doubles a seismic charge's collapse (6 tiles). The borer half of Brittle waits for the borer. Short window and the hazard's nine minutes do not stack: the shorter wins.
+- **Modifiers.** Dense adds 16 to the hardness bias (about 50% more hard rock) and 30% more ore veins. Twin nests pairs the ordinary nests in generation order, shallowest first, and waking either one wakes its partner; the nests are not moved closer together. Brittle doubles a seismic charge's collapse (6 tiles) and halves the time a borer takes to dig a tile. Short window and the hazard's nine minutes do not stack: the shorter wins.
 - **Contracts.** Every drop after the first offers three, from three different clients, on a card before digging starts; they are optional and need no accepting. Progress shows in the pause menu, a toast says when one is met, and the results card shows what each paid. The 28 templates and six clients are in `data/contracts.json`; the checks are in `sim/contracts.gd` and read only the run's statistics, so they never change how a run plays and the golden runs are unaffected.
 - **What contracts pay.** Fifteen templates pay an upgrade: a random one not yet in the player's pool joins it. The other thirteen pay 1 to 3 amber, loaded into the next drop (up to 6 waiting at once). While any upgrade is still locked, one of the three contracts always pays an upgrade. Once the pool is full, upgrade contracts pay 2 amber.
 - **The upgrade pool.** A new player's runs draw from 13 of the 27 upgrades (the plain stat ones: dig speed, quiet bit, armor, deep scan, haulers, overcharge, long barrels, capacitors, doors, plating, field repairs). The other 14 come from contracts. The document's split is 16 of 40.
@@ -209,7 +211,23 @@ Each modifier alone at hazard 3 (`--mods <id>`), lifted off and mean ore:
 | Light sleepers | 26%, 41 | 29%, 44 | 25%, 23 |
 | Twin nests | 31%, 29 | 14%, 21 | 14%, 15 |
 
+With the borer added, Brittle measures 64%, 99 for the shaft, 71%, 96 for the comb and 48%, 61 for the combination: still one of the gentler modifiers, because the bots lift off before many borers arrive.
+
 Twin nests and Light sleepers are far harsher than the rest; both make sleepers come sooner and in bigger groups. Short window is a gift to anyone who leaves early, as these bots do, because its +40% ore costs them nothing. These are the document's numbers, unchanged. The dials are in `data/hazards.json`.
+
+### After the borer and brood guard
+
+The same 100 seeds, hazard 1, lifted off and mean ore:
+
+| Policy | Iron | Ice | Iron, hazard 3 |
+| --- | --- | --- | --- |
+| Straight shaft | 77%, 108 | 79%, 73 | 45%, 82 |
+| Comb | 74%, 100 | 92%, 75 | 55%, 86 |
+| Spiral | 78%, 82 | 78%, 60 | 46%, 61 |
+| Wide loop | 76%, 70 | 60%, 41 | 50%, 54 |
+| Combination | 73%, 76 | 64%, 54 | 40%, 49 |
+
+The winding layouts gained: a borer ignores the maze but walks into the rig's gun, so it costs the rig hull instead of costing haulers and devices, and a borer's place in a wave is a place a stalker or spitter does not take. A first build that had the guard spend wave budget made waves weaker still, so the guard now comes on top. The trunk layouts are about where they were. These bots never move a sentry onto a borer's line or collapse its tunnel, so a person will meet borers with more than the rig's gun.
 
 Wave strength is set by four constants at the top of `sim/world.gd` (`WAVE_BASE` and its neighbors) and by each enemy's `cost` in `data/enemies.json`.
 

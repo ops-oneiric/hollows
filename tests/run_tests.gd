@@ -830,6 +830,120 @@ func test_contracts_track_the_run_and_pay_out() -> void:
 	ok(fresh.upgrades.all(func(id: String) -> bool: return Content.upgrade(id) != null), "all real upgrades")
 
 
+## A borer set down in the rock, away from the tunnels.
+func _borer_at(w: World, dx: int, dy: int) -> int:
+	var t := w.entrance + dy * W + dx
+	w.tiles[t] = C.OPEN
+	w.dirty_tiles = true
+	w._spawn(Content.enemy("borer"), t, -1)
+	return t
+
+
+func test_a_borer_digs_its_own_straight_tunnel_to_the_rig() -> void:
+	var w := World.new(11)
+	var start := _borer_at(w, 6, 18)
+	var row := start / W
+	var col := w.entrance % W
+	run(w, 4 * TPS)
+	ok(w.enemies[0].tile != start or w.enemies[0].dig > 0, "it starts digging")
+	var hull := w.hull
+	for i in 200:
+		run(w, TPS)
+		if w.hull < hull or w.enemies.is_empty():
+			break
+	ok(w.hull < hull, "it reaches the rig on its own tunnel")
+	for x in range(mini(col, start % W), maxi(col, start % W) + 1):
+		var t := row * W + x
+		ok(w.tiles[t] == C.OPEN or w.nest_at[t] >= 0, "across: tile %d open" % x)
+	var straight := 0
+	for y in range(w.entrance / W + 1, row):
+		if w.tiles[y * W + col] == C.OPEN:
+			straight += 1
+	ok(straight >= row - w.entrance / W - 3, "then straight up the shaft's column (%d tiles)" % straight)
+
+	# Brittle rock: twice as fast.
+	var slow := World.new(11)
+	var fast := World.new(11, "iron", "prospector", {}, {"mods": ["brittle"]})
+	_borer_at(slow, 6, 18)
+	_borer_at(fast, 6, 18)
+	run(slow, 20 * TPS)
+	run(fast, 20 * TPS)
+	# Digging takes half the time; walking does not change.
+	ok(C.manhattan(fast.enemies[0].tile, fast.entrance) < C.manhattan(slow.enemies[0].tile, slow.entrance),
+		"Brittle: further along after 20 seconds (%d vs %d tiles to go)" % [
+			C.manhattan(fast.enemies[0].tile, fast.entrance), C.manhattan(slow.enemies[0].tile, slow.entrance)])
+
+
+func test_a_brood_guard_waits_until_its_nest_is_disturbed() -> void:
+	var w := World.new(9)
+	var nest: World.Nest = null
+	for n in w.nests:
+		if not n.core and C.manhattan(n.center, w.entrance) > 15:
+			nest = n
+			break
+	w._wake(nest, false)
+	nest.queue = ["crawler", "brood_guard"]
+	nest.state = World.AWAKE
+	nest.spawn_cd = 1
+	var guard: World.Enemy = null
+	for i in 60 * TPS:
+		w.tick_once()
+		for e in w.enemies:
+			if e.def.guard:
+				guard = e
+		if w.phase == "pick":
+			break
+	ok(guard != null, "the guard came out of the queue")
+	eq(guard.nest, -1, "it is not counted in the wave")
+	eq(guard.home, nest.id, "it remembers its nest")
+	ok(not guard.roused, "and is still waiting")
+	eq(nest.state, World.CLEARED, "the nest clears once the rest of its wave is dead")
+	eq(w.phase, "pick", "and the upgrade pick does not wait for the guard")
+	ok(not w.hostiles(), "a waiting guard is not a hostile")
+	w.apply({"k": "pick", "i": 0})
+	var spot := guard.tile
+	run(w, 5 * TPS)
+	eq(guard.tile, spot, "it stays put")
+	guard.hp -= 1
+	run(w, 2)
+	ok(guard.roused and w.hostiles(), "a hit wakes it")
+
+	# Coming close wakes it too.
+	var w2 := World.new(9)
+	var shaft2 := shaft(w2, 9)
+	w2.apply({"k": "plan", "tiles": shaft2})
+	run(w2, 30 * TPS)
+	w2.apply({"k": "recall"})
+	run(w2, 15 * TPS)
+	w2._spawn(Content.enemy("brood_guard"), shaft2[8], nest.id)
+	var g2: World.Enemy = w2.enemies[w2.enemies.size() - 1]
+	w2.tick_once()
+	ok(not g2.roused, "asleep with nobody near")
+	w2.drill().tile = shaft2[6]
+	w2.tick_once()
+	ok(g2.roused, "the drill coming within 2 tiles wakes it")
+	# A nest the drill dug into wakes its guard at once.
+	var w3 := World.new(9)
+	var n3: World.Nest = w3.nests[nest.id]
+	w3._wake(n3, true)
+	w3._spawn(Content.enemy("brood_guard"), n3.center, n3.id)
+	w3.tick_once()
+	ok(w3.enemies[w3.enemies.size() - 1].roused, "a guard in a dug-into nest is awake from the start")
+
+	# One guard to a wave at most, and only from depth 3.
+	var seen := 0
+	for seed_value in range(1, 60):
+		var w4 := World.new(seed_value)
+		for n in w4.nests:
+			var wave := w4._compose_wave(n)
+			ok(wave.count("brood_guard") <= 1, "at most one guard a wave")
+			if wave.has("brood_guard"):
+				seen += 1
+				ok(n.depth >= 3, "guards only in deep nests")
+			ok(n.depth >= 2 or not wave.has("borer"), "no borers in shallow nests")
+	ok(seen > 0, "guards do turn up (%d)" % seen)
+
+
 func test_runs_still_match_the_recorded_hashes() -> void:
 	var lines := FileAccess.get_file_as_string("res://tests/golden.txt").strip_edges().split("\n")
 	ok(lines.size() >= 3, "golden file has runs")

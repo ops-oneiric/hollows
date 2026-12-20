@@ -74,6 +74,11 @@ class Enemy extends Mover:
 	var slowed: bool = false
 	## Steps taken in a straight line without turning.
 	var run: int = 0
+	## Brood guards: the nest they guard, and whether it has been disturbed.
+	var home: int = -1
+	var roused: bool = false
+	## Borers: ticks spent on the tile being dug.
+	var dig: int = 0
 	## Tick of the last attack, for drawing.
 	var acted: int = -99
 
@@ -188,6 +193,8 @@ var last_two_together := false
 var boss_hp_pct: int = 100
 ## Seismic charge collapse size as a percentage.
 var charge_pct: int = 100
+## Borer dig time as a percentage.
+var bore_pct: int = 100
 ## Twin nests: each nest's partner, or -1.
 var twin: Array[int] = []
 var asteroid: Content.AsteroidDef
@@ -383,6 +390,7 @@ func _apply_terms() -> void:
 		mods.tremor_pct += int(row.get("tremorPct", 0))
 		mods.scan_radius_pct = (mods.scan_radius_pct * int(row.get("scanRadiusPct", 100))) / 100
 		charge_pct = (charge_pct * int(row.get("chargePct", 100))) / 100
+		bore_pct = (bore_pct * int(row.get("borePct", 100))) / 100
 		var secs := int(row.get("windowSeconds", 0))
 		if secs > 0 and (window == 0 or secs < window):
 			window = secs
@@ -681,7 +689,7 @@ func tick_once() -> void:
 		return
 	# A cleared nest earns a pick, but the pick waits until the fighting is
 	# over: no nest awake or digging out, and no sleeper left in the tunnels.
-	if pending_offers > 0 and phase == "play" and enemies.is_empty() and not wave_active():
+	if pending_offers > 0 and phase == "play" and not hostiles() and not wave_active():
 		_open_offer()
 
 
@@ -1055,8 +1063,13 @@ func _compose_wave(nest: Nest) -> Array[String]:
 	var misses := 0
 	while budget > 0 and misses < 8:
 		var def := pool[rng.below(pool.size())]
-		if def.cost > budget + 1:
+		if def.cost > budget + 1 or (def.max_per_wave > 0 and out.count(def.id) >= def.max_per_wave):
 			misses += 1
+			continue
+		if def.guard:
+			# A guard stays home unless disturbed, so it rides on top of the
+			# wave instead of taking the place of attackers.
+			out.append(def.id)
 			continue
 		budget -= def.cost
 		for g in def.group:
@@ -1125,9 +1138,13 @@ func _spawn(def: Content.EnemyDef, tile: int, nest: int) -> void:
 	e.cd = def.attack_ticks
 	e.nest = nest
 	e.spawn_cd = def.spawner_ticks
+	if def.guard:
+		# A guard stays behind: the wave is over without it.
+		e.home = nest
+		e.nest = -1
 	enemies.append(e)
-	if nest >= 0:
-		nests[nest].alive += 1
+	if e.nest >= 0:
+		nests[e.nest].alive += 1
 	if emit:
 		events.append({"e": "spawn", "tile": tile, "def": def.id})
 
@@ -1512,10 +1529,26 @@ func _damage_enemy(e: Enemy, amount: int, from_tile: int) -> void:
 	e.hp -= amount
 
 
+## True while any sleeper is out hunting. A brood guard still waiting in its
+## nest does not count.
+func hostiles() -> bool:
+	for e in enemies:
+		if not e.def.guard or e.roused:
+			return true
+	return false
+
+
 func _update_enemy(e: Enemy) -> void:
 	if e.hp <= 0:
 		return
 	var def := e.def
+	if def.guard and not e.roused:
+		if not _disturbed(e):
+			e.prog = 0
+			return
+		e.roused = true
+		if emit:
+			events.append({"e": "roused", "x": pos_x(e), "y": pos_y(e)})
 	if def.spawner_ticks > 0:
 		e.spawn_cd -= 1
 		if e.spawn_cd <= 0:
@@ -1543,6 +1576,9 @@ func _update_enemy(e: Enemy) -> void:
 			break
 	if e.run >= STRAIGHT_RUN:
 		speed = (speed * (100 + STRAIGHT_BONUS)) / 100
+	if def.bore_ticks > 0:
+		_bore(e, speed)
+		return
 
 	if e.next >= 0:
 		if _door_blocks(e.next):
@@ -1632,6 +1668,92 @@ func _update_enemy(e: Enemy) -> void:
 	var was := e.dir
 	_set_next(e, n)
 	e.run = e.run + 1 if e.dir == was else 0
+
+
+## A brood guard is disturbed when it is hurt, when its nest was dug into, or
+## when a bot or device comes into its chamber or within 2 tiles of it.
+func _disturbed(e: Enemy) -> bool:
+	if e.hp < e.hp_max:
+		return true
+	var nest := nests[e.home] if e.home >= 0 else null
+	if nest != null and nest.breached:
+		return true
+	for b in bots:
+		if b.alive and (C.manhattan(b.tile, e.tile) <= 2 or (nest != null and nest_at[b.tile] == nest.id)):
+			return true
+	for d in devices:
+		if C.manhattan(d.tile, e.tile) <= 2 or (nest != null and nest_at[d.tile] == nest.id):
+			return true
+	return false
+
+
+## A borer ignores the tunnels and digs its own way to the rig: across until it
+## is under the shaft, then straight up. Open tiles on that line it walks
+## through; devices in the way it chews.
+func _bore(e: Enemy, speed: int) -> void:
+	if e.next >= 0:
+		if _door_blocks(e.next):
+			e.next = -1
+			e.prog = 0
+		elif not _step(e, speed):
+			return
+	var t := e.tile
+	if t == entrance:
+		if e.cd == 0:
+			hull -= e.def.damage
+			e.cd = e.def.attack_ticks
+			e.acted = tick
+			if emit:
+				events.append({"e": "hull", "amount": e.def.damage})
+		e.prog = 0
+		return
+	var n := _bore_next(t)
+	if n < 0:
+		e.prog = 0
+		return
+	if device_at[n] >= 0:
+		if e.cd == 0:
+			_hit_device(e, n)
+		e.prog = 0
+		return
+	if tiles[n] == OPEN:
+		e.dig = 0
+		_set_next(e, n)
+		return
+	_set_next(e, n)
+	e.next = -1  # Face the rock it is digging.
+	e.dig += 1
+	if e.dig >= (e.def.bore_ticks * BREACH_TICKS[tiles[n]] * bore_pct) / (12 * 100):
+		e.dig = 0
+		e.acted = tick
+		_open_tile(n, false)
+
+
+## The next tile on a borer's line: across toward the shaft's column, then up.
+## Sleeping nests and the void are stepped round.
+func _bore_next(t: int) -> int:
+	var tx := t % W
+	var ty := t / W
+	var ex := entrance % W
+	var ey := entrance / W
+	var order: Array[int] = []
+	if tx != ex:
+		order.append(1 if ex > tx else 3)
+	if ty != ey:
+		order.append(0 if ey < ty else 2)
+	for d in [0, 1, 3, 2]:
+		if not order.has(d):
+			order.append(d)
+	for d in order:
+		var n := C.nb(t, d)
+		if n < 0:
+			continue
+		var k := tiles[n]
+		if k == C.VOID or k == C.NEST or k == C.AMBER:
+			continue
+		if k == OPEN or C.is_solid_diggable(k) or k == C.GAS:
+			return n
+	return -1
 
 
 ## Follows a field downhill to the source tile it leads to.

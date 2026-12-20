@@ -124,7 +124,7 @@ func play(ev: Dictionary) -> void:
 			cue("ore")
 		"bank":
 			cue("bank%d" % ev.kind, "bank")
-		"wake":
+		"wake", "roused":
 			cue("wake")
 		"connect":
 			cue("connect")

@@ -29,6 +29,12 @@
   { "id": "screecher", "name": "Screecher", "health": 25, "speed": 0.9, "damage": 2, "attackSeconds": 1.0,
     "target": "rig", "tremorPerSecond": 2, "firstDepth": 3, "cost": 5, "group": 1,
     "look": { "body": "#7af7e0", "accent": "#ffffff", "segments": 3, "size": 0.66 } },
+  { "id": "borer", "name": "Borer", "health": 60, "speed": 0.8, "damage": 8, "attackSeconds": 1.0,
+    "target": "rig", "bore": { "secondsPerTile": 1.6 }, "firstDepth": 2, "cost": 5, "group": 1,
+    "look": { "body": "#3aa58c", "accent": "#ffd27a", "segments": 4, "size": 0.72 } },
+  { "id": "brood_guard", "name": "Brood guard", "health": 220, "speed": 0.9, "damage": 14, "attackSeconds": 1.2,
+    "target": "bots", "guard": true, "maxPerWave": 1, "firstDepth": 3, "cost": 6, "group": 1,
+    "look": { "body": "#0f8a74", "accent": "#ffe28a", "segments": 3, "size": 1.1 } },
   { "id": "matriarch", "name": "Matriarch", "health": 600, "speed": 0.35, "damage": 25, "attackSeconds": 1.5,
     "target": "rig", "spawner": { "spawn": "crawler", "everySeconds": 4 }, "boss": true, "firstDepth": 9, "cost": 0, "group": 1,
     "look": { "body": "#16b88f", "accent": "#b4ffe6", "segments": 7, "size": 1.5 } }

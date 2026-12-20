@@ -19,6 +19,6 @@
     { "id": "short", "name": "Short window", "text": "7 minutes instead of 10; ore worth 40% more", "windowSeconds": 420, "orePct": 40 },
     { "id": "dark", "name": "Dark", "text": "Scan radius halved", "scanRadiusPct": 50 },
     { "id": "twin", "name": "Twin nests", "text": "Nests wake in pairs", "twin": true },
-    { "id": "brittle", "name": "Brittle", "text": "Seismic charges collapse twice the area", "chargePct": 200 }
+    { "id": "brittle", "name": "Brittle", "text": "Seismic charges collapse twice the area; borers dig twice as fast", "chargePct": 200, "borePct": 50 }
   ]
 }

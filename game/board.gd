@@ -442,6 +442,12 @@ func handle(ev: Dictionary) -> void:
 			fx.label(cx, cy - 1.0, "Lit!", S.YELLOW, 0.9)
 		"burnout":
 			fx.burst(cx, cy, 8, Color("#8d7f9c"), 1.8, 0.12, 0.7)
+		"roused":
+			var rx: float = ev.x / UNIT + 0.5
+			var ry: float = ev.y / UNIT + 0.5
+			fx.shake = maxf(fx.shake, 0.4)
+			fx.ring(rx, ry, 0.4, 2.4, Color("#ffe28a"), 0.5, 0.14)
+			fx.label(rx, ry - 1.2, "!", Color("#ffe28a"), 1.0)
 		"mend":
 			var reach: float = ev.range
 			fx.ring(cx, cy, 0.3, reach + 0.5, Color("#b8ffb0"), 0.4, 0.07)
@@ -537,6 +543,7 @@ func _update_poses() -> void:
 		_poses.append({
 			"def": def, "pts": pts, "dir": Vector2(C.DX[e.dir], C.DY[e.dir]), "t": time + e.id,
 			"attack": 1.0 - age / 8.0 if age < 8 else 0.0, "hurt": trail.hurt > time, "slowed": e.slowed,
+			"asleep": def.guard and not e.roused, "boring": def.bore_ticks > 0 and e.next < 0 and e.tile != w.entrance,
 			"at": at, "hp": float(e.hp) / e.hp_max,
 		})
 	if _trails.size() > alive.size():
@@ -677,7 +684,7 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 
 	for pose in _poses:
 		var def: Content.EnemyDef = pose.def
-		S.enemy(p, def, pose.pts, pose.dir, pose.t, pose.attack, pose.hurt, pose.slowed)
+		S.enemy(p, def, pose.pts, pose.dir, pose.t, pose.attack, pose.hurt, pose.slowed, pose.asleep, pose.boring)
 		if pose.hp < 1.0:
 			var at: Vector2 = pose.at
 			_bar(p, at.x, at.y - def.size * 0.5 - 0.25, maxf(0.5, def.size), pose.hp, Color("#7dffd0"))

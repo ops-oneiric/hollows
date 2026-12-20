@@ -45,6 +45,12 @@ class EnemyDef:
 	var spawner_spawn: String
 	var spawner_ticks: int
 	var boss: bool
+	## Borers dig their own straight tunnel: ticks per tile of plain rock.
+	var bore_ticks: int
+	## Brood guards wait in their nest until it is disturbed.
+	var guard: bool
+	## At most this many in one wave; 0 for no limit.
+	var max_per_wave: int
 	var first_depth: int
 	var cost: int
 	var group: int
@@ -169,6 +175,10 @@ static func ensure() -> void:
 			d.spawner_spawn = e.spawner.spawn
 			d.spawner_ticks = C.secs(e.spawner.everySeconds)
 		d.boss = bool(e.get("boss", false))
+		if e.has("bore"):
+			d.bore_ticks = C.secs(e.bore.secondsPerTile)
+		d.guard = bool(e.get("guard", false))
+		d.max_per_wave = int(e.get("maxPerWave", 0))
 		d.first_depth = int(e.firstDepth)
 		d.cost = int(e.cost)
 		d.group = int(e.get("group", 1))

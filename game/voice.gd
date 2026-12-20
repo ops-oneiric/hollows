@@ -26,6 +26,9 @@ const LINES := {
 	"devlost": "They ate one of your devices. It was not cheap.",
 	"start_ice": "Ice rock. Digs like butter. Unused tunnels freeze over, so keep traffic moving.",
 	"freeze": "A tunnel froze shut. Nothing gets through there now. Nothing.",
+	"borer": "That one is digging its own way in. Straight at us. A sentry likes a straight line.",
+	"guard": "Something big is sitting in that nest. It has not moved. Let us keep it that way for now.",
+	"roused": "The brood guard is up. You went near its nest.",
 }
 
 ## The five prompts of the guided first drop.
@@ -97,6 +100,13 @@ func on_event(ev: Dictionary, w: World) -> void:
 			_say("collapse")
 		"devlost":
 			_say("devlost")
+		"spawn":
+			if ev.def == "borer":
+				_say("borer")
+			elif ev.def == "brood_guard":
+				_say("guard")
+		"roused":
+			_say("roused", true)
 
 
 func update(w: World, dt: float) -> void:

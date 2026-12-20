@@ -346,7 +346,10 @@ static func device_icon(p: Pen, id: String, t: float) -> void:
 # -------------------------------------------------------------------- enemies
 
 ## `pts` runs head first, then one point per body segment.
-static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: Vector2, t: float, attack: float, hurt: bool, slowed: bool) -> void:
+## `asleep`: a brood guard still waiting in its nest. `boring`: a borer at the
+## rock face, drilling.
+static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: Vector2, t: float, attack: float, hurt: bool, slowed: bool,
+		asleep: bool = false, boring: bool = false) -> void:
 	var id := def.id
 	var r := def.size * 0.5
 	var head := pts[0]
@@ -390,6 +393,30 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 				h + Vector2.from_angle(a) * r * 1.55,
 				h + Vector2.from_angle(a + 0.2) * r * 0.8,
 			]), accent, LW * 0.8)
+	if id == "borer":
+		# A spinning cone of a snout, ahead of the head.
+		var spin := t * (14.0 if boring else 3.0)
+		var tip := h + dir * (r * 1.9)
+		var base_a := h + dir * (r * 0.55) + perp * (r * 0.62)
+		var base_b := h + dir * (r * 0.55) - perp * (r * 0.62)
+		p.shape(PackedVector2Array([base_a, tip, base_b]), accent, LW * 0.8)
+		for j in 3:
+			var f := fmod(spin / TAU + j / 3.0, 1.0)
+			var a := base_a.lerp(tip, f)
+			var b := base_b.lerp(tip, f)
+			p.line(a.x, a.y, b.x, b.y, Color("#b8862f"), LW * 0.6, false)
+		if boring:
+			for j in 2:
+				var g := tip + Vector2.from_angle(t * 11.0 + j * PI) * r * 0.5
+				p.circle(g.x, g.y, r * 0.12, Color(accent, 0.8))
+	if id == "brood_guard":
+		# Heavy mandibles.
+		for s: float in [-1.0, 1.0]:
+			var a := h + perp * (r * 0.55 * s) + dir * (r * 0.5)
+			var bite := 0.25 if attack > 0.0 else 0.0
+			var b := h + perp * (r * (0.2 - bite) * s) + dir * (r * 1.45)
+			p.line(a.x, a.y, b.x, b.y, OUTLINE, LW * 2.2)
+			p.line(a.x, a.y, b.x, b.y, accent, LW * 1.1)
 	if id == "sprinter":
 		# Speed streaks.
 		for s: float in [-1.0, 1.0]:
@@ -399,7 +426,15 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 
 	p.blob(h.x, h.y, r, body)
 
-	if id == "shellback":
+	if id == "brood_guard":
+		# Plated back, ridged.
+		var plate := Pen.arc_points(h.x, h.y, r * 1.08, facing + 1.9, facing + 4.38, 12)
+		plate.append_array(Pen.arc_points(h.x, h.y, r * 0.5, facing + 4.38, facing + 1.9, 8))
+		p.shape(plate, Color("#0a5e50"))
+		for j in 3:
+			var a := facing + PI + (j - 1) * 0.6
+			p.line(h.x + cos(a) * r * 0.55, h.y + sin(a) * r * 0.55, h.x + cos(a) * r * 1.0, h.y + sin(a) * r * 1.0, accent, LW * 0.7)
+	elif id == "shellback":
 		# An armored dome over the front.
 		var dome := Pen.arc_points(h.x, h.y, r * 1.12, facing - 1.25, facing + 1.25, 10)
 		dome.append_array(Pen.arc_points(h.x, h.y, r * 0.55, facing + 1.25, facing - 1.25, 8))
@@ -417,8 +452,14 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 	# Face.
 	var er := r * (0.5 if id == "swarmling" else 0.36)
 	var f := h + dir * (r * 0.3)
-	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" else 0.0
-	if id == "swarmling" or id == "stalker":
+	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" or id == "brood_guard" else 0.0
+	if asleep:
+		# Shut eyes: a dark lid with a pale crease, no pupil.
+		var side := perp * (r * 0.42)
+		for c: Vector2 in [f + side, f - side]:
+			p.blob(c.x, c.y, er, body.darkened(0.35))
+			p.arc(c.x, c.y - er * 0.2, er * 0.75, PI * 0.15, PI * 0.85, accent, LW * 0.7)
+	elif id == "swarmling" or id == "stalker":
 		eye(p, f.x, f.y, er * (1.3 if id == "stalker" else 1.0), dir.x, dir.y, lid)
 	else:
 		var side := perp * (r * 0.42)
@@ -439,6 +480,16 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 			var a := h + perp * (r * 0.6 * s) + dir * (r * 0.6)
 			var b := h + perp * (r * 0.25 * s) + dir * (r * 1.5)
 			p.line(a.x, a.y, b.x, b.y, OUTLINE, LW)
+	if asleep:
+		# Z's above a sleeping guard.
+		for j in 2:
+			var zf := fmod(t * 0.5 + j * 0.5, 1.0)
+			var z := h + Vector2(r * (0.6 + zf * 0.4), -r * (1.0 + zf * 1.4))
+			var zs := r * (0.22 + zf * 0.12)
+			var col := Color(accent, 1.0 - zf)
+			p.line(z.x - zs, z.y - zs, z.x + zs, z.y - zs, col, LW * 0.6, false)
+			p.line(z.x + zs, z.y - zs, z.x - zs, z.y + zs, col, LW * 0.6, false)
+			p.line(z.x - zs, z.y + zs, z.x + zs, z.y + zs, col, LW * 0.6, false)
 	if slowed:
 		for j in 3:
 			p.circle(h.x + cos(j * 2.1 + t) * r * 0.8, h.y + sin(j * 2.1 + t) * r * 0.8, r * 0.22, Color(1.0, 0.97, 0.9, 0.8))
