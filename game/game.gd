@@ -121,6 +121,10 @@ var _counted := false
 ## Numbers on the results that count up, one after another.
 var _tallies: Array[Dictionary] = []
 var _tally_at := 0.0
+## When the rig last called out over ore coming in (seconds of play), and
+## the least time between two calls.
+var _called_at := -100.0
+const CALL_GAP := 4.0
 ## Drag scrolling for the help and workshop lists: where the finger went
 ## down, the list's offset then, its last speed, and whether it has moved
 ## far enough to count as a drag (a drag presses no button).
@@ -451,9 +455,22 @@ func _drain() -> void:
 		haptics.play(ev)
 		if screen == "play":
 			voice.on_event(ev, w)
+			if ev.e == "bank":
+				_rig_call()
 		if ev.e == "hull":
 			_hit_flash = 0.25
 	w.events.clear()
+
+
+## Ore in the hold: the rig squawks about it, somewhere off across the rock.
+## Never more than one call every few seconds, and not once lift-off starts.
+func _rig_call() -> void:
+	var now := board.time
+	if world.liftoff >= 0 or now - _called_at < CALL_GAP:
+		return
+	_called_at = now
+	var call := sound.rig_call()
+	board.rig_call(float(call[0]), int(call[1]))
 
 
 func _finish() -> void:

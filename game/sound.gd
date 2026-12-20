@@ -12,8 +12,17 @@ const GAIN := 3.0
 ## Least time between two plays of the same cue, in milliseconds.
 const GAPS := {"tick": 35, "dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900}
 
+## The rig's calls when ore comes in: seconds long, and how many times its
+## beak opens. They play in turn, from a shuffled bag.
+const CALLS := {
+	"call_caw": [0.32, 1], "call_caw2": [0.7, 2], "call_chirp": [0.26, 2], "call_trill": [0.38, 7],
+	"call_coo": [0.62, 2], "call_whistle": [0.5, 1], "call_squawk": [0.26, 1], "call_chitter": [0.34, 5],
+}
+
 var on := true
 var _cues := {}
+var _bag: Array[String] = []
+var _last_call := ""
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 var _last := {}
@@ -70,15 +79,41 @@ func _ready() -> void:
 		again[5] = 0.38
 		twice.append(again)
 	_cue("caw2", twice, true)
+	# The same crow, further off still, for ore coming in mid-run, and the
+	# rest of its repertoire. All of it crunched down like an old speaker.
+	_cue("call_caw", _softer(kraa, 0.7), true, true)
+	_cue("call_caw2", _softer(twice, 0.7), true, true)
+	_cue("call_chirp", [[1700, 0.07, "square", 0.05, 2600], [1800, 0.08, "square", 0.05, 2800, 0.13],
+		[3400, 0.06, "sine", 0.018, 5200, 0.0]], true, true)
+	var trill: Array = []
+	for k in 7:
+		trill.append([2300 if k % 2 == 0 else 1850, 0.045, "triangle", 0.09, 0, k * 0.052])
+	_cue("call_trill", trill, true, true)
+	_cue("call_coo", [[520, 0.24, "sine", 0.028, 470, 0.0, "swell"], [1040, 0.24, "square", 0.005, 940, 0.0, "swell"],
+		[470, 0.32, "sine", 0.028, 390, 0.3, "swell"], [940, 0.32, "square", 0.005, 780, 0.3, "swell"]], true, true)
+	_cue("call_whistle", [[1150, 0.2, "sine", 0.042, 2200, 0.0, "swell"], [2200, 0.3, "sine", 0.042, 950, 0.2, "swell"]], true, true)
+	_cue("call_squawk", [[980, 0.2, "rasp", 0.07, 620, 0.0, "swell"], [500, 0.2, "noise", 0.025, 320, 0.0, "swell"]], true, true)
+	var chitter: Array = []
+	for k in 5:
+		chitter.append([2600 - k * 220, 0.035, "square", 0.06, 2200 - k * 220, k * 0.065])
+	_cue("call_chitter", chitter, true, true)
 	# Results: a counter ticking up, a line finished, the total landing.
 	_cue("tick", [[1500, 0.022, "square", 0.022]])
 	_cue("tally", [[784, 0.09, "triangle", 0.06], [1175, 0.12, "triangle", 0.05, 0, 0.06]])
 	_cue("ding", [[988, 0.3, "triangle", 0.08], [1319, 0.5, "triangle", 0.07, 0, 0.1], [1976, 0.6, "sine", 0.03, 0, 0.18]])
 
 
+## The same tones, quieter.
+static func _softer(tones: Array, by: float) -> Array:
+	var out := tones.duplicate(true)
+	for tone: Array in out:
+		tone[3] = float(tone[3]) * by
+	return out
+
+
 ## `far` makes a cue sound distant: its highs rolled off and two faint echoes
-## behind it.
-func _cue(id: String, tones: Array, far: bool = false) -> void:
+## behind it. `robot` crunches it first: fewer samples, fewer levels.
+func _cue(id: String, tones: Array, far: bool = false, robot: bool = false) -> void:
 	var length := 0.0
 	for tone: Array in tones:
 		length = maxf(length, float(tone[1]) + (float(tone[5]) if tone.size() > 5 else 0.0))
@@ -121,6 +156,13 @@ func _cue(id: String, tones: Array, far: bool = false) -> void:
 					v = sin(phase * TAU)
 			var env := minf(1.0, f * 6.0) * pow(1.0 - f, 0.8) if swell else pow(0.0001 / vol, f)
 			samples[start + i] += v * vol * env
+	if robot:
+		# Hold every fourth sample (about 5.5 kHz) and round to 24 levels.
+		var held := 0.0
+		for i in samples.size():
+			if i % 4 == 0:
+				held = roundf(samples[i] * GAIN * 24.0) / (24.0 * GAIN)
+			samples[i] = held
 	if far:
 		# A one-pole low-pass near 900 Hz, then echoes at 110 and 230 ms.
 		var a := 1.0 - exp(-TAU * 900.0 / RATE)
@@ -158,6 +200,22 @@ func cue(id: String, gate: String = "", pitch: float = 1.0) -> void:
 	player.stream = _cues[id]
 	player.pitch_scale = pitch
 	player.play()
+
+
+## The rig's next call, in turn: plays it (unless muted) and returns its
+## [seconds, beak openings] so the rig can be drawn calling either way.
+func rig_call() -> Array:
+	if _bag.is_empty():
+		for id: String in CALLS:
+			_bag.append(id)
+		_bag.shuffle()
+		if _bag[_bag.size() - 1] == _last_call:
+			_bag.reverse()  # Never the same call twice running.
+	var id: String = _bag.pop_back()
+	_last_call = id
+	if on:
+		cue(id)
+	return CALLS[id]
 
 
 ## Plays the cue for a simulation event, if it has one.

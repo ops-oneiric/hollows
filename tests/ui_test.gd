@@ -210,6 +210,18 @@ func _run() -> void:
 	ok(_planned() >= before + 5, "dragging down from the shaft plans a tunnel (%d tiles)" % (_planned() - before))
 	ok(w.history.size() == 1 and w.history[0].c.k == "plan", "one stroke is one logged command")
 
+	# Ore coming into the hold: the rig calls out, beak open, but a second
+	# load straight after does not set it off again.
+	_game._called_at = -100.0
+	w.events.append({"e": "bank", "kind": 1})
+	await _frames(3)
+	var first: float = _game._called_at
+	ok(first > -100.0 and _game.board._call_gape(_game.board._call_at + _game.board._call_len * 0.25) > 0.3,
+		"a deposit makes the rig call out, beak open")
+	w.events.append({"e": "bank", "kind": 2})
+	await _frames(3)
+	ok(_game._called_at == first, "but not twice in a row")
+
 	# A stroke that starts in solid rock far from any tunnel is refused.
 	var count := _planned()
 	var far: Array[Vector2] = [_tile(e + 20 * C.W + 6), _tile(e + 24 * C.W + 6)]

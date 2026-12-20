@@ -399,6 +399,27 @@ func _halo_corner(p: Pen, x: float, y: float, r: float, a0: float, color: Color)
 # -------------------------------------------------------------------- effects
 
 ## Turns a simulation event into particles, rings and labels.
+## The rig calling out: when it started (board time), how long, and how many
+## times its beak opens.
+var _call_at := -100.0
+var _call_len := 1.0
+var _call_beats := 1
+
+
+func rig_call(seconds: float, beats: int) -> void:
+	_call_at = time
+	_call_len = seconds
+	_call_beats = beats
+
+
+## How wide the rig's beak is open, 0..1.
+func _call_gape(t: float) -> float:
+	var u := (t - _call_at) / _call_len
+	if u < 0.0 or u > 1.0:
+		return 0.0
+	return absf(sin(u * PI * _call_beats)) * (0.55 + 0.45 * sin(u * PI))
+
+
 func handle(ev: Dictionary) -> void:
 	var w := world
 	var pal := w.asteroid.palette
@@ -790,6 +811,7 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 		"thrust": thrust,
 		"lift": rise() if flight_kind == "rig" else 0.0,
 		"alarm": w.hull * 10 < w.hull_max * 3 and sin(t * 8.0) > 0.0,
+		"caw": _call_gape(t),
 	})
 
 	if flight_kind == "pod":
