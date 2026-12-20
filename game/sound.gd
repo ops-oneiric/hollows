@@ -56,10 +56,11 @@ func _ready() -> void:
 	_cue("engine", [[48, 3.6, "noise", 0.2, 140, 0.0, "swell"], [62, 3.4, "sawtooth", 0.07, 260, 0.0, "swell"],
 		[31, 3.0, "sine", 0.12, 45, 0.0, "swell"]])
 	_cue("pod", [[160, 1.6, "noise", 0.12, 420, 0.0, "swell"]])
-	# The rig on the home screen, squawking like a robotic crow.
-	var kraa := [[760, 0.3, "rasp", 0.1, 470, 0.0, "swell"], [1520, 0.28, "square", 0.025, 900, 0.0, "swell"],
-		[420, 0.3, "noise", 0.035, 300, 0.0, "swell"]]
-	_cue("caw", kraa)
+	# The rig on the home screen, squawking like a robotic crow somewhere off
+	# across the rock: soft, dulled and with a faint echo.
+	var kraa := [[760, 0.3, "rasp", 0.075, 470, 0.0, "swell"], [1520, 0.28, "square", 0.012, 900, 0.0, "swell"],
+		[420, 0.3, "noise", 0.022, 300, 0.0, "swell"]]
+	_cue("caw", kraa, true)
 	var twice := kraa.duplicate(true)
 	for tone: Array in kraa:
 		var again: Array = tone.duplicate()
@@ -67,17 +68,21 @@ func _ready() -> void:
 		again[4] = float(again[4]) * 0.9
 		again[5] = 0.38
 		twice.append(again)
-	_cue("caw2", twice)
+	_cue("caw2", twice, true)
 	# Results: a counter ticking up, a line finished, the total landing.
 	_cue("tick", [[1500, 0.022, "square", 0.022]])
 	_cue("tally", [[784, 0.09, "triangle", 0.06], [1175, 0.12, "triangle", 0.05, 0, 0.06]])
 	_cue("ding", [[988, 0.3, "triangle", 0.08], [1319, 0.5, "triangle", 0.07, 0, 0.1], [1976, 0.6, "sine", 0.03, 0, 0.18]])
 
 
-func _cue(id: String, tones: Array) -> void:
+## `far` makes a cue sound distant: its highs rolled off and two faint echoes
+## behind it.
+func _cue(id: String, tones: Array, far: bool = false) -> void:
 	var length := 0.0
 	for tone: Array in tones:
 		length = maxf(length, float(tone[1]) + (float(tone[5]) if tone.size() > 5 else 0.0))
+	if far:
+		length += 0.3
 	var samples := PackedFloat32Array()
 	samples.resize(int(length * RATE) + 1)
 	for tone: Array in tones:
@@ -115,6 +120,18 @@ func _cue(id: String, tones: Array) -> void:
 					v = sin(phase * TAU)
 			var env := minf(1.0, f * 6.0) * pow(1.0 - f, 0.8) if swell else pow(0.0001 / vol, f)
 			samples[start + i] += v * vol * env
+	if far:
+		# A one-pole low-pass near 900 Hz, then echoes at 110 and 230 ms.
+		var a := 1.0 - exp(-TAU * 900.0 / RATE)
+		var y := 0.0
+		for i in samples.size():
+			y += a * (samples[i] - y)
+			samples[i] = y
+		var dry := samples.duplicate()
+		for echo: Array in [[0.11, 0.3], [0.23, 0.12]]:
+			var lag := int(float(echo[0]) * RATE)
+			for i in range(lag, samples.size()):
+				samples[i] += dry[i - lag] * float(echo[1])
 	var data := PackedByteArray()
 	data.resize(samples.size() * 2)
 	for i in samples.size():

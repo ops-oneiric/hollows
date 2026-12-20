@@ -265,8 +265,6 @@ func _draw() -> void:
 
 	# The rig, parked on the surface above its shaft, killing time.
 	S.rig(p, 0.0, 0.25, _rig_pose(t))
-	if _act == "caw":
-		_caw_bubble(p, t, k)
 
 	# Darken the bottom so the buttons over it stay readable.
 	var top := size.y * 0.6
@@ -275,29 +273,6 @@ func _draw() -> void:
 		PackedVector2Array([Vector2(0, top), Vector2(size.x, top), Vector2(size.x, size.y), Vector2(0, size.y)]),
 		PackedColorArray([Color(0.03, 0.02, 0.08, 0.0), Color(0.03, 0.02, 0.08, 0.0),
 			Color(0.03, 0.02, 0.08, 0.92), Color(0.03, 0.02, 0.08, 0.92)]))
-
-
-## "CAW!" in a speech bubble off the rig's antenna, popping in with each burst.
-func _caw_bubble(p: Pen, t: float, k: float) -> void:
-	var since := t - _act_at - CAW_START
-	var length := CAW_BURST + (CAW_GAP if _double else 0.0) + 0.35
-	if since < 0.0 or since > length:
-		return
-	var text := "CAW! CAW!" if _double and since >= CAW_GAP else "CAW!"
-	var pop := 1.0 + 0.25 * exp(-fmod(since, CAW_GAP) * 14.0)
-	var fade := clampf((length - since) / 0.2, 0.0, 1.0)
-	p.push()
-	p.move(3.1, -5.0)
-	p.zoom(pop)
-	p.alpha = fade
-	var w := 2.2 + text.length() * 0.38
-	p.shape(PackedVector2Array([Vector2(-w * 0.5 + 0.3, 0.55), Vector2(-w * 0.5 + 0.9, 0.55), Vector2(-w * 0.5 - 0.35, 1.25)]),
-		Color.WHITE, 0.09)
-	p.shape(Pen.rrect(-w * 0.5, -0.65, w, 1.3, 0.55), Color.WHITE, 0.1)
-	p.fill(Pen.rrect(-w * 0.5 + 0.12, 0.42, w - 0.24, 0.12, 0.06), Color.WHITE, false)
-	p.text(0.0, 0.0, text, k * 0.78 * pop, Color("#170d12"))
-	p.alpha = 1.0
-	p.pop()
 
 
 ## How far below the shaft's foot the surface sits at column x.

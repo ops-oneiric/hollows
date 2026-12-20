@@ -14,7 +14,7 @@ Install [Godot 4.7 or later](https://godotengine.org/download) (the standard bui
 
 On a desktop the mouse stands in for the finger. Keys: `P` opens the pause menu, `Space` toggles plan pause, `1` to `8` pick a device, `S` scans, `R` recalls the drill.
 
-The game opens on a **home screen**: the rig parked on a dug-out rock, killing time between drops (every few seconds it squats, fidgets or scratches itself with a leg, and every few turns it lets out a robotic crow's caw, once or twice), with Start run (or Resume run and New drop when a run is saved), the workshop, a gear for **settings** (sound, haptics, magnifier, route flashes, a disabled Restore purchases for the coming unlock, and Reset progress behind a confirmation) and **?** for **how to play**.
+The game opens on a **home screen**: the rig parked on a dug-out rock, killing time between drops (every few seconds it squats, fidgets or scratches itself with a leg, and every few turns it lets out a robotic crow's caw, once or twice, soft and dulled with a faint echo as if from across the rock), with Start run (or Resume run and New drop when a run is saved), the workshop, a gear for **settings** (sound, haptics, magnifier, route flashes, a disabled Restore purchases for the coming unlock, and Reset progress behind a confirmation) and **?** for **how to play**.
 
 There are two kinds of pause. The **pause button** at the left of the status strip stops everything and opens a menu with the settings and Quit to home (the run is kept and can be resumed). **Plan** in the tray is the design document's plan pause: time stops, but tunnels can still be drawn and devices placed.
 
