@@ -151,18 +151,37 @@ static func _build_hull() -> void:
 
 ## The lander. (x, y) is the top center of the entrance tile.
 ## `pose` holds t, hull_frac, gun_flash, gun_angle, thrust, lift and alarm.
+## The rig. Besides the run's own pose keys, the home screen's idle antics
+## use optional ones: `squat` (0..1, the body sinks and the knees bend; a
+## little below 0 stretches up), `tilt` (radians, the body leans), `scratch`
+## (0..1, how far one leg is raised to scratch the hull), `leg` (-1 or 1,
+## which one), `rub` (the scratching stroke, -1..1), `look` (pupil offset,
+## -1..1 each way), `squint` (0..1) and `caw` (0..1, mid-squawk).
 static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	if _hull.is_empty():
 		_build_hull()
 	var t: float = pose.t
 	var thrust: float = pose.thrust
+	var squat := float(pose.get("squat", 0.0))
+	var tilt := float(pose.get("tilt", 0.0))
+	var scratch := float(pose.get("scratch", 0.0))
+	var leg := int(pose.get("leg", 1))
+	var rub := float(pose.get("rub", 0.0))
+	var caw := float(pose.get("caw", 0.0))
 	p.push()
 	p.move(x + (sin(t * 70.0) * 0.03 * thrust if thrust > 0.0 else 0.0), y - pose.lift)
-	# Legs and feet.
+	# The body hangs from the hips; it sinks and leans about a point just
+	# above the feet.
+	var drop := squat * 0.55
+	var body := Transform2D(tilt, Vector2(0, -0.6)) * Transform2D(0.0, Vector2(0, 0.6 + drop))
+	# Legs and feet. A leg raised to scratch is drawn over the hull instead.
 	for s: float in [-1.0, 1.0]:
-		p.line(s * 1.1, -1.2, s * 2.1, -0.12, OUTLINE, 0.3)
-		p.line(s * 1.1, -1.2, s * 2.1, -0.12, METAL_LIGHT, 0.14)
-		p.shape(Pen.rrect(s * 2.1 - 0.42, -0.2, 0.84, 0.22, 0.1), METAL)
+		if scratch <= 0.0 or int(s) != leg:
+			_rig_leg(p, body, s, 0.0, 0.0)
+	p.push()
+	p.move(0, -0.6)
+	p.turn(tilt)
+	p.move(0, 0.6 + drop)
 	# Thruster bells and flame.
 	for s: float in [-0.8, 0.8]:
 		if thrust > 0.0:
@@ -195,19 +214,61 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	p.path(_hull, OUTLINE, 0.13, true)
 	# The assistant's window: one big eye that watches the tunnels.
 	var blink := 0.9 if sin(t * 0.9) > 0.985 else 0.0
+	blink = maxf(blink, float(pose.get("squint", 0.0)) * 0.75)
 	var alarm: bool = pose.alarm
+	var look: Vector2 = pose.get("look", Vector2.ZERO)
 	p.blob(0, -2.45, 0.62, RED if alarm else Color("#2b2440"), 0.12)
 	p.fill(Pen.ellipse(0, -2.45, 0.4, 0.4 * (1.0 - blink)), Color("#ffe0dc") if alarm else Color("#ffe9a3"))
-	p.circle(0, -2.36, 0.17 * (1.0 - blink), OUTLINE)
-	# Antenna with a blinking light.
-	p.line(1.0, -3.3, 1.35, -4.25, OUTLINE, 0.09)
-	p.blob(1.37, -4.3, 0.15, RED if sin(t * 5.0) > 0.0 else RED_DARK, 0.07)
+	p.circle(look.x * 0.17, -2.36 + look.y * 0.12, 0.17 * (1.0 - blink), OUTLINE)
+	if caw > 0.0:
+		# A squawk: a beak under the eye, the lower half dropping open.
+		var gape := caw * 0.55
+		p.shape(PackedVector2Array([Vector2(-0.5, -1.92), Vector2(0.5, -1.92), Vector2(0.0, -1.5 + gape)]), ORANGE_DARK, 0.09)
+		p.fill(PackedVector2Array([Vector2(-0.3, -1.86), Vector2(0.3, -1.86), Vector2(0.0, -1.62 + gape * 0.85)]), OUTLINE)
+		p.shape(PackedVector2Array([Vector2(-0.55, -2.0), Vector2(0.55, -2.0), Vector2(0.0, -1.55)]), YELLOW, 0.09)
+	# Antenna with a blinking light; it whips about while the rig squawks.
+	var whip := sin(t * 38.0) * 0.35 * caw
+	var tip := Vector2(1.35 + whip, -4.25 - caw * 0.15)
+	p.line(1.0, -3.3, tip.x, tip.y, OUTLINE, 0.09)
+	var lit := sin(t * (30.0 if caw > 0.0 else 5.0)) > 0.0
+	p.blob(tip.x + 0.02, tip.y - 0.05, 0.15 + caw * 0.05, RED if lit else RED_DARK, 0.07)
 	# Damage: scorch marks as the hull drops.
 	var scorch := Color(0.09, 0.05, 0.07, 0.55)
 	if pose.hull_frac < 0.6:
 		p.circle(-1.05, -1.95, 0.22, scorch)
 	if pose.hull_frac < 0.3:
 		p.circle(1.0, -2.7, 0.3, scorch)
+	p.pop()
+	if scratch > 0.0:
+		_rig_leg(p, body, float(leg), scratch, rub)
+	p.pop()
+
+
+## One of the rig's legs, from its hip on the body to its foot. A bent leg
+## kinks its knee outward to keep its length. A raised one reaches up and
+## round to rub the hull's flank.
+static func _rig_leg(p: Pen, body: Transform2D, s: float, raised: float, rub: float) -> void:
+	var reach := Vector2(1.0, 1.08).length()
+	var hip := body * Vector2(s * 1.1, -1.2)
+	var foot := Vector2(s * 2.1, -0.12)
+	if raised > 0.0:
+		var itch := body * Vector2(s * 1.45, -2.3 + rub * 0.3)
+		foot = foot.lerp(itch, raised)
+	var d := foot - hip
+	var bend := sqrt(maxf(0.0, reach * reach - d.length_squared())) * 0.5
+	var out := Vector2(-d.y, d.x).normalized() * (bend * -s if d.y > 0.0 else bend * s * 1.6)
+	var knee := (hip + foot) * 0.5 + out
+	for pass_n in 2:
+		var color := OUTLINE if pass_n == 0 else METAL_LIGHT
+		var width := 0.3 if pass_n == 0 else 0.14
+		p.line(hip.x, hip.y, knee.x, knee.y, color, width)
+		p.line(knee.x, knee.y, foot.x, foot.y, color, width)
+	if bend > 0.05:
+		p.blob(knee.x, knee.y, 0.13, METAL, 0.06)
+	p.push()
+	p.move(foot.x, foot.y)
+	p.turn(-s * raised * 1.9)
+	p.shape(Pen.rrect(-0.42, -0.08, 0.84, 0.22, 0.1), METAL)
 	p.pop()
 
 

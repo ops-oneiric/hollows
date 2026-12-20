@@ -115,6 +115,7 @@ var _count_label: Label
 var _count_shown := -1
 var _count_at := -10.0
 var _results_due := false
+var _hud_live := true
 ## The results count up once; coming back from the workshop shows them still.
 var _counted := false
 ## Numbers on the results that count up, one after another.
@@ -473,10 +474,15 @@ func _finish() -> void:
 func _update_hud(dt: float) -> void:
 	var w := world
 	# The status strip and tray belong to a run; they fade as the rig leaves.
+	# They stay in the layout while faded: hiding them would resize the board,
+	# which rescales and repaints the rock mid-flight.
 	var hud := 1.0 if screen == "play" else 0.0
 	for part: Control in [_strip_box, _tray]:
 		part.modulate.a = move_toward(part.modulate.a, hud, dt * 3.0)
-		part.visible = part.modulate.a > 0.01
+	if (hud > 0.0) != _hud_live:
+		_hud_live = hud > 0.0
+		for part: Control in [_strip_box, _tray]:
+			_set_touchable(part, _hud_live)
 	_stage.clip_contents = board.flight < 0.0
 	_stage.visible = screen != "home"
 	_home.visible = screen == "home"
@@ -503,6 +509,10 @@ func _update_hud(dt: float) -> void:
 
 	var sel := board.selected
 	var on_device := sel >= 0 and w.device_at[sel] >= 0
+	# The remove button takes the device row's place at exactly its height, so
+	# the tray never changes size and the board never resizes and repaints.
+	if _device_row.visible and _device_row.size.y > 0.0:
+		_remove_button.custom_minimum_size.y = _device_row.size.y
 	_device_row.visible = not on_device
 	_remove_button.visible = on_device
 	if on_device:
@@ -605,6 +615,14 @@ func _update_tallies() -> void:
 		create_tween().tween_property(label, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_tallies.pop_front()
 		_tally_at = _now + 0.12
+
+
+## Lets a faded part of the interface ignore touches, or take them again.
+static func _set_touchable(node: Node, on: bool) -> void:
+	for child in node.get_children():
+		if child is BaseButton:
+			child.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+		_set_touchable(child, on)
 
 
 func _set_action(id: String, text: String, fill: float, lit: bool = false, alpha: float = 1.0) -> void:
@@ -904,7 +922,10 @@ func _build() -> void:
 	_home.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_home.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_home)
-	_home.add_child(HomeArt.new())
+	var art := HomeArt.new()
+	art.on_caw = func(double: bool) -> void:
+		sound.cue("caw2" if double else "caw")
+	_home.add_child(art)
 	_home_ui = _stack(4)
 	_home.add_child(_home_ui)
 
@@ -1365,10 +1386,6 @@ func _show_home() -> void:
 	logo.add_theme_constant_override("shadow_offset_y", 5)
 	logo.add_theme_constant_override("shadow_outline_size", 12)
 	_home_ui.add_child(logo)
-	var tagline := _centered("Every tunnel is a road.", 16, CYAN)
-	tagline.add_theme_color_override("font_outline_color", INK)
-	tagline.add_theme_constant_override("outline_size", 5)
-	_home_ui.add_child(tagline)
 
 	var room := Control.new()
 	room.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1738,7 +1755,18 @@ func _show_results() -> void:
 		sound.cue("beep")
 		_show_drop())
 	_card.add_child(again)
-	_card.add_child(_workshop_button())
+	var row := _row(8)
+	_card.add_child(row)
+	var shop := _workshop_button()
+	shop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(shop)
+	var home := _big_button("Home", true)
+	home.custom_minimum_size.x = 96
+	home.pressed.connect(func() -> void:
+		sound.cue("beep")
+		board.reset()
+		_show_home())
+	row.add_child(home)
 	_card.add_child(_centered("Total banked %d. Best haul %d. Hazard %d, seed %d." % [meta.bank, meta.best, w.hazard, w.seed_value], 12, DIM))
 	_counted = true
 

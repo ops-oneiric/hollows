@@ -56,6 +56,18 @@ func _ready() -> void:
 	_cue("engine", [[48, 3.6, "noise", 0.2, 140, 0.0, "swell"], [62, 3.4, "sawtooth", 0.07, 260, 0.0, "swell"],
 		[31, 3.0, "sine", 0.12, 45, 0.0, "swell"]])
 	_cue("pod", [[160, 1.6, "noise", 0.12, 420, 0.0, "swell"]])
+	# The rig on the home screen, squawking like a robotic crow.
+	var kraa := [[760, 0.3, "rasp", 0.1, 470, 0.0, "swell"], [1520, 0.28, "square", 0.025, 900, 0.0, "swell"],
+		[420, 0.3, "noise", 0.035, 300, 0.0, "swell"]]
+	_cue("caw", kraa)
+	var twice := kraa.duplicate(true)
+	for tone: Array in kraa:
+		var again: Array = tone.duplicate()
+		again[0] = float(again[0]) * 0.92
+		again[4] = float(again[4]) * 0.9
+		again[5] = 0.38
+		twice.append(again)
+	_cue("caw2", twice)
 	# Results: a counter ticking up, a line finished, the total landing.
 	_cue("tick", [[1500, 0.022, "square", 0.022]])
 	_cue("tally", [[784, 0.09, "triangle", 0.06], [1175, 0.12, "triangle", 0.05, 0, 0.06]])
@@ -92,6 +104,10 @@ func _cue(id: String, tones: Array) -> void:
 					v = 2.0 * phase - 1.0
 				"triangle":
 					v = 4.0 * absf(phase - 0.5) - 1.0
+				"rasp":
+					# A sawtooth chopped at 70 Hz: the robot's crow-like croak.
+					var chop := 1.0 if fmod(float(i) / RATE * 70.0, 1.0) < 0.55 else 0.25
+					v = (2.0 * phase - 1.0) * chop
 				"noise":
 					# A roar: noise shaped by a low tone.
 					v = (randf() * 2.0 - 1.0) * (0.6 + 0.4 * sin(phase * TAU))

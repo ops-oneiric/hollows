@@ -250,9 +250,13 @@ func _run() -> void:
 	ok(w.device_at[b] >= 0 and w.devices[w.device_at[b]].def.id == "door", "then tapping a tile places it")
 	ok(_game.board.armed == "", "and disarms")
 
+	var board_size: Vector2 = _game.board.size
+	var board_tile: float = _game.board.tile_px
 	await _click(_tile(a))
 	await _frames()
 	ok(_game.board.selected == a and _game._remove_button.visible, "tapping a device shows the Remove button")
+	await _frames(2)
+	ok(_game.board.size == board_size and _game.board.tile_px == board_tile, "and the board keeps its size, so the rock is not repainted")
 	await _press(_game._remove_button)
 	ok(w.device_at[a] < 0, "Remove takes the device away")
 
@@ -338,6 +342,7 @@ func _run() -> void:
 	_button(lift.get_global_rect().get_center(), false)
 	await _frames()
 	ok(w.liftoff >= 0, "holding Lift off starts the countdown")
+	var lift_size: Vector2 = _game.board.size
 	_advance(2000, func() -> bool: return w.liftoff <= 4 * C.TPS)
 	await _frames(2)
 	ok(_game._count_label.text == "4" and _game._count_label.modulate.a > 0.5, "the last five seconds are counted out")
@@ -346,7 +351,9 @@ func _run() -> void:
 	await _frames(3)
 	ok(_game.board.flight >= 0.0 and _game.board.flight_kind == "rig", "and flies off the rock")
 	await _wait(1.6)
-	ok(_game.board.cam > 5.0 and not _game._tray.visible, "the camera follows it up, and the tray fades")
+	ok(_game.board.cam > 5.0 and _game._tray.modulate.a < 0.5, "the camera follows it up, and the tray fades")
+	ok(_game._actions.scan.button.mouse_filter == Control.MOUSE_FILTER_IGNORE, "the faded tray ignores touches")
+	ok(_game.board.size == lift_size, "the board keeps its size through the flight")
 	var again: Button = null
 	for i in 80:
 		await _wait(0.1)
@@ -432,10 +439,15 @@ func _run() -> void:
 		if again2 != null and _game._overlay.visible:
 			break
 	ok(again2 != null, "the results card appears")
+	var home := _find(_game._card, "Home")
+	ok(home != null, "the results have a Home button")
 	var paid_dig: Array = _game._paid.filter(func(p: Dictionary) -> bool: return p.id == "big_dig")
 	ok(paid_dig.size() == 1 and int(paid_dig[0].get("amber", 0)) == 1, "the contract is paid")
 	ok(int(_game.meta.amber_next) >= 1, "its amber waits for the next drop")
 	var waiting := int(_game.meta.amber_next)
+	if home != null:
+		await _press(home)
+	ok(_game.screen == "home" and _game._home.visible and _game.board.cam == 0.0, "Home goes back to the home screen")
 	_game.new_run(77, "iron")
 	ok(_game.world.amber == waiting and int(_game.meta.amber_next) == 0, "and arrives with it (%d amber)" % waiting)
 
