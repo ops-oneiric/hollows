@@ -102,6 +102,7 @@ var _device_costs := {}
 var _device_buttons := {}
 var _remove_button: Button
 var _remove_words: Label
+var _remove_power: Label
 var _actions := {}
 var _overlay: Control
 var _card: VBoxContainer
@@ -318,7 +319,7 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		words.add_child(twist)
 		var ore := "lean" if rock.ore_value < def.ore_hint[0] else ("rich" if rock.ore_value >= def.ore_hint[1] else "fair")
 		var nests := "One giant nest, %d stages" % def.stages if def.stages > 1 else "%d nests and a core" % def.nests
-		var rich := _icons("%s  ·  {ore} %s" % [nests, ore], 12, CYAN, false)
+		var rich := _icons("%s  ·  {ore}%s" % [nests, ore], 12, CYAN, false)
 		rich.custom_minimum_size.x = 180
 		words.add_child(rich)
 		if not terms.mods.is_empty():
@@ -575,7 +576,8 @@ func _update_hud(dt: float) -> void:
 	_remove_button.visible = on_device
 	if on_device:
 		var d := w.devices[w.device_at[sel]]
-		_remove_words.text = "Remove %s  +%d" % [d.def.name.to_lower(), d.def.power]
+		_remove_words.text = "Remove %s  +" % d.def.name.to_lower()
+		_remove_power.text = str(d.def.power)
 	var free := w.power_total() - w.power_used()
 	for id: String in _device_buttons:
 		var b: Button = _device_buttons[id]
@@ -944,7 +946,9 @@ func _build() -> void:
 	_remove_button.custom_minimum_size.y = 62
 	_remove_button.add_theme_font_size_override("font_size", 14)
 	_style_button(_remove_button, RED)
-	_remove_words = _icon_words(_remove_button, "Remove", "power", 16.0)
+	var remove_words := _icon_words(_remove_button, "Remove  +", "power", 15.0, "")
+	_remove_words = remove_words[0]
+	_remove_power = remove_words[1]
 	_remove_button.visible = false
 	_remove_button.pressed.connect(func() -> void:
 		if board.selected >= 0:
@@ -1022,7 +1026,7 @@ func _build() -> void:
 
 
 func _stat(parent: Control, kind: String) -> Label:
-	var group := _row(4)
+	var group := _row(2)
 	group.add_child(Widgets.Icon.new(kind))
 	var label := _label("0", 15)
 	group.add_child(label)
@@ -1514,7 +1518,7 @@ func _show_home() -> void:
 	_home_art.kind = String(meta.rig)
 	var fine := "Prototype build. %s rig." % Content.rig(String(meta.rig)).name
 	if runs > 0:
-		fine = "{ore} %d banked over %d %s  ·  best haul {ore} %d" % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
+		fine = "{ore}%d banked over %d %s  ·  best haul {ore}%d" % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
 	elif _save_rejected:
 		fine = "The save file was changed outside the game, so progress starts again."
 	buttons.add_child(_icons(fine, 12, DIM))
@@ -1647,7 +1651,7 @@ func _show_help() -> void:
 		var owned: bool = meta.devices.has(def.id)
 		var about := _rich("[color=#ffd23f]%s[/color]  " % def.name)
 		about.add_image(Widgets.icon_texture("power"), 16, 16, Color.WHITE, INLINE_ALIGNMENT_CENTER)
-		about.append_text(" %d. %s%s" % [def.power, def.hint, "" if owned else " [color=#a79fc9](in the workshop)[/color]"])
+		about.append_text("%d. %s%s" % [def.power, def.hint, "" if owned else " [color=#a79fc9](in the workshop)[/color]"])
 		row.add_child(about)
 		body.add_child(row)
 	_drag_scroll(scroll, body)
@@ -1722,12 +1726,12 @@ func _rig_help() -> Array:
 	return out
 
 
-## Quantities of ore, amber and power written as "{ore} 12" in place of
-## "12 ore".
+## Quantities of ore, amber and power written as "{ore}12" in place of
+## "12 ore": the picture goes right before the number, as a currency sign.
 static func _iconize(text: String) -> String:
 	var re := RegEx.new()
 	re.compile("(\\d[\\d,]*) (ore|amber|power)\\b")
-	return re.sub(text, "{$2} $1", true)
+	return re.sub(text, "{$2}$1", true)
 
 
 ## Text with icons inline: "{ore}", "{amber}", "{power}" and "{hull}" become
@@ -1764,19 +1768,24 @@ static func set_icon_text(label: RichTextLabel, text: String, px: int, center: b
 		label.pop()
 
 
-## A wide button's words with an icon after them, centered together; the
-## label is returned so the words can change. The button's own text is empty.
-static func _icon_words(b: Button, text: String, kind: String, px: float) -> Label:
+## A button whose amount carries its picture as a currency sign: `before`
+## (may be empty), then the icon, then `amount` right against it, centered
+## together. Returns the two labels, [before, amount], so either can change.
+## The button's own text is empty.
+static func _icon_words(b: Button, before: String, kind: String, px: float, amount: String) -> Array[Label]:
 	b.text = ""
 	var middle := CenterContainer.new()
 	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(middle)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 1)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	middle.add_child(row)
-	var words := _label(text, b.get_theme_font_size("font_size"), b.get_theme_color("font_color"))
+	var size := b.get_theme_font_size("font_size")
+	var color := b.get_theme_color("font_color")
+	var words := _label(before, size, color)
+	words.visible = before != ""
 	row.add_child(words)
 	var mark := Widgets.Icon.new(kind, px)
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1784,14 +1793,9 @@ static func _icon_words(b: Button, text: String, kind: String, px: float) -> Lab
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(mark)
 	row.add_child(holder)
-	return words
-
-
-## A button showing an icon after its text, as a price does.
-static func _icon_button(b: Button, kind: String, px: int = 14) -> void:
-	b.icon = Widgets.icon_texture(kind)
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	b.add_theme_constant_override("icon_max_width", px)
+	var count := _label(amount, size, color)
+	row.add_child(count)
+	return [words, count]
 
 
 func _rich(text: String) -> RichTextLabel:
@@ -1846,7 +1850,7 @@ func _show_menu() -> void:
 	var w := world
 	_card.add_child(_centered("Paused", 28))
 	var left := maxi(0, ceili(float(w.window_left) / C.TPS))
-	_card.add_child(_icons("%d:%02d left in the window  ·  {ore} %d in the hold" % [left / 60, left % 60, w.hold_value()], 14, DIM))
+	_card.add_child(_icons("%d:%02d left in the window  ·  {ore}%d in the hold" % [left / 60, left % 60, w.hold_value()], 14, DIM))
 	for id in contracts:
 		_card.add_child(_contract_row(Contracts.find(id), _contract_status(id), {}))
 	var resume := _big_button("Resume")
@@ -1877,7 +1881,7 @@ func _show_pick() -> void:
 	var w := world
 	_open_overlay("pick")
 	_card.add_child(_centered("Wave cleared", 26))
-	_card.add_child(_icons("Pick one upgrade%s  ·  {amber} %d" % [", then a second" if _pick_two else "", w.amber], 14, DIM))
+	_card.add_child(_icons("Pick one upgrade%s  ·  {amber}%d" % [", then a second" if _pick_two else "", w.amber], 14, DIM))
 	for i in w.offer.size():
 		var u := Content.upgrade(w.offer[i])
 		var b := Button.new()
@@ -1914,14 +1918,14 @@ func _show_pick() -> void:
 		_card.add_child(b)
 	var opts := _row(8)
 	_card.add_child(opts)
-	var reroll := _option("Reroll  1", false, w.amber >= 1)
-	_icon_button(reroll, "amber")
+	var reroll := _option("", false, w.amber >= 1)
+	_icon_words(reroll, "Reroll  ", "amber", 13.0, "1")
 	reroll.pressed.connect(func() -> void:
 		_cmd({"k": "reroll"})
 		_after_pick())
 	opts.add_child(reroll)
-	var two := _option("Take two  2", _pick_two, w.amber >= 2 and w.offer.size() >= 2)
-	_icon_button(two, "amber")
+	var two := _option("", _pick_two, w.amber >= 2 and w.offer.size() >= 2)
+	_icon_words(two, "Take two  ", "amber", 13.0, "2")
 	two.pressed.connect(func() -> void:
 		_pick_two = not _pick_two
 		_after_pick())
@@ -2032,7 +2036,7 @@ func _workshop_button() -> Button:
 		b.add_theme_color_override("font_color", YELLOW)
 		b.add_theme_color_override("font_hover_color", YELLOW)
 		b.add_theme_color_override("font_pressed_color", YELLOW)
-	_icon_words(b, "Workshop  ·  %d" % int(meta.ore), "ore", 18.0)
+	_icon_words(b, "Workshop  ·  ", "ore", 16.0, "%d" % int(meta.ore))
 	var back := _show_results if screen == "over" else _show_home
 	b.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -2045,7 +2049,7 @@ func _workshop_button() -> Button:
 func _show_workshop(back: Callable) -> void:
 	_open_overlay("workshop")
 	_card.add_child(_centered("Workshop", 26, YELLOW))
-	var purse := _row(6)
+	var purse := _row(1)
 	purse.alignment = BoxContainer.ALIGNMENT_CENTER
 	purse.add_child(Widgets.Icon.new("ore", 18.0))
 	purse.add_child(_label("%d to spend" % int(meta.ore), 15, TEXT))
@@ -2150,12 +2154,11 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 		return panel
 	var afford := cost <= int(meta.ore)
 	var b := Button.new()
-	b.text = "%d" % cost
-	_icon_button(b, "ore")
 	b.custom_minimum_size = Vector2(76, 36)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.add_theme_font_size_override("font_size", 13)
 	_style_button(b, ORANGE if afford else PANEL, INK if afford else DIM, 2, 10)
+	_icon_words(b, "", "ore", 13.0, "%d" % cost)
 	b.disabled = not afford
 	b.set_meta("buy", key)
 	b.pressed.connect(func() -> void:
@@ -2203,7 +2206,7 @@ func _show_contracts() -> void:
 	for id in contracts:
 		_card.add_child(_contract_row(Contracts.find(id), {}, {}))
 	if _amber_brought > 0:
-		_card.add_child(_icons("Last drop's contracts paid {amber} %d. It is in the hold." % _amber_brought, 12, CYAN))
+		_card.add_child(_icons("Last drop's contracts paid {amber}%d. It is in the hold." % _amber_brought, 12, CYAN))
 	var go := _big_button("Start digging")
 	go.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -2245,10 +2248,10 @@ func _contract_row(c: Dictionary, st: Dictionary, paid: Dictionary) -> PanelCont
 	if paid.has("upgrade"):
 		pays = "Paid: %s joins your upgrades" % Content.upgrade(paid.upgrade).name
 	elif paid.has("amber"):
-		pays = "Paid: {amber} %d at the start of the next drop" % int(paid.amber)
+		pays = "Paid: {amber}%d at the start of the next drop" % int(paid.amber)
 	elif Contracts.pays_upgrade(c):
 		pays = "Pays: a new upgrade for your pool"
 	else:
-		pays = "Pays: {amber} %d at the start of the next drop" % Contracts.amber(c)
+		pays = "Pays: {amber}%d at the start of the next drop" % Contracts.amber(c)
 	words.add_child(_icons(pays, 11, CYAN if not paid.is_empty() else DIM, false))
 	return panel

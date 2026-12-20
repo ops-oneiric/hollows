@@ -45,8 +45,8 @@ func ring(x: float, y: float, r0: float, r1: float, color: Color, life: float = 
 	rings.append({"x": x, "y": y, "r0": r0, "r1": r1, "life": life, "max": life, "color": color, "w": w})
 
 
-## A floating label. With `icon` ("ore", "amber", ...) the picture follows
-## the text, as a quantity reads elsewhere in the game.
+## A floating label. With `icon` ("ore", "amber", ...) the picture goes
+## before the number, as a quantity reads elsewhere in the game.
 func label(x: float, y: float, text: String, color: Color, size: float = 0.9, life: float = 1.1, icon: String = "") -> void:
 	labels.append({"x": x, "y": y, "text": text, "life": life, "max": life, "color": color, "size": size, "icon": icon})
 
@@ -98,9 +98,23 @@ func draw_labels(p: Pen, min_px: float) -> void:
 		if l.icon == "":
 			p.text(l.x, l.y, l.text, size, l.color, size * 0.28)
 			continue
-		var text_w: float = p.font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(size)).x / p.k
-		var icon_w := size * 1.1 / p.k
-		var total := text_w + icon_w * 1.1
-		p.text(l.x - total * 0.5 + text_w * 0.5, l.y, l.text, size, l.color, size * 0.28)
-		p.image(l.x + total * 0.5 - icon_w * 0.5, l.y, Widgets.icon_texture(l.icon), size * 1.1)
+		# The picture goes right before the number, as a currency sign: "+",
+		# then the icon, then the amount.
+		var text: String = l.text
+		var sign := ""
+		if text.begins_with("+") or text.begins_with("-"):
+			sign = text.substr(0, 1)
+			text = text.substr(1)
+		var sign_w: float = p.font.get_string_size(sign, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(size)).x / p.k if sign != "" else 0.0
+		var text_w: float = p.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(size)).x / p.k
+		# The picture has a clear margin of its own, so it sits a little into
+		# the sign's space and takes less room than it is drawn.
+		var icon_w := size * 0.9 / p.k
+		var tuck := size * 0.12 / p.k if sign != "" else 0.0
+		var left: float = l.x - (sign_w - tuck + icon_w + text_w) * 0.5
+		if sign != "":
+			p.text(left + sign_w * 0.5, l.y, sign, size, l.color, size * 0.28)
+		left += sign_w - tuck
+		p.image(left + icon_w * 0.5, l.y, Widgets.icon_texture(l.icon), size * 1.1)
+		p.text(left + icon_w + text_w * 0.5, l.y, text, size, l.color, size * 0.28)
 	p.alpha = 1.0
