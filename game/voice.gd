@@ -37,6 +37,7 @@ const LINES := {
 	"hive_last": "Last stage. Whatever runs that hive is coming out.",
 	"hive_rest": "The hive is settling. It will not stay settled.",
 	"start_hollow": "Hollow rock. The caverns already join every nest. Less digging, more company.",
+	"queen": "Rime queen. Every tunnel she walks freezes shut behind her. Give everything down there a second way home.",
 	"worm": "Bore worm. It loops before it comes for us. The pink line is where it is going. Be there first.",
 }
 
@@ -92,7 +93,8 @@ func on_event(ev: Dictionary, w: World) -> void:
 		"bank":
 			_say("first_ore")
 		"freeze":
-			_say("freeze")
+			if not ev.get("rime", false):
+				_say("freeze")
 		"wake":
 			var stages := int(ev.get("stages", 1))
 			if stages > 1:
@@ -129,6 +131,8 @@ func on_event(ev: Dictionary, w: World) -> void:
 				_say("guard")
 			elif ev.def == "bore_worm":
 				_say("worm")
+			elif ev.def == "rime_queen":
+				_say("queen")
 		"roused":
 			_say("roused", true)
 

@@ -223,10 +223,12 @@ func _run() -> void:
 	ok(_game._called_at == first, "but not twice in a row")
 
 	# A stroke that starts in solid rock far from any tunnel is refused.
+	# (The drill may finish a planned tile meanwhile, so count commands.)
 	var count := _planned()
+	var sent: int = w.history.size()
 	var far: Array[Vector2] = [_tile(e + 20 * C.W + 6), _tile(e + 24 * C.W + 6)]
 	await _drag(far)
-	ok(_planned() == count, "a stroke that starts in solid rock is ignored")
+	ok(w.history.size() == sent and _planned() <= count, "a stroke that starts in solid rock is ignored")
 
 	print("speed and pause")
 	await _press(_game._actions.speed.button)

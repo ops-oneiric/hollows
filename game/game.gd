@@ -1550,6 +1550,7 @@ func _show_help() -> void:
 			"Sleepers walk only where you dug, so your tunnels are their roads. Make the roads long, and make them pass your devices.",
 			"Borers dig their own way in. A brood guard stays in its nest unless you go near it.",
 			"The core holds the boss. On a Hollow rock it is a [color=#ff8cc6]bore worm[/color]: it digs wide loops before it comes up, and a pink line shows its way. Put devices on that line.",
+			"On an [color=#cfe4ff]Ice[/color] rock it is the [color=#8af7ea]rime queen[/color]: every tunnel she walks freezes shut behind her. Bots cut off from the rig are lost, so give your far tunnels a second way back.",
 			"On a [color=#ff8a4a]Lava[/color] rock, scan before you dig. Opening a lava pocket floods a few tiles of tunnel below it: loose ore there is lost, a bot there is lost, sleepers there burn. The lava cools after 12 seconds.",
 			"A [color=#ffd27a]Hive[/color] rock has one giant nest. It wakes a stage at every tremor mark and goes back to sleep when that brood is dead; its boss comes out in the last stage.",
 		]],

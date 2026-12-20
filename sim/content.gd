@@ -53,6 +53,9 @@ class EnemyDef:
 	var loop_laps: int
 	## Brood guards wait in their nest until it is disturbed.
 	var guard: bool
+	## The rime queen: each tile she walks off freezes shut this many ticks
+	## later. 0 for everyone else.
+	var rime_ticks: int
 	## At most this many in one wave; 0 for no limit.
 	var max_per_wave: int
 	var first_depth: int
@@ -201,6 +204,8 @@ static func ensure() -> void:
 			d.loop_ticks = C.secs(e.loop.secondsPerTile)
 			d.loop_laps = int(e.loop.laps)
 		d.guard = bool(e.get("guard", false))
+		if e.has("rime"):
+			d.rime_ticks = C.secs(e.rime.freezeSeconds)
 		d.max_per_wave = int(e.get("maxPerWave", 0))
 		d.first_depth = int(e.firstDepth)
 		d.cost = int(e.cost)

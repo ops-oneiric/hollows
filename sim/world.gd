@@ -304,6 +304,10 @@ var flows: Array[Flow] = []
 var hot: Array[int] = []
 var hot_left: PackedInt32Array
 var lava_bursts: int = 0
+## The rime queen's trail: pairs of (tile she left, tick it freezes), and how
+## many tiles it has frozen shut so far.
+var rime: Array[int] = []
+var rime_frozen: int = 0
 var ore_burned: int = 0
 var waves_woken: int = 0
 var next_id: int = 1
@@ -702,12 +706,19 @@ func tick_once() -> void:
 	# A spawner adds to the list mid-loop; the newcomers act this tick too.
 	var i := 0
 	while i < enemies.size():
-		_update_enemy(enemies[i])
+		var en := enemies[i]
+		var was := en.tile
+		_update_enemy(en)
+		if en.tile != was and en.def.rime_ticks > 0:
+			rime.append(was)
+			rime.append(tick + en.def.rime_ticks)
 		i += 1
 	_update_devices()
 	_update_gun()
 	if not flows.is_empty() or not hot.is_empty():
 		_update_lava()
+	if not rime.is_empty():
+		_update_rime()
 	_sweep_dead()
 	if tick % TPS == 0:
 		if asteroid.refreeze_ticks > 0:
@@ -1415,6 +1426,50 @@ func _refreeze() -> void:
 	gfx += 1
 	if emit:
 		events.append({"e": "freeze", "tiles": frozen})
+
+
+## The rime queen's trail freezes shut behind her: a tunnel she walked
+## down is closed to bots and sleepers alike until it is dug again. A tile
+## waits while anything stands on it; one with a device, loose ore or a nest
+## never freezes, nor the rig's pad and the tiles touching it: every way in
+## passes those, so two routes to the rig would not help if they froze.
+func _update_rime() -> void:
+	var keep: Array[int] = []
+	var frozen: Array[int] = []
+	var k := 0
+	while k < rime.size():
+		var t := rime[k]
+		var due := rime[k + 1]
+		k += 2
+		if tiles[t] != OPEN or C.manhattan(t, entrance) <= 1 or nest_at[t] >= 0 or device_at[t] >= 0 or loose[t] != 0:
+			continue
+		if due > tick or _occupied(t) or frozen.has(t):
+			if not frozen.has(t):
+				keep.append(t)
+				keep.append(due)
+			continue
+		frozen.append(t)
+	rime = keep
+	if frozen.is_empty():
+		return
+	for t in frozen:
+		tiles[t] = C.FROST
+	rime_frozen += frozen.size()
+	dirty_tiles = true
+	gfx += 1
+	if emit:
+		events.append({"e": "freeze", "tiles": frozen, "rime": true})
+
+
+## True while a bot or a sleeper stands on a tile or is stepping onto it.
+func _occupied(t: int) -> bool:
+	for b in bots:
+		if b.alive and (b.tile == t or b.next == t):
+			return true
+	for e in enemies:
+		if e.hp > 0 and (e.tile == t or e.next == t):
+			return true
+	return false
 
 
 func _rescue_stranded() -> void:
@@ -2490,6 +2545,9 @@ func state_hash() -> int:
 	_mix(window_left)
 	_mix(power_spent)
 	_mix(plan.size())
+	if rime_frozen > 0 or not rime.is_empty():
+		_mix(rime_frozen)
+		_mix(rime.size())
 	if lava_bursts > 0:
 		_mix(lava_bursts)
 		_mix(hot.size())

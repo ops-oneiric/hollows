@@ -489,6 +489,11 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 				h + Vector2.from_angle(a) * r * 1.55,
 				h + Vector2.from_angle(a + 0.2) * r * 0.8,
 			]), accent, LW * 0.8)
+	if id == "rime_queen":
+		# Frost glittering round her as she goes.
+		for j in 5:
+			var g := h + Vector2.from_angle(t * 1.3 + j * TAU / 5.0) * (r * (1.6 + 0.25 * sin(t * 2.0 + j)))
+			p.circle(g.x, g.y, r * 0.07 * (1.2 + sin(t * 7.0 + j * 2.1)), Color(1.0, 1.0, 1.0, 0.85))
 	if id == "borer":
 		# A spinning cone of a snout, ahead of the head.
 		var spin := t * (14.0 if boring else 3.0)
@@ -536,6 +541,17 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 
 	p.blob(h.x, h.y, r, body)
 
+	if id == "rime_queen":
+		# A crown of ice crystals over the back of her head, tallest in the
+		# middle, so she stands out from her brood.
+		for j in range(-3, 4):
+			var a := facing + PI + j * 0.36
+			var out := Vector2.from_angle(a)
+			var side := Vector2(-out.y, out.x) * (r * 0.16)
+			var base := h + out * (r * 0.35)
+			var tip := h + out * (r * (1.75 - absf(j) * 0.2))
+			p.shape(PackedVector2Array([base + side, tip, base - side]), Color("#f2fdff"), LW * 0.7)
+			p.line(base.x, base.y, tip.x, tip.y, Color("#8fd0ff"), LW * 0.45, false)
 	if id == "brood_guard":
 		# Plated back, ridged.
 		var plate := Pen.arc_points(h.x, h.y, r * 1.08, facing + 1.9, facing + 4.38, 12)
@@ -562,7 +578,7 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 	# Face.
 	var er := r * (0.5 if id == "swarmling" else 0.36)
 	var f := h + dir * (r * 0.3)
-	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" or id == "brood_guard" or worm else 0.0
+	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" or id == "rime_queen" or id == "brood_guard" or worm else 0.0
 	if asleep:
 		# Shut eyes: a dark lid with a pale crease, no pupil.
 		var side := perp * (r * 0.42)

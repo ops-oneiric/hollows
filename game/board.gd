@@ -547,6 +547,9 @@ func handle(ev: Dictionary) -> void:
 		"freeze":
 			for t: int in ev.tiles:
 				fx.burst(t % W + 0.5, t / W + 0.5, 3, Color("#eaf4ff"), 1.2, 0.1, 0.6)
+				if ev.get("rime", false):
+					# The queen's trail sealing: a crackle of ice across the tunnel.
+					fx.ring(t % W + 0.5, t / W + 0.5, 0.2, 0.9, Color("#bff4ff"), 0.35, 0.07)
 		"devlost", "botlost":
 			fx.burst(cx, cy, 12, S.ORANGE, 3.5, 0.13)
 			fx.ring(cx, cy, 0.3, 1.5, S.YELLOW, 0.4, 0.12)

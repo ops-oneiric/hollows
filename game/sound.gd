@@ -10,7 +10,7 @@ const VOICES := 10
 ## Overall loudness of the placeholder cues.
 const GAIN := 3.0
 ## Least time between two plays of the same cue, in milliseconds.
-const GAPS := {"tick": 35, "dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900}
+const GAPS := {"tick": 35, "dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 500}
 
 ## The rig's calls when ore comes in: seconds long, and how many times its
 ## beak opens. They play in turn, from a shuffled bag.
@@ -247,7 +247,7 @@ func play(ev: Dictionary) -> void:
 		"mend":
 			cue("mend", "mend")
 		"freeze":
-			cue("freeze")
+			cue("freeze", "freeze")
 		"die":
 			cue("die", "die")
 		"hull":

@@ -1010,6 +1010,83 @@ func test_hollow_caverns_link_every_nest_and_show_from_the_start() -> void:
 	eq(hidden, 0, "the caverns show from the start")
 
 
+func test_the_rime_queen_freezes_the_tunnel_shut_behind_her() -> void:
+	eq(Content.asteroid("ice").boss, "rime_queen", "the rime queen is the Ice core's boss")
+	var w := World.new(11, "ice")
+	# One straight shaft, with a sentry partway down and a hauler parked at
+	# the bottom, below where she comes in.
+	var tunnel := shaft(w, 16)
+	for t in tunnel:
+		w.tiles[t] = C.OPEN
+	w.tiles[w.entrance + W] = C.OPEN
+	w.dirty_tiles = true
+	w.tick_once()
+	w.apply({"k": "place", "tile": tunnel[6], "dev": "sentry"})
+	var hauler: World.Bot = null
+	for b in w.bots:
+		if not b.drill:
+			hauler = b
+	for b in w.bots:
+		if b != hauler:
+			b.alive = false
+			b.respawn = 99999
+	hauler.tile = tunnel[15]
+	hauler.next = -1
+	hauler.home = false
+	hauler.wait = 99999
+	w._spawn(Content.enemy("rime_queen"), tunnel[13], -1)
+	var queen := w.enemies[0]
+	var lost := w.haulers_lost
+	run(w, 25 * TPS)
+	ok(C.manhattan(queen.tile, w.entrance) < 10, "she climbs toward the rig (%d tiles to go)" % C.manhattan(queen.tile, w.entrance))
+	var frozen := 0
+	for k in range(7, 14):
+		if tunnel[k] / W > queen.tile / W + 1 and w.tiles[tunnel[k]] == C.FROST:
+			frozen += 1
+	ok(frozen >= 4, "the shaft behind her froze shut (%d tiles)" % frozen)
+	eq(w.tiles[tunnel[6]], C.OPEN, "but not the tile with the sentry on it")
+	ok(w.rime_frozen >= frozen, "and the rock counts it")
+	for k in range(0, 5):
+		if tunnel[k] / W < queen.tile / W:
+			eq(w.tiles[tunnel[k]], C.OPEN, "the shaft ahead of her stays open (%d)" % k)
+	eq(w.haulers_lost, lost + 1, "a hauler below her, now cut off from the rig, is lost")
+
+	# With a second way round, nothing below her is cut off.
+	var loop := World.new(11, "ice")
+	var main := shaft(loop, 16)
+	for t in main:
+		loop.tiles[t] = C.OPEN
+	loop.tiles[loop.entrance + W] = C.OPEN
+	# A parallel shaft two columns over, joined at the top and the bottom.
+	for y in range(1, 18):
+		loop.tiles[loop.entrance + y * W + 2] = C.OPEN
+	for x in range(0, 3):
+		loop.tiles[loop.entrance + W + x] = C.OPEN
+		loop.tiles[loop.entrance + 17 * W + x] = C.OPEN
+	loop.dirty_tiles = true
+	loop.tick_once()
+	var h2: World.Bot = null
+	for b in loop.bots:
+		if not b.drill:
+			h2 = b
+	for b in loop.bots:
+		if b != h2:
+			b.alive = false
+			b.respawn = 99999
+	h2.tile = main[15]
+	h2.next = -1
+	h2.home = false
+	h2.wait = 99999
+	# She comes up the main shaft from below the hauler's row, so the tile
+	# between them freezes too.
+	loop._spawn(Content.enemy("rime_queen"), main[13], -1)
+	var lost2 := loop.haulers_lost
+	run(loop, 25 * TPS)
+	ok(loop.rime_frozen > 0, "she froze the main shaft behind her")
+	eq(loop.haulers_lost, lost2, "the hauler still has a way home round the loop")
+	eq(loop.tiles[loop.entrance + W], C.OPEN, "the tile under the rig, where every route meets, never freezes")
+
+
 func _worm(w: World) -> World.Enemy:
 	var core: World.Nest = null
 	for n in w.nests:
