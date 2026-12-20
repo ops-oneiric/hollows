@@ -874,6 +874,38 @@ func test_a_borer_digs_its_own_straight_tunnel_to_the_rig() -> void:
 			C.manhattan(fast.enemies[0].tile, fast.entrance), C.manhattan(slow.enemies[0].tile, slow.entrance)])
 
 
+## A sleeping nest on the shaft's column, right above a borer, used to make
+## it step aside and straight back for ever.
+func test_a_borer_goes_round_a_nest_on_its_line() -> void:
+	var w := World.new(11)
+	var start := _borer_at(w, 1, 18)
+	var col := w.entrance % W
+	var row := start / W
+	for y in range(row - 4, row - 1):
+		for x in range(col - 1, col + 2):
+			w.tiles[y * W + x] = C.NEST
+	w.dirty_tiles = true
+	var hull := w.hull
+	var seen := {}
+	var last := start
+	var back := 0
+	var closest := C.manhattan(start, w.entrance)
+	for i in 300 * TPS:
+		w.tick_once()
+		if w.hull < hull or w.enemies.is_empty():
+			break
+		var t := w.enemies[0].tile
+		closest = mini(closest, C.manhattan(t, w.entrance))
+		if t != last:
+			if seen.has(t):
+				back += 1
+			seen[last] = true
+			last = t
+	eq(back, 0, "it never walks back onto a tile it left")
+	# At the rig it bites the hull, unless the rig's gun gets it first.
+	ok(closest <= 2, "it goes round the nest and reaches the rig (%d tiles short)" % closest)
+
+
 func test_a_brood_guard_waits_until_its_nest_is_disturbed() -> void:
 	var w := World.new(9)
 	var nest: World.Nest = null

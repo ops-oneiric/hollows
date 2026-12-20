@@ -1870,7 +1870,7 @@ func _bore(e: Enemy, speed: int) -> void:
 				events.append({"e": "hull", "amount": e.def.damage})
 		e.prog = 0
 		return
-	var n := _bore_next(t)
+	var n := _bore_step(e)
 	if n < 0:
 		e.prog = 0
 		return
@@ -1892,9 +1892,31 @@ func _bore(e: Enemy, speed: int) -> void:
 		_open_tile(n, false)
 
 
-## The next tile on a borer's line: across toward the shaft's column, then up.
-## Sleeping nests and the void are stepped round.
-func _bore_next(t: int) -> int:
+## The tile a borer heads for next. On its line it goes across toward the
+## shaft's column, then up, and every step brings it closer. Once something
+## it cannot dig through stands on that line (a sleeping nest, the void, lava)
+## it works out a way round to the rig and keeps to it, so it never steps
+## aside and straight back.
+func _bore_step(e: Enemy) -> int:
+	var t := e.tile
+	if e.leg < e.route.size() and e.route[e.leg] == t:
+		e.leg += 1
+	if e.leg < e.route.size():
+		var n := e.route[e.leg]
+		if C.manhattan(n, t) == 1 and _worm_can(tiles[n]):
+			return n
+	elif e.route.is_empty():
+		var n := _bore_line(t)
+		if n >= 0:
+			return n
+	# Off the line, or the way round was cut: find a new way round.
+	e.route = _worm_path(t, entrance)
+	e.leg = 0
+	return e.route[0] if not e.route.is_empty() else -1
+
+
+## The next tile on a borer's line, or -1 if the line is blocked.
+func _bore_line(t: int) -> int:
 	var tx := t % W
 	var ty := t / W
 	var ex := entrance % W
@@ -1904,17 +1926,9 @@ func _bore_next(t: int) -> int:
 		order.append(1 if ex > tx else 3)
 	if ty != ey:
 		order.append(0 if ey < ty else 2)
-	for d in [0, 1, 3, 2]:
-		if not order.has(d):
-			order.append(d)
 	for d in order:
 		var n := C.nb(t, d)
-		if n < 0:
-			continue
-		var k := tiles[n]
-		if k == C.VOID or k == C.NEST or k == C.AMBER:
-			continue
-		if k == OPEN or C.is_solid_diggable(k) or k == C.GAS:
+		if n >= 0 and _worm_can(tiles[n]):
 			return n
 	return -1
 

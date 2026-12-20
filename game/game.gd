@@ -121,6 +121,17 @@ var _counted := false
 ## Numbers on the results that count up, one after another.
 var _tallies: Array[Dictionary] = []
 var _tally_at := 0.0
+## Drag scrolling for the help and workshop lists: where the finger went
+## down, the list's offset then, its last speed, and whether it has moved
+## far enough to count as a drag (a drag presses no button).
+var _drag_y := -1.0
+var _drag_top := 0
+var _drag_speed := 0.0
+var _dragged := false
+var _glide: Tween
+## The workshop list, and where to put it back to after a purchase.
+var _shop_scroll: ScrollContainer
+var _shop_keep := 0
 
 
 func _ready() -> void:
@@ -1554,11 +1565,68 @@ func _show_help() -> void:
 		row.add_child(_rich("[color=#ffd23f]%s[/color], %d power. %s%s" % [
 			def.name, def.power, def.hint, "" if owned else " [color=#a79fc9](in the workshop)[/color]"]))
 		body.add_child(row)
+	_drag_scroll(scroll, body)
 	var back := _big_button("Back", true)
 	back.pressed.connect(func() -> void:
 		sound.cue("beep")
 		_show_home())
 	_card.add_child(back)
+
+
+## Lets a list scroll by dragging anywhere on it, rows and buttons included.
+## A ScrollContainer only drags from its bare background, and the rows cover
+## that, so the list does it here; the container then only clips and shows
+## the bar.
+func _drag_scroll(scroll: ScrollContainer, list: Control) -> void:
+	scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pass_clicks(list)
+	list.gui_input.connect(_on_list_drag.bind(scroll))
+
+
+## Rows and buttons still take their taps, and pass them on to the list.
+func _pass_clicks(c: Control) -> void:
+	if c.mouse_filter == Control.MOUSE_FILTER_STOP:
+		c.mouse_filter = Control.MOUSE_FILTER_PASS
+	for k in c.get_children():
+		if k is Control:
+			_pass_clicks(k)
+
+
+func _on_list_drag(ev: InputEvent, scroll: ScrollContainer) -> void:
+	var mb := ev as InputEventMouseButton
+	if mb != null:
+		if mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			scroll.scroll_vertical += 48 if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN else -48
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				if _glide != null:
+					_glide.kill()
+				_drag_y = mb.global_position.y
+				_drag_top = scroll.scroll_vertical
+				_drag_speed = 0.0
+				_dragged = false
+			else:
+				_drag_y = -1.0
+				# A flick keeps the list gliding for a moment.
+				if _dragged and absf(_drag_speed) > 150.0:
+					_glide = create_tween()
+					_glide.tween_property(scroll, "scroll_vertical", scroll.scroll_vertical - int(_drag_speed * 0.3), 0.5) \
+						.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		return
+	var mm := ev as InputEventMouseMotion
+	if mm == null or _drag_y < 0.0 or (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+		return
+	var dy := mm.global_position.y - _drag_y
+	if not _dragged:
+		if absf(dy) < 12.0:
+			return
+		# Far enough to be a drag, not a tap. The list follows from the
+		# threshold on, so it neither jumps nor lags the finger.
+		_dragged = true
+		_drag_y += signf(dy) * 12.0
+		dy -= signf(dy) * 12.0
+	_drag_speed = mm.velocity.y
+	scroll.scroll_vertical = _drag_top - int(dy)
 
 
 func _rich(text: String) -> RichTextLabel:
@@ -1809,6 +1877,7 @@ func _show_workshop(back: Callable) -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size.y = maxf(240.0, safe_area().size.y - 230.0)
 	_card.add_child(scroll)
+	_shop_scroll = scroll
 	var list := _stack(6)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
@@ -1843,6 +1912,15 @@ func _show_workshop(back: Callable) -> void:
 
 	var pool := _centered("Upgrade pool: %d of %d. Contracts add the rest." % [meta.upgrades.size(), Content.upgrades.size()], 12, DIM)
 	list.add_child(pool)
+	_drag_scroll(scroll, list)
+	# After a purchase the list is rebuilt: put it back where it was, once
+	# it has been laid out.
+	var keep := _shop_keep
+	_shop_keep = 0
+	if keep > 0:
+		get_tree().process_frame.connect(func() -> void:
+			if is_instance_valid(scroll):
+				scroll.scroll_vertical = keep, CONNECT_ONE_SHOT)
 	var done := _big_button("Back", true)
 	done.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -1891,7 +1969,10 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 	b.disabled = not afford
 	b.set_meta("buy", key)
 	b.pressed.connect(func() -> void:
+		if _dragged:
+			return  # The finger was scrolling the list, not buying.
 		if Progress.buy(meta, key):
+			_shop_keep = _shop_scroll.scroll_vertical if is_instance_valid(_shop_scroll) else 0
 			sound.cue("upgrade")
 			haptics.play({"e": "buy"})
 			_save()

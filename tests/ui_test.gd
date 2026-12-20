@@ -392,6 +392,19 @@ func _run() -> void:
 	var coil := _find_meta(_game._card, "buy", "device/coil")
 	var flame := _find_meta(_game._card, "buy", "device/flame")
 	ok(coil != null and not coil.disabled and flame != null, "the coil is for sale")
+	# Drag the list up by a buy button, as a thumb would: it scrolls, and
+	# lifting the thumb buys nothing.
+	var list: ScrollContainer = _game._shop_scroll
+	if flame != null and list != null:
+		var from := flame.get_global_rect().get_center()
+		await _drag([from, from + Vector2(0, -110), from + Vector2(0, -220)])
+		await _frames(2)
+		ok(list.scroll_vertical >= 150, "dragging on a row scrolls the list (%d px)" % list.scroll_vertical)
+		ok(int(_game.meta.ore) == ore_before and not _game.meta.devices.has("flame"), "a drag buys nothing")
+		var now := list.get_global_rect().get_center()
+		await _drag([now, now + Vector2(0, 220)])
+		await _frames(2)
+		ok(list.scroll_vertical <= 70, "and drags back down (%d px)" % list.scroll_vertical)
 	if coil != null:
 		await _press(coil)
 	ok(_game.meta.devices.has("coil") and int(_game.meta.ore) == ore_before - Progress.device_price("coil"),
@@ -401,8 +414,12 @@ func _run() -> void:
 	var hollow := _find_meta(_game._card, "buy", "asteroid/hollow")
 	ok(hollow != null and not hollow.disabled, "the Hollow rock is for sale under Rocks")
 	if hollow != null:
+		_game._shop_scroll.scroll_vertical = 100
+		await _frames(2)
 		await _press(hollow)
 	ok(_game.meta.asteroids.has("hollow") and _game.drop_types().has("hollow"), "buying it brings Hollow rocks in range")
+	await _frames(3)
+	ok(_game._shop_scroll.scroll_vertical > 0, "after a purchase the list stays where it was (%d px)" % _game._shop_scroll.scroll_vertical)
 	await _press(_find(_game._card, "Back"))
 	again = _find(_game._card, "Drop again")
 	ok(_game._overlay_kind == "over" and again != null, "Back returns to the results")
