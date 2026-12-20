@@ -104,6 +104,8 @@ class Enemy extends Mover:
 	var leg: int = 0
 	## Tick of the last attack, for drawing.
 	var acted: int = -99
+	## The cinder mother: ticks until she can burst another pocket.
+	var magma_cd: int = 0
 
 
 class Device:
@@ -347,6 +349,9 @@ var shocked: int = -999
 ## Lullaby: tremor marks still to pass without waking anything.
 var lull: int = 0
 var ore_burned: int = 0
+## Unused Ice tunnels frozen shut this run (a measure for the balance tools;
+## not hashed).
+var refrozen: int = 0
 var waves_woken: int = 0
 var next_id: int = 1
 
@@ -782,6 +787,8 @@ func tick_once() -> void:
 		if en.tile != was and en.def.rime_ticks > 0:
 			rime.append(was)
 			rime.append(tick + en.def.rime_ticks)
+		if en.def.magma_ticks > 0 and en.hp > 0:
+			_tap_pocket(en)
 		i += 1
 	_update_devices()
 	_update_gun()
@@ -1109,6 +1116,9 @@ func _melt(t: int) -> void:
 			b.next = -1
 			b.prog = 0
 	for e in enemies:
+		# The cinder mother wades in it: no burn, no push.
+		if e.def.magma_ticks > 0:
+			continue
 		if e.tile == t:
 			e.hp -= LAVA_BURN
 		_shove(e, gone)
@@ -1116,6 +1126,44 @@ func _melt(t: int) -> void:
 		devices[device_at[t]].hp -= LAVA_DEVICE
 	if emit:
 		events.append({"e": "melt", "tile": t})
+
+
+## The cinder mother bursts the nearest lava pocket within her reach that
+## borders a tunnel, as if the drill had opened it: the tunnels below flood.
+## Pockets sealed in rock are left alone; she needs a tunnel to pour into.
+func _tap_pocket(e: Enemy) -> void:
+	if e.magma_cd > 0:
+		e.magma_cd -= 1
+		return
+	var r := e.def.magma_reach
+	var x0 := e.tile % W
+	var y0 := e.tile / W
+	var best := -1
+	var best_d := 0
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var d := dx * dx + dy * dy
+			if d > r * r or not C.in_bounds(x0 + dx, y0 + dy):
+				continue
+			var t := (y0 + dy) * W + x0 + dx
+			if tiles[t] != C.MAGMA or (best >= 0 and d >= best_d):
+				continue
+			for k in 4:
+				var n := C.nb(t, k)
+				if n >= 0 and tiles[n] == OPEN:
+					best = t
+					best_d = d
+					break
+	if best < 0:
+		return
+	e.magma_cd = e.def.magma_ticks
+	tiles[best] = OPEN
+	revealed[best] = 1
+	dirty_tiles = true
+	gfx += 1
+	if emit:
+		events.append({"e": "tap", "tile": best, "from": e.tile})
+	_erupt(best)
 
 
 func _near(t: int, x: int, y: int) -> bool:
@@ -1511,6 +1559,7 @@ func _refreeze() -> void:
 			frozen.append(i)
 	if frozen.is_empty():
 		return
+	refrozen += frozen.size()
 	for i in frozen:
 		tiles[i] = C.FROST
 	dirty_tiles = true
@@ -2911,6 +2960,8 @@ func state_hash() -> int:
 		if e.def.loop_laps > 0:
 			_mix(e.leg)
 			_mix(e.dig)
+		if e.def.magma_ticks > 0:
+			_mix(e.magma_cd)
 	for b in bots:
 		_mix(b.tile)
 		_mix(b.next)

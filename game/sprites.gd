@@ -537,6 +537,12 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 		for j in 5:
 			var g := h + Vector2.from_angle(t * 1.3 + j * TAU / 5.0) * (r * (1.6 + 0.25 * sin(t * 2.0 + j)))
 			p.circle(g.x, g.y, r * 0.07 * (1.2 + sin(t * 7.0 + j * 2.1)), Color(1.0, 1.0, 1.0, 0.85))
+	if id == "cinder_mother":
+		# Embers rising off her as she goes.
+		for j in 6:
+			var f := fmod(t * 0.7 + j / 6.0, 1.0)
+			var g := h + perp * (r * 0.9 * sin(j * 2.4 + t)) + Vector2(0.0, -r * (0.4 + f * 1.8))
+			p.circle(g.x, g.y, r * 0.08 * (1.0 - f * 0.6), Color("#ffb04a", 1.0 - f))
 	if id == "borer":
 		# A spinning cone of a snout, ahead of the head.
 		var spin := t * (14.0 if boring else 3.0)
@@ -595,6 +601,22 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 			var tip := h + out * (r * (1.75 - absf(j) * 0.2))
 			p.shape(PackedVector2Array([base + side, tip, base - side]), Color("#f2fdff"), LW * 0.7)
 			p.line(base.x, base.y, tip.x, tip.y, Color("#8fd0ff"), LW * 0.45, false)
+	if id == "cinder_mother":
+		# Horns of cooled rock over the back of her head, and glowing seams
+		# where her crust has split.
+		for j in range(-2, 3):
+			var a := facing + PI + j * 0.5
+			var out := Vector2.from_angle(a)
+			var side := Vector2(-out.y, out.x) * (r * 0.2)
+			var base := h + out * (r * 0.4)
+			var tip := h + out * (r * (1.6 - absf(j) * 0.18))
+			p.shape(PackedVector2Array([base + side, tip, base - side]), Color("#3a1d14"), LW * 0.7)
+			p.circle(tip.x, tip.y, r * 0.09, Color("#ffb04a"))
+		var glow := 0.7 + 0.3 * sin(t * 5.0)
+		for j in 3:
+			var a := h + perp * (r * (j - 1) * 0.45) - dir * (r * 0.5)
+			var b := a + dir * (r * 0.55) + perp * (r * 0.12 * (j - 1))
+			p.line(a.x, a.y, b.x, b.y, Color("#ffe08a", glow), LW * 0.6, false)
 	if id == "brood_guard":
 		# Plated back, ridged.
 		var plate := Pen.arc_points(h.x, h.y, r * 1.08, facing + 1.9, facing + 4.38, 12)
@@ -621,7 +643,7 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 	# Face.
 	var er := r * (0.5 if id == "swarmling" else 0.36)
 	var f := h + dir * (r * 0.3)
-	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" or id == "rime_queen" or id == "brood_guard" or worm else 0.0
+	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" or id == "rime_queen" or id == "cinder_mother" or id == "brood_guard" or worm else 0.0
 	if asleep:
 		# Shut eyes: a dark lid with a pale crease, no pupil.
 		var side := perp * (r * 0.42)

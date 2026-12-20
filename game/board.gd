@@ -537,6 +537,14 @@ func handle(ev: Dictionary) -> void:
 			fx.label(cx, cy - 1.2, "LAVA!", S.LAVA_HOT, 1.1)
 		"melt":
 			fx.burst(cx, cy, 6, S.LAVA_HOT, 2.0, 0.1, 0.4)
+		"tap":
+			# The cinder mother reaching for a pocket: a hot streak from her
+			# to it, a moment before it bursts.
+			var from := Vector2(ev.from % W + 0.5, ev.from / W + 0.5)
+			for j in 6:
+				var q := from.lerp(Vector2(cx, cy), (j + 0.5) / 6.0)
+				fx.burst(q.x, q.y, 2, S.LAVA_HOT, 1.5, 0.1, 0.5)
+			fx.ring(cx, cy, 0.3, 1.6, S.LAVA_HOT, 0.4, 0.14)
 		"collapse":
 			fx.shake = maxf(fx.shake, 0.9)
 			for t: int in ev.tiles:

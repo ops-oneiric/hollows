@@ -1010,6 +1010,50 @@ func test_hollow_caverns_link_every_nest_and_show_from_the_start() -> void:
 	eq(hidden, 0, "the caverns show from the start")
 
 
+func test_the_cinder_mother_bursts_pockets_beside_tunnels_near_her() -> void:
+	eq(Content.asteroid("lava").boss, "cinder_mother", "the cinder mother is the Lava core's boss")
+	var w := World.new(3, "lava")
+	var ex := w.entrance % W
+	var ey := w.entrance / W
+	var top := ey + 12
+	for y in range(top - 3, top + 12):
+		for x in range(ex - 3, ex + 4):
+			w.tiles[y * W + x] = C.ROCK
+	for i in World.N:
+		if w.tiles[i] == C.MAGMA:
+			w.tiles[i] = C.ROCK
+	# A shaft from the rig down past her, a pocket beside it near her, one
+	# sealed in rock near her, and one beside the shaft out of her reach.
+	for y in range(ey + 1, top + 11):
+		w.tiles[y * W + ex] = C.OPEN
+	var beside := top * W + ex + 1
+	var sealed := (top + 1) * W + ex - 2
+	var far := (top + 9) * W + ex + 1
+	for t in [beside, sealed, far]:
+		w.tiles[t] = C.MAGMA
+	w.dirty_tiles = true
+	w.tick_once()
+	w._spawn(Content.enemy("cinder_mother"), (top + 2) * W + ex, -1)
+	var mother := w.enemies[w.enemies.size() - 1]
+	var full := mother.hp
+	for i in 2 * TPS:
+		w.tick_once()
+	eq(w.lava_bursts, 1, "she bursts one pocket")
+	ok(w.tiles[beside] != C.MAGMA, "the one beside the tunnel near her")
+	eq(w.tiles[sealed], C.MAGMA, "not one sealed in rock")
+	eq(w.tiles[far], C.MAGMA, "nor one out of her reach")
+	var flooded := false
+	for t in w.hot:
+		if t % W == ex and t / W > top:
+			flooded = true
+	ok(flooded, "the shaft below the pocket floods")
+	eq(mother.hp, full, "lava does not burn her")
+	ok(w.tiles[mother.tile] == C.LAVA or w.tiles[mother.tile] == C.OPEN, "she stands in it, not pushed away")
+	for i in 4 * TPS:
+		w.tick_once()
+	eq(w.tiles[far], C.MAGMA, "she is not pushed down to the pocket below")
+
+
 func test_the_rime_queen_freezes_the_tunnel_shut_behind_her() -> void:
 	eq(Content.asteroid("ice").boss, "rime_queen", "the rime queen is the Ice core's boss")
 	var w := World.new(11, "ice")

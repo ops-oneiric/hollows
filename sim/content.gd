@@ -56,6 +56,11 @@ class EnemyDef:
 	## The rime queen: each tile she walks off freezes shut this many ticks
 	## later. 0 for everyone else.
 	var rime_ticks: int
+	## The cinder mother: every `magma_ticks` she bursts the nearest lava
+	## pocket within `magma_reach` tiles that borders a tunnel. Lava does not
+	## burn her. 0 for everyone else.
+	var magma_ticks: int
+	var magma_reach: int
 	## At most this many in one wave; 0 for no limit.
 	var max_per_wave: int
 	var first_depth: int
@@ -213,6 +218,9 @@ static func ensure() -> void:
 		d.guard = bool(e.get("guard", false))
 		if e.has("rime"):
 			d.rime_ticks = C.secs(e.rime.freezeSeconds)
+		if e.has("magma"):
+			d.magma_ticks = C.secs(e.magma.everySeconds)
+			d.magma_reach = int(e.magma.reach)
 		d.max_per_wave = int(e.get("maxPerWave", 0))
 		d.first_depth = int(e.firstDepth)
 		d.cost = int(e.cost)

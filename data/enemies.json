@@ -35,7 +35,7 @@
   { "id": "brood_guard", "name": "Brood guard", "health": 220, "speed": 0.9, "damage": 14, "attackSeconds": 1.2,
     "target": "bots", "guard": true, "maxPerWave": 1, "firstDepth": 3, "cost": 6, "group": 1,
     "look": { "body": "#0f8a74", "accent": "#ffe28a", "segments": 3, "size": 1.1 } },
-  { "id": "bore_worm", "name": "Bore worm", "health": 900, "speed": 2.4, "damage": 30, "attackSeconds": 1.2,
+  { "id": "bore_worm", "name": "Bore worm", "health": 400, "speed": 2.4, "damage": 20, "attackSeconds": 1.2,
     "target": "rig", "loop": { "secondsPerTile": 0.25, "laps": 2 }, "boss": true, "firstDepth": 9, "cost": 0, "group": 1,
     "look": { "body": "#ff6fae", "accent": "#ffe08a", "segments": 9, "size": 1.4 } },
   { "id": "matriarch", "name": "Matriarch", "health": 600, "speed": 0.35, "damage": 25, "attackSeconds": 1.5,
@@ -43,5 +43,8 @@
     "look": { "body": "#16b88f", "accent": "#b4ffe6", "segments": 7, "size": 1.5 } },
   { "id": "rime_queen", "name": "Rime queen", "health": 700, "speed": 0.5, "damage": 30, "attackSeconds": 1.5,
     "target": "rig", "rime": { "freezeSeconds": 1.5 }, "boss": true, "firstDepth": 9, "cost": 0, "group": 1,
-    "look": { "body": "#8af7ea", "accent": "#ffffff", "segments": 8, "size": 1.5 } }
+    "look": { "body": "#8af7ea", "accent": "#ffffff", "segments": 8, "size": 1.5 } },
+  { "id": "cinder_mother", "name": "Cinder mother", "health": 650, "speed": 0.45, "damage": 28, "attackSeconds": 1.5,
+    "target": "rig", "magma": { "reach": 4, "everySeconds": 3 }, "boss": true, "firstDepth": 9, "cost": 0, "group": 1,
+    "look": { "body": "#ff7a3a", "accent": "#ffe08a", "segments": 7, "size": 1.5 } }
 ]

@@ -1,7 +1,7 @@
 [
   { "id": "iron", "name": "Iron", "nests": 3,
     "twist": "Balanced rock. The one to learn on.",
-    "thresholds": [60, 140, 240, 360, 500],
+    "thresholds": [60, 150, 270, 440],
     "veins": { "iron": 10, "cobalt": 6, "lumen": 4 },
     "caverns": 3, "gasPockets": 5, "hardBias": 0,
     "oreValueRange": [200, 560], "oreHint": [307, 330],
@@ -34,7 +34,7 @@
     "twist": "Scan for lava pockets. Open one and it floods the tunnels below.",
     "thresholds": [50, 120, 200, 300, 420],
     "veins": { "iron": 10, "cobalt": 6, "lumen": 4 },
-    "caverns": 3, "gasPockets": 5, "hardBias": 4, "lavaPockets": 16,
+    "caverns": 3, "gasPockets": 5, "hardBias": 4, "lavaPockets": 16, "boss": "cinder_mother",
     "oreValueRange": [200, 560], "oreHint": [295, 320],
     "palette": { "rock": "#2e1d1c", "rockAlt": "#36221f", "hard": "#1f1414", "regolith": "#5c3a2c", "rim": "#ff8a4a", "tunnel": "#7c3a24", "glow": "#ffb070", "lava": "#ff6a1a" } }
 ]

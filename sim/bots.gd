@@ -108,7 +108,7 @@ static func keep_out(w: World) -> PackedByteArray:
 ## After the base layout is dug, every bot mines the same way: a tunnel to the
 ## nearest ore it has scanned, or toward unscanned rock when it knows of none.
 ## The layouts differ; the appetite does not.
-static func dig_toward(w: World, goal: int) -> Array[int]:
+static func dig_toward(w: World, goal: int, skip: PackedByteArray = PackedByteArray()) -> Array[int]:
 	var avoid := keep_out(w)
 	var tiles := w.tiles
 	var revealed := w.revealed
@@ -167,7 +167,7 @@ static func dig_toward(w: World, goal: int) -> Array[int]:
 					return path
 			for d in 4:
 				var n := C.nb(t, d)
-				if n < 0 or avoid[n] != 0 or dist[n] <= c + DIG_COST:
+				if n < 0 or avoid[n] != 0 or dist[n] <= c + DIG_COST or (not skip.is_empty() and skip[n] != 0):
 					continue
 				var type := tiles[n]
 				if type == C.VOID or type == C.NEST or type == C.OPEN:
@@ -181,6 +181,39 @@ static func dig_toward(w: World, goal: int) -> Array[int]:
 				buckets[c + DIG_COST].append(n)
 		c += 1
 	return []
+
+
+## The next tunnel to dig: to the nearest scanned ore, or a short way into
+## unscanned rock. A rig with two drills gets a second tunnel too, kept clear
+## of the first, so neither drill waits on the other. Empty when there is
+## nothing left worth digging.
+static func next_dig(w: World) -> Array[int]:
+	var path := dig_toward(w, GOAL_KNOWN_ORE)
+	if path.is_empty():
+		path = dig_toward(w, GOAL_UNSCANNED).slice(0, 8)
+	if path.is_empty() or _drills(w) < 2:
+		return path
+	var skip := PackedByteArray()
+	skip.resize(N)
+	for t in path:
+		skip[t] = 1
+		for d in 4:
+			var n := C.nb(t, d)
+			if n >= 0:
+				skip[n] = 1
+	var second := dig_toward(w, GOAL_KNOWN_ORE, skip)
+	if second.is_empty():
+		second = dig_toward(w, GOAL_UNSCANNED, skip).slice(0, 8)
+	path.append_array(second)
+	return path
+
+
+static func _drills(w: World) -> int:
+	var n := 0
+	for b in w.bots:
+		if b.drill:
+			n += 1
+	return n
 
 
 ## True if the tunnels beyond `tile` still reach the rig with `tile` shut.
@@ -286,6 +319,12 @@ static func threat_road(w: World) -> PackedInt32Array:
 	for e in w.enemies:
 		if e.hp > 0 and not (e.def.guard and not e.roused) and e.def.bore_ticks == 0 and e.def.loop_laps == 0:
 			_walk_down(w, e.tile, road)
+		elif e.hp > 0 and e.def.loop_laps > 0:
+			# A bore worm keeps to the route the player is shown: weigh it as
+			# heavily as three broods, rock and all, since a coil reaches
+			# through rock.
+			for t in w.worm_route(e):
+				road[t] += 3
 	return road
 
 
@@ -463,9 +502,7 @@ static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, m
 				scans += 1
 			if w.liftoff < 0:
 				if w.plan.is_empty():
-					var path := dig_toward(w, GOAL_KNOWN_ORE)
-					if path.is_empty():
-						path = dig_toward(w, GOAL_UNSCANNED).slice(0, 8)
+					var path := next_dig(w)
 					if not path.is_empty():
 						w.apply({"k": "plan", "tiles": path})
 						dry = 0
@@ -493,6 +530,13 @@ static func run_bot(seed_value: int, policy: String, asteroid: String = "iron", 
 		"hull": maxi(0, w.hull),
 		"dug": w.stat_dug,
 		"core": 1 if w.core_cleared() else 0,
+		"frozen": w.rime_frozen + w.refrozen,
+		"burned": w.ore_burned,
+		"erupted": w.lava_bursts,
+		"devlost": w.devices_lost,
+		"botslost": w.drills_lost + w.haulers_lost,
+		"woken": w.waves_woken,
+		"nests": w.nests.filter(func(n: World.Nest) -> bool: return n.state != World.DORMANT).size(),
 		"contracts": contracts_done(w),
 		"hash": w.state_hash(),
 	}
@@ -505,3 +549,176 @@ static func contracts_done(w: World) -> Array[String]:
 		if Contracts.fits(c, w.asteroid_id) and Contracts.status(w, c).state == "done":
 			out.append(String(c.id))
 	return out
+
+
+# ------------------------------------------------------------------ boss trials
+
+## How long a boss trial plays on after the core wakes before calling it a
+## stand-off.
+const TRIAL_TICKS := 240 * C.TPS
+
+
+## A boss trial. A smart bot plays the rock as usual, without lifting off
+## while the hull holds, until the boss's turn: the core wakes at its tremor
+## mark, or at the first quiet moment once every other nest is cleared, the
+## bot has nothing left to dig, or four minutes of the window are left, the
+## core is woken (a Hive core at its last stage, where the boss is). Then the
+## drill is called home and the bot defends: moving its sentries and coils
+## onto the boss's road if `react`, leaving them where they are if not. Both
+## kinds of trial play the same run up to the boss, so they differ only in
+## the defense.
+##
+## "beat": the core was cleared. "fled": the hull fell to 40% and the bot lifted
+## off. "lost": the rig was destroyed. "held": neither side won in four
+## minutes. "skip": the run ended before the boss's turn (the window ran out,
+## or the bot fled an earlier wave).
+static func run_trial(seed_value: int, asteroid: String, react: bool, terms: Dictionary = {}, rig: String = "prospector") -> Dictionary:
+	var w := World.new(seed_value, asteroid, rig, {}, terms)
+	w.emit = false
+	var out := {"seed": seed_value, "react": react, "result": "skip"}
+	var lay := layout("hybrid", w.entrance % W, w.entrance / W)
+	w.apply({"k": "scan"})
+	w.apply({"k": "plan", "tiles": plan_tiles(w, lay)})
+	var wishes: Array = lay.devices.duplicate()
+	var laid := false
+	var held := false
+	var dry := 0
+	var scans := 0
+	# Up to the wake: play_bot's loop, smart.
+	var core: World.Nest = null
+	for n in w.nests:
+		if n.core:
+			core = n
+	if core == null:
+		return out
+	var last_stage := maxi(1, w.asteroid.stages)
+	var idle := false
+	while w.phase != "over" and w.liftoff < 0 and not _boss_turn(w, core, last_stage, idle):
+		if w.phase == "pick":
+			w.apply({"k": "pick", "i": choose(w.offer)})
+			continue
+		if w.tick % 15 == 0 and w.liftoff < 0:
+			meet_wave(w)
+			var hold := should_hold(w)
+			if hold != held:
+				w.apply({"k": "recall"})
+				held = hold
+		if w.tick % 5 == 0:
+			laid = laid or w.plan.is_empty()
+			var i := 0
+			while i < wishes.size():
+				var wish: Array = wishes[i]
+				var tile: int = wish[1] * W + wish[0]
+				if wish[2] == "door" and laid and not route_around(w, tile):
+					wishes.remove_at(i)
+					continue
+				if (laid or wish[2] != "door") and w.place_error(tile, wish[2]) == "":
+					w.apply({"k": "place", "tile": tile, "dev": wish[2]})
+					wishes.remove_at(i)
+				else:
+					i += 1
+			if w.scan_cd == 0:
+				w.apply({"k": "scan"})
+				scans += 1
+			if w.liftoff < 0 and w.plan.is_empty():
+				var path := next_dig(w)
+				if not path.is_empty():
+					w.apply({"k": "plan", "tiles": path})
+				idle = path.is_empty()
+			if w.liftoff < 0 and w.hull * 100 <= w.hull_max * 40:
+				w.apply({"k": "liftoff"})
+		w.tick_once()
+	if w.phase == "over" or w.liftoff >= 0:
+		return out
+	if core.state == World.DORMANT:
+		core.stage = maxi(core.stage, last_stage - 1)
+		w._wake(core, false)
+	out.start = w.tick / C.TPS
+	# The window stays open for the trial: the boss decides it, not the clock.
+	w.window_left = maxi(w.window_left, TRIAL_TICKS + 60 * C.TPS)
+	if not w.recalled:
+		w.apply({"k": "recall"})
+	var start := w.tick
+	var hull0 := w.hull
+	var low := w.hull
+	var dug0 := w.stat_dug
+	var open0 := _open_count(w)
+	var frozen0 := w.rime_frozen
+	var bursts0 := w.lava_bursts
+	var dev0 := w.devices_lost
+	var bots0 := w.drills_lost + w.haulers_lost
+	var seen := {}
+	for e in w.enemies:
+		seen[e.id] = true
+	var spawned := 0
+	var first_hit := -1
+	var boss_seen := false
+	while w.phase != "over" and w.tick - start < TRIAL_TICKS:
+		if w.phase == "pick":
+			w.apply({"k": "pick", "i": choose(w.offer)})
+			continue
+		if react and w.tick % 15 == 0 and w.liftoff < 0:
+			meet_wave(w)
+		if w.liftoff < 0 and w.hull * 100 <= w.hull_max * 40:
+			w.apply({"k": "liftoff"})
+		w.tick_once()
+		for e in w.enemies:
+			if not seen.has(e.id):
+				seen[e.id] = true
+				if e.def.boss:
+					boss_seen = true
+				elif e.nest == core.id:
+					spawned += 1
+		if w.hull < low:
+			low = w.hull
+			if first_hit < 0:
+				first_hit = w.tick - start
+		if core.state == World.CLEARED:
+			break
+	var result := "held"
+	if core.state == World.CLEARED:
+		result = "beat"
+	elif w.phase == "over":
+		result = "fled" if w.result == "lifted" else "lost"
+	elif w.liftoff >= 0:
+		result = "fled"
+	out.result = result
+	out.seconds = (w.tick - start) / C.TPS
+	out.hull_lost = (hull0 - maxi(0, low)) * 100 / maxi(1, w.hull_max)
+	out.first_hit = first_hit / C.TPS if first_hit >= 0 else -1
+	out.spawned = spawned
+	out.opened = maxi(0, _open_count(w) - open0 - (w.stat_dug - dug0))
+	out.frozen = w.rime_frozen - frozen0
+	out.erupted = w.lava_bursts - bursts0
+	out.devlost = w.devices_lost - dev0
+	out.botslost = w.drills_lost + w.haulers_lost - bots0
+	out.boss = boss_seen
+	return out
+
+
+## True when the core's boss is out, or due: the core awake at its last
+## stage; or asleep, all quiet, and the run has nothing else to offer (every
+## other nest cleared, nothing left to dig, or the window running short).
+static func _boss_turn(w: World, core: World.Nest, last_stage: int, idle: bool) -> bool:
+	if core.state == World.STIRRING or core.state == World.AWAKE:
+		return core.stage >= last_stage
+	if core.state != World.DORMANT:
+		return false
+	if w.wave_active() or w.hostiles() or w.phase == "pick":
+		return false
+	if idle or w.window_left <= 240 * C.TPS:
+		return true
+	if core.stage < last_stage - 1:
+		return false
+	for n in w.nests:
+		if not n.core and n.state != World.CLEARED:
+			return false
+	return true
+
+
+static func _open_count(w: World) -> int:
+	var n := 0
+	for t in N:
+		if w.tiles[t] == C.OPEN:
+			n += 1
+	return n

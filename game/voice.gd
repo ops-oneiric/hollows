@@ -45,6 +45,7 @@ const LINES := {
 	"start_hollow": "Hollow rock. The caverns already join every nest. Less digging, more company.",
 	"queen": "Rime queen. Every tunnel she walks freezes shut behind her. Give everything down there a second way home.",
 	"worm": "Bore worm. It loops before it comes for us. The pink line is where it is going. Be there first.",
+	"mother": "Cinder mother. She bursts every lava pocket she walks past. Keep our things out from under them, or pop them first.",
 }
 
 ## The five prompts of the guided first drop.
@@ -149,6 +150,8 @@ func on_event(ev: Dictionary, w: World) -> void:
 				_say("worm")
 			elif ev.def == "rime_queen":
 				_say("queen")
+			elif ev.def == "cinder_mother":
+				_say("mother")
 		"roused":
 			_say("roused", true)
 
