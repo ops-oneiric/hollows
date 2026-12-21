@@ -53,7 +53,10 @@ var _store_note := ""
 var _store_note_ok := true
 var haptics := Haptics.new()
 var meta := Progress.fresh()
-var settings := {"sound": true, "haptics": true, "loupe": true, "sticky": false, "calm": false}
+var settings := {
+	"sound": true, "haptics": true, "loupe": true, "slow": false, "lefty": false,
+	"sticky": false, "calm": false, "contrast": false, "big_text": false,
+}
 ## One-time tips already shown, by key, so each appears once per save.
 var hints := {}
 ## Set from Help: the next drop is the guided one again.
@@ -185,13 +188,11 @@ func _ready() -> void:
 		_store_note_ok = good
 		_refresh_store_card())
 	store.changed.connect(_refresh_store_card)
-	sound.on = settings.sound
-	haptics.on = settings.haptics
+	big_text = settings.big_text
 	world = World.new(randi())
 	_build()
 	board.world = world
-	board.sticky_routes = settings.sticky
-	board.calm = settings.calm
+	_apply_settings()
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	_show_home()
@@ -565,7 +566,7 @@ func _process(dt: float) -> void:
 	if screen == "play" and not paused and w.phase == "play" and _overlay_kind == "":
 		if speed > 1 and w.wave_active():
 			speed = 1
-		_acc += dt * C.TPS * speed
+		_acc += dt * C.TPS * speed * (SLOW_RATE if settings.slow else 1.0)
 		var n := 0
 		while _acc >= 1.0 and n < 6 and w.phase == "play":
 			w.tick_once()
@@ -741,7 +742,7 @@ func _update_hud(dt: float) -> void:
 	var scan_total := maxf(1.0, 20.0 * C.TPS * w.mods.scan_cd_pct / 100.0)
 	_set_action("scan", "Scan", w.scan_cd / scan_total, false, 0.5 if w.scan_cd > 0 else 1.0)
 	_set_action("recall", "Resume" if w.recalled else "Recall", 0.0, w.recalled)
-	_set_action("speed", "%d×" % speed, 0.0, false, 0.5 if w.wave_active() else 1.0)
+	_set_action("speed", _speed_word(), 0.0, false, 0.5 if w.wave_active() else 1.0)
 	_set_action("plan", "Resume" if paused else "Plan", 0.0, paused)
 	var lifting := w.liftoff >= 0
 	var hold := clampf((_now - _lift_hold) / LIFT_HOLD, 0.0, 1.0) if _lift_hold >= 0.0 else 0.0
@@ -913,10 +914,22 @@ static func _set_lit(b: Button, lit: bool, color: Color) -> void:
 		down.bg_color = want.darkened(0.18)
 
 
-static func _label(text: String, px: int, color: Color = TEXT) -> Label:
+## "Larger text": small text grows by a fifth, up to 20 px; titles stay.
+static var big_text := false
+
+
+static func _tx(px: int) -> int:
+	if not big_text or px >= 20:
+		return px
+	return mini(20, roundi(px * 1.2))
+
+
+## A label; `fixed` keeps its size when "Larger text" is on, for the play
+## tray and status strip, which have no room to grow.
+static func _label(text: String, px: int, color: Color = TEXT, fixed: bool = false) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", px)
+	l.add_theme_font_size_override("font_size", px if fixed else _tx(px))
 	l.add_theme_color_override("font_color", color)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
@@ -1005,13 +1018,13 @@ func _build() -> void:
 	_ore_label = _stat(stats, "ore")
 	_amber_label = _stat(stats, "amber")
 	_power_label = _stat(stats, "power")
-	_time_label = _label("10:00", 17)
+	_time_label = _label("10:00", 17, TEXT, true)
 	_time_label.custom_minimum_size.x = 46
 	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	stats.add_child(_time_label)
 	var tremor := _row(10)
 	rows.add_child(tremor)
-	tremor.add_child(_label("TREMOR", 12, DIM))
+	tremor.add_child(_label("TREMOR", 12, DIM, true))
 	_tremor_bar = Widgets.Bar.new()
 	_tremor_bar.color = Color("#4fe8c8")
 	_tremor_bar.frac = 0.0
@@ -1031,6 +1044,7 @@ func _build() -> void:
 	board.gui_input.connect(_on_board_input)
 	stage.add_child(board)
 	_says = _label("", 13, Color("#ffe9a3"))
+	_says.set_meta("px_kind", "says")
 	_says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_says.add_theme_color_override("font_outline_color", INK)
 	_says.add_theme_constant_override("outline_size", 5)
@@ -1045,11 +1059,13 @@ func _build() -> void:
 	stage.add_child(_says)
 	_coach = _tag("", YELLOW, 14)
 	_coach_label = _coach.get_child(0)
+	_coach_label.set_meta("px_kind", "coach")
 	_coach.get_theme_stylebox("panel").border_width_bottom = 5
 	_coach.visible = false
 	stage.add_child(_coach)
 	_toast = _tag("", INK, 14)
 	_toast_label = _toast.get_child(0)
+	_toast_label.set_meta("px_kind", "toast")
 	_toast_label.add_theme_color_override("font_color", TEXT)
 	_toast.modulate.a = 0.0
 	_toast.set_anchors_preset(Control.PRESET_CENTER)
@@ -1064,7 +1080,7 @@ func _build() -> void:
 	_pause_tag.visible = false
 	stage.add_child(_pause_tag)
 	# The last five seconds of a lift-off, counted out large.
-	_count_label = _label("", 96, YELLOW)
+	_count_label = _label("", 96, YELLOW, true)
 	_count_label.add_theme_color_override("font_outline_color", INK)
 	_count_label.add_theme_constant_override("outline_size", 18)
 	_count_label.add_theme_color_override("font_shadow_color", ORANGE)
@@ -1186,7 +1202,7 @@ func _build() -> void:
 func _stat(parent: Control, kind: String) -> Label:
 	var group := _row(2)
 	group.add_child(Widgets.Icon.new(kind))
-	var label := _label("0", 15)
+	var label := _label("0", 15, TEXT, true)
 	group.add_child(label)
 	parent.add_child(group)
 	return label
@@ -1209,7 +1225,7 @@ func _device_button(def: Content.DeviceDef) -> Button:
 	var short := def.name
 	for cut: String in [" turret", "Seismic ", " emitter", "Blast ", "Arc ", " vent", " beacon", " station"]:
 		short = short.replace(cut, "")
-	var name_label := _label(short.capitalize(), 12)
+	var name_label := _label(short.capitalize(), 12, TEXT, true)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	inside.add_child(name_label)
 	var cost := _row(0)
@@ -1220,7 +1236,7 @@ func _device_button(def: Content.DeviceDef) -> Button:
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bolt := Widgets.Icon.new("power", 12.0)
 	cost.add_child(bolt)
-	var price := _label(str(def.power), 12, YELLOW)
+	var price := _label(str(def.power), 12, YELLOW, true)
 	cost.add_child(price)
 	_device_costs[def.id] = [bolt, price]
 	b.add_child(cost)
@@ -1270,7 +1286,7 @@ func _action(parent: Control, id: String, bg: Color, fill_color: Color) -> Butto
 	bar.size = Vector2.ZERO
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mask.add_child(bar)
-	var label := _label("", 13, INK if id == "lift" else TEXT)
+	var label := _label("", 13, INK if id == "lift" else TEXT, true)
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.offset_bottom = -3
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1619,7 +1635,7 @@ func _big_button(text: String, alt: bool = false) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size.y = 46 if alt else 56
-	b.add_theme_font_size_override("font_size", 15 if alt else 20)
+	b.add_theme_font_size_override("font_size", _tx(15) if alt else 20)
 	_style_button(b, PANEL_2 if alt else ORANGE, TEXT if alt else INK, 3, 16)
 	return b
 
@@ -1629,7 +1645,7 @@ func _option(text: String, lit: bool, enabled: bool = true) -> Button:
 	b.text = text
 	b.custom_minimum_size.y = 44
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_font_size_override("font_size", _tx(14))
 	_style_button(b, CYAN if lit else PANEL_2, INK if lit else TEXT, 2, 12)
 	b.disabled = not enabled
 	b.modulate.a = 1.0 if enabled else 0.4
@@ -1740,8 +1756,12 @@ func _round_button(icon: String, tip: String) -> Button:
 func _show_settings() -> void:
 	_open_overlay("settings")
 	_card.add_child(_centered("Settings", 26, YELLOW))
-	_settings(_show_settings)
-	_card.add_child(_centered("Steady routes keeps a waking nest's road on screen instead of flashing it. Less motion stops the shaking and skips the flight off the rock.", 12, DIM))
+	for group: Array in SETTING_GROUPS:
+		_card.add_child(_label(String(group[0]), 13, DIM))
+		_settings(_show_settings, group[1])
+	var note := _label("What each one does is under ? on the home screen.", 12, DIM, true)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_card.add_child(note)
 	_card.add_child(_label("Purchases", 13, DIM))
 	var buys := _row(8)
 	_card.add_child(buys)
@@ -1864,6 +1884,10 @@ func _show_help() -> void:
 			"Spend banked ore in the [color=#ffd23f]workshop[/color]. Contracts pay upgrades and amber. Clear a core nest to open the next hazard level.",
 		]],
 		["Rigs", _rig_help()],
+		["Settings", [
+			"[color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left.",
+			"[color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger.",
+		]],
 	]
 	for section: Array in sections:
 		body.add_child(_label(String(section[0]), 15, ORANGE))
@@ -1976,8 +2000,8 @@ static func _icons(text: String, px: int, color: Color, center: bool = true) -> 
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_color_override("default_color", color)
-	label.add_theme_font_size_override("normal_font_size", px)
-	set_icon_text(label, text, px, center)
+	label.add_theme_font_size_override("normal_font_size", _tx(px))
+	set_icon_text(label, text, _tx(px), center)
 	return label
 
 
@@ -2015,7 +2039,7 @@ static func _icon_words(b: Button, before: String, kind: String, px: float, amou
 	middle.add_child(row)
 	var size := b.get_theme_font_size("font_size")
 	var color := b.get_theme_color("font_color")
-	var words := _label(before, size, color)
+	var words := _label(before, size, color, true)
 	words.visible = before != ""
 	row.add_child(words)
 	var mark := Widgets.Icon.new(kind, px)
@@ -2024,7 +2048,7 @@ static func _icon_words(b: Button, before: String, kind: String, px: float, amou
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(mark)
 	row.add_child(holder)
-	var count := _label(amount, size, color)
+	var count := _label(amount, size, color, true)
 	row.add_child(count)
 	return [words, count]
 
@@ -2038,7 +2062,7 @@ func _rich(text: String) -> RichTextLabel:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.mouse_filter = Control.MOUSE_FILTER_PASS
 	label.add_theme_color_override("default_color", TEXT)
-	label.add_theme_font_size_override("normal_font_size", 14)
+	label.add_theme_font_size_override("normal_font_size", _tx(14))
 	return label
 
 
@@ -2046,24 +2070,32 @@ func _rich(text: String) -> RichTextLabel:
 ## its name on the left and a switch on the right. `redraw` rebuilds the card
 ## they sit on.
 const SETTING_NAMES := {
-	"sound": "Sound", "haptics": "Haptics", "loupe": "Magnifier", "sticky": "Steady routes", "calm": "Less motion",
+	"sound": "Sound", "haptics": "Haptics", "loupe": "Magnifier", "slow": "Slower game", "lefty": "Left-handed",
+	"sticky": "Steady routes", "calm": "Less motion", "contrast": "High contrast", "big_text": "Larger text",
 }
+## How the settings card groups them.
+const SETTING_GROUPS := [
+	["Play", ["sound", "haptics", "loupe", "slow", "lefty"]],
+	["Seeing", ["sticky", "calm", "contrast", "big_text"]],
+]
+## The ones the pause menu offers mid-run.
+const PAUSE_SETTINGS: Array[String] = ["sound", "haptics", "loupe", "slow", "sticky", "calm"]
+## "Slower game": the rock runs at this fraction of its speed.
+const SLOW_RATE := 0.75
 
 
-func _settings(redraw: Callable) -> void:
+func _settings(redraw: Callable, keys: Array = SETTING_NAMES.keys()) -> void:
 	var opts: HBoxContainer
-	for key: String in SETTING_NAMES:
+	for key: String in keys:
 		if opts == null or opts.get_child_count() == 2:
 			opts = _row(8)
 			_card.add_child(opts)
 		var on: bool = settings[key]
 		var b := Button.new()
-		b.text = SETTING_NAMES[key]
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(0, 48)
+		b.tooltip_text = SETTING_NAMES[key]
+		b.custom_minimum_size = Vector2(0, 56 if big_text else 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.size_flags_stretch_ratio = 1.0
-		b.add_theme_font_size_override("font_size", 14)
 		_style_button(b, PANEL_2, TEXT, 2, 12)
 		b.set_meta("setting", key)
 		var switch := Widgets.Switch.new(on)
@@ -2073,6 +2105,14 @@ func _settings(redraw: Callable) -> void:
 		switch.offset_top = -13
 		switch.offset_bottom = 13
 		b.add_child(switch)
+		# The name wraps beside the switch rather than running under it.
+		var name := _label(SETTING_NAMES[key], 14)
+		name.set_anchors_preset(Control.PRESET_FULL_RECT)
+		name.offset_left = 10
+		name.offset_right = -52
+		name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.add_child(name)
 		b.pressed.connect(func() -> void:
 			sound.cue("beep")
 			settings[key] = not settings[key]
@@ -2093,6 +2133,36 @@ func _apply_settings() -> void:
 	haptics.on = settings.haptics
 	board.sticky_routes = settings.sticky
 	board.calm = settings.calm
+	board.set_contrast(settings.contrast)
+	_mirror_controls(settings.lefty)
+	if big_text != settings.big_text:
+		big_text = settings.big_text
+	for label: Label in [_says, _coach_label, _toast_label]:
+		label.add_theme_font_size_override("font_size", _tx(_BOARD_TEXT[label.get_meta("px_kind")]))
+
+
+## Text over the board, by kind, before "Larger text".
+const _BOARD_TEXT := {"says": 13, "coach": 14, "toast": 14}
+
+
+## Left-handed: the action row and the pause button swap sides, so the hold-to-
+## lift button sits under the left thumb.
+func _mirror_controls(lefty: bool) -> void:
+	var row := _actions.lift.button.get_parent() as HBoxContainer
+	var order: Array[String] = ["scan", "recall", "speed", "plan", "lift"]
+	if lefty:
+		order.reverse()
+	for i in order.size():
+		row.move_child(_actions[order[i]].button, i)
+	var strip := _pause_button.get_parent() as HBoxContainer
+	strip.move_child(_pause_button, strip.get_child_count() - 1 if lefty else 0)
+
+
+## The speed button's word: double speed, and "Slower game" scaling either.
+func _speed_word() -> String:
+	if not settings.slow:
+		return "%d×" % speed
+	return "¾×" if speed == 1 else "1½×"
 
 
 ## Stops everything until the player resumes. Unlike plan pause, nothing can
@@ -2115,11 +2185,13 @@ func _show_menu() -> void:
 		sound.cue("beep")
 		_hide_overlay())
 	_card.add_child(resume)
-	_settings(_show_menu_again)
+	_settings(_show_menu_again, PAUSE_SETTINGS)
 	var quit := _big_button("Quit to home", true)
 	quit.pressed.connect(_quit_to_home)
 	_card.add_child(quit)
-	_card.add_child(_centered("The run is saved. Resume it from the home screen.", 12, DIM))
+	var saved := _label("The run is saved. Resume it from the home screen.", 12, DIM, true)
+	saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_card.add_child(saved)
 
 
 func _show_menu_again() -> void:
@@ -2202,7 +2274,7 @@ func _show_pick() -> void:
 	var skip := Button.new()
 	skip.text = "Skip, take nothing"
 	skip.custom_minimum_size.y = 44
-	skip.add_theme_font_size_override("font_size", 14)
+	skip.add_theme_font_size_override("font_size", _tx(14))
 	_style_button(skip, Color(PANEL_2, 0.0), DIM, 0, 12)
 	skip.pressed.connect(func() -> void:
 		_cmd({"k": "skip"})
@@ -2590,7 +2662,7 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 			unlock.text = "Full game"
 			unlock.custom_minimum_size = Vector2(80, 44)
 			unlock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			unlock.add_theme_font_size_override("font_size", 13)
+			unlock.add_theme_font_size_override("font_size", _tx(13))
 			_style_button(unlock, PANEL, CYAN, 2, 10)
 			unlock.set_meta("unlock", key)
 			unlock.pressed.connect(func() -> void:

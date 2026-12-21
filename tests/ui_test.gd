@@ -239,6 +239,25 @@ func _run() -> void:
 	await _press(_find_meta(_game._card, "setting", "calm"))
 	ok(_game.settings.calm and _game.board.calm, "less motion stills the rock")
 	await _press(_find_meta(_game._card, "setting", "calm"))
+	# The other accessibility switches.
+	await _press(_find_meta(_game._card, "setting", "slow"))
+	ok(_game.settings.slow and _game._speed_word() == "¾×", "slower game runs at three quarters, and the speed button says so")
+	await _press(_find_meta(_game._card, "setting", "lefty"))
+	var lift_b: Button = _game._actions.lift.button
+	ok(lift_b.get_index() == 0 and _game._pause_button.get_index() == _game._pause_button.get_parent().get_child_count() - 1,
+		"left-handed puts Lift off and the pause button on the left")
+	await _press(_find_meta(_game._card, "setting", "contrast"))
+	var plain: Dictionary = _game.board.world.asteroid.palette
+	ok(_game.board.contrast and Color(_game.board._palette().rock) != Color(plain.rock), "high contrast recolors the rock")
+	await _press(_find_meta(_game._card, "setting", "big_text"))
+	ok(_game.get_script().big_text and _find_label(_game._card, "Play").get_theme_font_size("font_size") > 13, "larger text makes the card's small text bigger")
+	var kept: Dictionary = Storage.read_save().get("settings", {})
+	ok(kept.get("slow") == true and kept.get("lefty") == true and kept.get("contrast") == true and kept.get("big_text") == true,
+		"and all four are saved")
+	for key: String in ["slow", "lefty", "contrast", "big_text"]:
+		await _press(_find_meta(_game._card, "setting", key))
+	ok(lift_b.get_index() == 4 and _game._pause_button.get_index() == 0 and not _game.board.contrast and not _game.get_script().big_text
+		and _game._speed_word() == "1×", "and each switches back off")
 	await _press(_find(_game._card, "Reset progress"))
 	ok(_game._overlay_kind == "reset", "Reset progress asks first")
 	await _press(_find(_game._card, "Keep my progress"))

@@ -85,6 +85,36 @@ var _gfx_seen := -1
 var _shake := Vector2.ZERO
 ## Less motion: the rock never shakes.
 var calm := false
+## High contrast: plain dark rock, hatched hard rock, bright tunnels, bigger
+## ore, and a pale halo under every sleeper.
+var contrast := false
+
+
+func set_contrast(on: bool) -> void:
+	if on == contrast:
+		return
+	contrast = on
+	# Repaint every band of terrain.
+	_keys = PackedByteArray()
+	_gfx_seen = -1
+	queue_redraw()
+
+
+## The rock's colors, pushed apart when high contrast is on.
+func _palette() -> Dictionary:
+	var pal: Dictionary = world.asteroid.palette
+	if not contrast:
+		return pal
+	var out := pal.duplicate()
+	var rock := Color(pal.rock).darkened(0.45)
+	out.rock = rock
+	out.rockAlt = rock
+	out.hard = Color(pal.hard).lightened(0.32)
+	out.regolith = Color(pal.regolith).lightened(0.2)
+	out.tunnel = Color(pal.tunnel).lightened(0.3)
+	out.glow = Color(pal.glow).lightened(0.4)
+	out.rim = Color(pal.rim).lightened(0.25)
+	return out
 ## A hold on a device that will remove it: {"tile", "frac"} while the finger
 ## stays down, drawn as a ring filling round the device. Empty when none.
 var hold_ring := {}
@@ -297,7 +327,7 @@ func _paint_terrain(band: int) -> void:
 	var last := (row1 + 1) * W
 	var near0 := maxi(0, row0 - 1) * W
 	var near1 := mini(H, row1 + 2) * W
-	var pal := w.asteroid.palette
+	var pal := _palette()
 	var tiles := w.tiles
 	var revealed := w.revealed
 	var rock: Color = pal.rock
@@ -338,6 +368,7 @@ func _paint_terrain(band: int) -> void:
 	var bevel_lit := Color(0.82, 0.78, 0.94, 0.22)
 	var pebble_light := Color(1.0, 0.86, 0.75, 0.14)
 	var pebble_dark := Color(0, 0, 0, 0.16)
+	var hatch := Color(0.05, 0.03, 0.1, 0.75)
 	for i in range(first, last):
 		var t := seen[i]
 		if t == C.VOID or t == C.OPEN:
@@ -362,14 +393,19 @@ func _paint_terrain(band: int) -> void:
 			# Hard rock: a beveled block, clearly not the same stuff as its neighbors.
 			p.fill(Pen.rrect(x + 0.14, y + 0.14, 0.72, 0.72, 0.16), bevel, false)
 			p.fill(Pen.rrect(x + 0.2, y + 0.2, 0.34, 0.16, 0.08), bevel_lit, false)
-		elif h % 7 == 0:
+			if contrast:
+				# A hatch, so hard rock reads by pattern as well as shade.
+				p.line(x + 0.18, y + 0.82, x + 0.82, y + 0.18, hatch, 0.08, false)
+				p.line(x + 0.18, y + 0.45, x + 0.45, y + 0.18, hatch, 0.07, false)
+				p.line(x + 0.55, y + 0.82, x + 0.82, y + 0.55, hatch, 0.07, false)
+		elif h % 7 == 0 and not contrast:
 			# The odd pebble.
 			p.circle(
 				x + 0.3 + ((h >> 4) % 5) * 0.1, y + 0.3 + ((h >> 8) % 5) * 0.1, 0.16 + ((h >> 12) % 3) * 0.06,
 				pebble_light if t == C.REGOLITH else pebble_dark)
 
 	# Unscanned rock sits a little darker, so the edge of a scan is visible.
-	var dim := Color(0.03, 0.02, 0.06, 0.42)
+	var dim := Color(0.03, 0.02, 0.06, 0.55 if contrast else 0.42)
 	for i in range(first, last):
 		if tiles[i] != C.VOID and revealed[i] == 0:
 			p.cell(i % W, i / W, 1, 1, dim)
@@ -483,8 +519,12 @@ func _paint_terrain(band: int) -> void:
 		elif t == C.AMBER:
 			S.amber_gem(p, x, y, 0.36)
 		else:
-			p.circle(x, y, 0.46, socket)
-			S.ore_gem(p, x, y, C.ore_of_tile(t), 0.27)
+			if contrast:
+				p.circle(x, y, 0.47, Color(1, 1, 1, 0.55))
+				p.circle(x, y, 0.4, Color("#0c0e22"))
+			else:
+				p.circle(x, y, 0.46, socket)
+			S.ore_gem(p, x, y, C.ore_of_tile(t), 0.33 if contrast else 0.27)
 
 
 func _halo_corner(p: Pen, x: float, y: float, r: float, a0: float, color: Color) -> void:
@@ -985,6 +1025,9 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 
 	for pose in _poses:
 		var def: Content.EnemyDef = pose.def
+		if contrast and not pose.asleep:
+			var at: Vector2 = pose.at
+			p.circle(at.x, at.y, def.size * 0.5 + 0.28, Color(1.0, 0.96, 0.88, 0.5))
 		S.enemy(p, def, pose.pts, pose.dir, pose.t, pose.attack, pose.hurt, pose.slowed, pose.asleep, pose.boring)
 		if pose.hp < 1.0:
 			var at: Vector2 = pose.at
