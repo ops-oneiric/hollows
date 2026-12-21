@@ -2381,6 +2381,9 @@ var _unlock_back := Callable()
 
 
 func _show_unlock(back: Callable) -> void:
+	# Opening the card (not redrawing it) asks again for a price not yet known.
+	if _overlay_kind != "unlock":
+		store.refresh()
 	_unlock_back = back
 	_open_overlay("unlock")
 	var owned := Progress.full_game(meta)

@@ -33,6 +33,11 @@ var for_sale := false
 
 var _kit: Object = null
 var _product: Object = null
+## How the last product request ended: "" (no answer yet), "missing" (the
+## App Store answered without the unlock) or "failed" (it gave an error).
+var _answer := ""
+## A product request is out.
+var _asking := false
 ## A restore is waiting on the entitlement check to say how it went.
 var _restore_pending := false
 
@@ -48,10 +53,34 @@ func _ready() -> void:
 		_kit.connect("restore_completed", _on_restore)
 		_kit.call("start")
 		_kit.call("fetch_current_entitlements")
-		_kit.call("request_products", PackedStringArray([UNLOCK_ID]))
+		refresh()
 	elif not OS.has_feature("template_release"):
 		mode = "simulated"
 		for_sale = true
+	_log("store mode: %s" % mode)
+
+
+## Asks the App Store for the unlock again, if it is not known yet.
+func refresh() -> void:
+	if mode != "storekit" or _product != null or _asking:
+		return
+	_asking = true
+	_log("requesting product %s" % UNLOCK_ID)
+	_kit.call("request_products", PackedStringArray([UNLOCK_ID]))
+
+
+## Debug builds keep a log of what the App Store says, in the app's data
+## folder (store_log.txt), to read off a test phone.
+func _log(text: String) -> void:
+	if not OS.is_debug_build():
+		return
+	var f := FileAccess.open("user://store_log.txt", FileAccess.READ_WRITE)
+	if f == null:
+		f = FileAccess.open("user://store_log.txt", FileAccess.WRITE)
+	if f == null:
+		return
+	f.seek_end()
+	f.store_line("%s  %s" % [Time.get_datetime_string_from_system(), text])
 
 
 ## Whether a Buy button can do anything.
@@ -62,8 +91,8 @@ func can_buy() -> bool:
 func buy() -> void:
 	if not can_buy():
 		if mode == "storekit" and _product == null:
-			said.emit("The App Store is not answering. Try again in a moment.", false)
-			_kit.call("request_products", PackedStringArray([UNLOCK_ID]))
+			said.emit(_why_not_for_sale(), false)
+			refresh()
 		return
 	if mode == "simulated":
 		unlocked.emit()
@@ -90,6 +119,18 @@ func restore() -> void:
 
 # ------------------------------------------------------------------ storekit
 
+func _why_not_for_sale() -> String:
+	match _answer:
+		"missing":
+			var text := "The App Store does not offer the full game yet. Try again later."
+			if OS.is_debug_build():
+				text += " (No product %s for this app's bundle ID.)" % UNLOCK_ID
+			return text
+		"failed":
+			return "Could not reach the App Store. Check the connection and try again."
+	return "Still asking the App Store. Try again in a moment."
+
+
 ## Reads a property the extension may name in snake or camel case.
 static func _prop(o: Object, names: Array[String]) -> Variant:
 	for n in names:
@@ -108,6 +149,12 @@ func _is_unlock(t: Object) -> bool:
 
 
 func _on_products(products: Array, status: int) -> void:
+	_asking = false
+	var ids: Array[String] = []
+	for p: Object in products:
+		if p != null:
+			ids.append(String(_prop(p, ["product_id", "productId", "id"])))
+	_log("products answer: status %d, %d product(s) %s" % [status, products.size(), ids])
 	for p: Object in products:
 		if p != null and String(_prop(p, ["product_id", "productId", "id"])) == UNLOCK_ID:
 			_product = p
@@ -115,10 +162,15 @@ func _on_products(products: Array, status: int) -> void:
 			if shown != "":
 				price = shown
 			for_sale = true
+	if _product == null:
+		_answer = "missing" if status == 0 else "failed"
+	else:
+		_answer = ""
 	changed.emit()
 
 
 func _on_purchase(t: Object, status: int, message: String) -> void:
+	_log("purchase answer: status %d, %s" % [status, message])
 	busy = false
 	changed.emit()
 	if status == 0 and _is_unlock(t):
@@ -145,6 +197,7 @@ func _on_transaction(t: Object) -> void:
 
 
 func _on_entitlements(entitlements: Array) -> void:
+	_log("entitlements: %d" % entitlements.size())
 	var owned := false
 	for t: Object in entitlements:
 		if _is_unlock(t):
@@ -160,6 +213,7 @@ func _on_entitlements(entitlements: Array) -> void:
 
 
 func _on_restore(status: int, message: String) -> void:
+	_log("restore answer: status %d, %s" % [status, message])
 	busy = false
 	changed.emit()
 	if status != 0:

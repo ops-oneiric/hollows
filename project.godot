@@ -14,7 +14,10 @@ config/name="DrillBot"
 config/description="Draw tunnels to mine an asteroid. Every tunnel is a road for what sleeps inside."
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-boot_splash/bg_color=Color(0.07, 0.05, 0.08, 1)
+boot_splash/bg_color=Color(0.0470588, 0.054902, 0.133333, 1)
+boot_splash/image="res://art/splash.png"
+boot_splash/stretch_mode=1
+boot_splash/minimum_display_time=1200
 config/icon="res://icon.svg"
 
 [debug]
