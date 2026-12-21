@@ -451,7 +451,7 @@ The design document's first gate asks whether testers dig differently once they 
 **Getting the runs.** The folder is private to the app (see Where the game keeps its files, below). From a phone connected to a Mac with Xcode:
 
 ```bash
-xcrun devicectl device copy from --device <device id> --domain-type appDataContainer --domain-identifier com.opsoneiric.hollows --source "Library/Application Support/DrillBot/runs" --destination runs
+xcrun devicectl device copy from --device <device id> --domain-type appDataContainer --domain-identifier com.helix.drillbot --source "Library/Application Support/DrillBot/runs" --destination runs
 ```
 
 `xcrun devicectl list devices` gives the device id. This works for builds installed from Xcode; testers on TestFlight will need a way to send runs from inside the game, which is not built yet. On a desktop the runs are in Godot's data folder for the project (Project, Open User Data Folder in the editor).
@@ -557,7 +557,7 @@ The iOS preset is in `export_presets.cfg`. It packs the JSON in `data/` (Godot l
 
 **The full-game purchase.** Run `tools/build_storekit.sh` once on the Mac (and again after a fresh clone). It clones GodotApplePlugins at a pinned commit into `build/vendor/`, builds its StoreKit framework and the SwiftGodot runtime for iPhone (a few minutes the first time), and puts them as `.xcframework`s in `addons/GodotApplePluginsStoreKit/` and `addons/GodotApplePluginsRuntime/`, which git ignores. Then re-import (`Godot --headless --path . --import`) and export as usual; Godot embeds both in the Xcode project. The library needs iOS 17, which `export_presets.cfg` sets. It is built for devices only, so the simulator and desktop builds keep the stand-in store. In App Store Connect the app needs a non-consumable in-app purchase with the product ID `com.helix.drillbot.unlock` at $4.99, the Paid Apps agreement signed, and, for testing on a phone, a Sandbox Apple Account signed in under Settings, Developer.
 
-The bundle identifier is still `com.opsoneiric.hollows`. Players never see it, and changing it would make a test phone treat DrillBot as a second app with none of the first one's progress. Change it before the app is registered in App Store Connect if a matching identifier matters to you.
+The bundle identifier is `com.helix.drillbot`, matching the app record in App Store Connect that owns the full-game purchase; StoreKit only offers a product to the app it belongs to. Builds before this one used `com.opsoneiric.hollows`, which a phone treats as a different app with its own save.
 
 ## Where the game keeps its files
 

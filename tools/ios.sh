@@ -74,5 +74,5 @@ if [ -z "$sim" ]; then
 fi
 open -a Simulator
 xcrun simctl install "$sim" "$app"
-xcrun simctl launch "$sim" com.opsoneiric.hollows
+xcrun simctl launch "$sim" com.helix.drillbot
 echo "Running in simulator $sim"
