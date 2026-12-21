@@ -26,10 +26,6 @@ const Contracts = preload("res://sim/contracts.gd")
 ## Contract amber waiting for the next run is capped here.
 const AMBER_NEXT_CAP := 6
 
-## Hazard levels 3 to 5 belong to the $4.99 unlock. The purchase is not built
-## yet, so the prototype owns it; the gate is in place for when it is.
-const PROTOTYPE_OWNS_FULL_GAME := true
-
 static var _data: Dictionary = {}
 
 
@@ -52,6 +48,7 @@ static func fresh() -> Dictionary:
 		"amber_next": 0,
 		"rigs": ["prospector"], "feats": [], "rig": "prospector",
 		"daily": fresh_daily(),
+		"full": false,
 	}
 
 
@@ -98,6 +95,7 @@ static func read(raw: Variant) -> Dictionary:
 	if raw.get("workshop") is Dictionary:
 		for item: Dictionary in data().workshop:
 			m.workshop[item.id] = clampi(int(raw.workshop.get(item.id, 0)), 0, item.tiers.size())
+	m.full = bool(raw.get("full", false))
 	var d: Variant = raw.get("daily")
 	if d is Dictionary and _is_day(String(d.get("day", ""))):
 		m.daily.day = String(d.day)
@@ -381,9 +379,10 @@ static func buy(m: Dictionary, key: String) -> bool:
 	return true
 
 
-## Whether the player owns the full game (hazard 3 to 5, later Hollow and Hive).
+## Whether the player owns the full game: hazards 3 to 5, the Hollow, Lava and
+## Hive rocks, the Mole, Bastion and Ghost rigs, and the daily rock.
 static func full_game(m: Dictionary) -> bool:
-	return PROTOTYPE_OWNS_FULL_GAME or bool(m.get("full", false))
+	return bool(m.get("full", false))
 
 
 ## Why a hazard level cannot be picked, or "" if it can.

@@ -226,7 +226,9 @@ func _run() -> void:
 	await _press(_find_meta(_game._home, "icon", "gear"))
 	ok(_game._overlay_kind == "settings", "the gear opens settings")
 	var restore := _find(_game._card, "Restore purchases")
-	ok(restore != null and restore.disabled, "settings shows Restore purchases, not yet active")
+	ok(restore != null and not restore.disabled, "settings offers Restore purchases")
+	ok(_find(_game._card, "Full game  ·  %s" % _game.store.price) != null and _find_meta(_game._card, "test_full", true) != null,
+		"and, before the purchase, the full game and a test switch for it")
 	var sound_on: bool = _game.settings.sound
 	await _press(_find_meta(_game._card, "setting", "sound"))
 	var flipped := _find_meta(_game._card, "setting", "sound")
@@ -521,6 +523,22 @@ func _run() -> void:
 	ok(_find_meta(_game._card, "buy", "rig/mole") == null, "the Mole waits on its feat")
 	# Its feat done (as a run would), the list redraws after the next buy.
 	_game.meta.feats.append("mole")
+	ok(_find_meta(_game._card, "buy", "asteroid/hollow") == null, "the Hollow rock is not for sale without the full game")
+	var hollow_lock := _find_meta(_game._card, "unlock", "asteroid/hollow")
+	ok(hollow_lock != null, "its row offers the full game instead")
+	if hollow_lock != null:
+		await _press(hollow_lock)
+	ok(_game._overlay_kind == "unlock", "which opens the unlock card")
+	var buy_full := _find_meta(_game._card, "buy_full", true)
+	ok(buy_full != null and not buy_full.disabled and buy_full.text.contains(_game.store.price), "with its price on the buy button")
+	if buy_full != null:
+		await _press(buy_full)
+	ok(Progress.full_game(_game.meta) and Progress.read(Storage.read_save().get("meta")).full,
+		"buying it (a stand-in store here) unlocks the full game and saves it")
+	ok(_find_meta(_game._card, "buy_full", true) == null and _game._overlay_kind == "unlock", "the card then shows it owned")
+	await _press(_find(_game._card, "Back"))
+	ok(_game._overlay_kind == "workshop" and _find_meta(_game._card, "unlock", "asteroid/hollow") == null,
+		"Back returns to the workshop, the lock gone")
 	var hollow := _find_meta(_game._card, "buy", "asteroid/hollow")
 	ok(hollow != null and not hollow.disabled, "the Hollow rock is for sale under Rocks")
 	if hollow != null:
@@ -619,7 +637,27 @@ func _run() -> void:
 	ok(_game.world.amber == waiting and int(_game.meta.amber_next) == 0, "and arrives with it (%d amber)" % waiting)
 
 	print("daily")
+	# Without the full game the daily is shown, but locked.
+	_game.meta.full = false
 	_game._quit_to_home()
+	await _frames(3)
+	var locked_daily := _find_meta(_game._home, "daily", true)
+	ok(locked_daily != null and locked_daily.text.contains("full game"), "the daily rock is marked as part of the full game")
+	if locked_daily != null:
+		await _press(locked_daily)
+	ok(_game._overlay_kind == "daily" and _find(_game._card, "Drop on it") == null
+		and _find(_game._card, "Unlock the full game") != null, "and its card offers the unlock, not a drop")
+	_game._start_daily()
+	ok(_game.screen == "home", "the daily cannot be started without the full game")
+	var to_unlock := _find(_game._card, "Unlock the full game")
+	if to_unlock != null:
+		await _press(to_unlock)
+	ok(_game._overlay_kind == "unlock" and _find_meta(_game._card, "buy_full", true) != null, "which opens the unlock card")
+	await _press(_find(_game._card, "Back"))
+	ok(_game._overlay_kind == "daily", "Back on it returns to the daily card")
+	await _press(_find(_game._card, "Back"))
+	_game.meta.full = true
+	_game._show_home()
 	await _frames(3)
 	var daily_b := _find_meta(_game._home, "daily", true)
 	ok(daily_b != null, "the home screen offers the daily rock")
@@ -647,6 +685,20 @@ func _run() -> void:
 
 	print("hazard")
 	_game.meta.hazard = 3
+	# Hazard 3 earned but the full game not owned: its chip offers the unlock.
+	_game.meta.full = false
+	var level_was := int(_game.meta.level)
+	_game._show_drop()
+	await _frames(3)
+	var h3_locked := _find_meta(_game._card, "hazard", 3)
+	ok(h3_locked != null and not h3_locked.disabled and _find(_game._card, "More rocks in the full game") != null,
+		"without the full game, hazard 3 and the other rocks point to the unlock")
+	if h3_locked != null:
+		await _press(h3_locked)
+	ok(_game._overlay_kind == "unlock" and int(_game.meta.level) == level_was, "the hazard 3 chip opens the unlock card and keeps the level")
+	await _press(_find(_game._card, "Back"))
+	ok(_game._overlay_kind == "drop", "Back returns to the drop")
+	_game.meta.full = true
 	_game._show_drop()
 	await _frames(3)
 	var h3 := _find_meta(_game._card, "hazard", 3)

@@ -20,6 +20,7 @@ const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
 const Contracts = preload("res://sim/contracts.gd")
 const HomeArt = preload("res://game/home_art.gd")
+const Store = preload("res://game/store.gd")
 
 const INK := Color("#170d12")
 const PANEL := Color("#1d1a36")
@@ -46,6 +47,10 @@ var world: World
 var board: Board
 var sound: Sound
 var voice := Voice.new()
+var store := Store.new()
+## The store's last word to the player, shown on the unlock card.
+var _store_note := ""
+var _store_note_ok := true
 var haptics := Haptics.new()
 var meta := Progress.fresh()
 var settings := {"sound": true, "haptics": true, "loupe": true, "sticky": false, "calm": false}
@@ -173,6 +178,13 @@ func _ready() -> void:
 
 	sound = Sound.new()
 	add_child(sound)
+	add_child(store)
+	store.unlocked.connect(_on_unlocked)
+	store.said.connect(func(text: String, good: bool) -> void:
+		_store_note = text
+		_store_note_ok = good
+		_refresh_store_card())
+	store.changed.connect(_refresh_store_card)
 	sound.on = settings.sound
 	haptics.on = settings.haptics
 	world = World.new(randi())
@@ -280,13 +292,19 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 	levels.add_child(_label("Hazard", 13, DIM))
 	for n in range(1, Content.hazards.size() + 1):
 		var lock := Progress.level_lock(meta, n)
-		var b := _option(str(n), n == level, lock == "")
+		var paywall := lock == "Full game"
+		var b := _option(str(n), n == level, lock == "" or paywall)
+		if paywall:
+			b.modulate.a = 0.55
 		b.custom_minimum_size = Vector2(44, 44)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		b.add_theme_font_size_override("font_size", 16)
 		b.set_meta("hazard", n)
 		b.pressed.connect(func() -> void:
 			sound.cue("beep")
+			if paywall:
+				_show_unlock(func() -> void: _show_drop(offers))
+				return
 			meta.level = n
 			_save()
 			_show_drop(offers))
@@ -324,7 +342,14 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 	for offer in offers:
 		_card.add_child(_rock_row(offer, offer_terms(offer, level)))
 	var closed := DROP_TYPES.size() - offers.size()
-	if closed > 0:
+	if closed > 0 and not Progress.full_game(meta):
+		var more := _big_button("More rocks in the full game", true)
+		more.add_theme_color_override("font_color", CYAN)
+		more.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_show_unlock(func() -> void: _show_drop(offers)))
+		_card.add_child(more)
+	elif closed > 0:
 		_card.add_child(_centered("%d more %s in the workshop." % [closed, "rock" if closed == 1 else "rocks"], 13, DIM))
 	var back := _big_button("Back", true)
 	back.pressed.connect(func() -> void:
@@ -432,7 +457,7 @@ func _give_up_saved() -> void:
 ## Drops on today's daily rock: its one try is taken the moment it starts.
 func _start_daily() -> void:
 	var day := Progress.today()
-	if not Progress.daily_open(meta, day):
+	if not Progress.daily_open(meta, day) or not Progress.full_game(meta):
 		return
 	_give_up_saved()
 	var d := Progress.daily_for(day)
@@ -1680,7 +1705,10 @@ func _show_home() -> void:
 	if int(meta.runs) > 0:
 		buttons.add_child(_workshop_button())
 		var today := Progress.today()
-		var daily := _big_button("Daily rock" if Progress.daily_open(meta, today) else "Daily rock  ·  done", true)
+		var daily_word := "Daily rock" if Progress.daily_open(meta, today) else "Daily rock  ·  done"
+		if not Progress.full_game(meta):
+			daily_word = "Daily rock  ·  full game"
+		var daily := _big_button(daily_word, true)
 		daily.set_meta("daily", true)
 		daily.pressed.connect(func() -> void:
 			sound.cue("beep")
@@ -1715,10 +1743,31 @@ func _show_settings() -> void:
 	_settings(_show_settings)
 	_card.add_child(_centered("Steady routes keeps a waking nest's road on screen instead of flashing it. Less motion stops the shaking and skips the flight off the rock.", 12, DIM))
 	_card.add_child(_label("Purchases", 13, DIM))
-	var restore := _option("Restore purchases", false, false)
-	restore.custom_minimum_size.y = 44
-	_card.add_child(restore)
-	_card.add_child(_centered("Arrives with the full-game unlock.", 12, DIM))
+	var buys := _row(8)
+	_card.add_child(buys)
+	if not Progress.full_game(meta):
+		var full := _option("Full game  ·  %s" % store.price, true)
+		full.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_show_unlock(_show_settings))
+		buys.add_child(full)
+	var restore := _option("Restore purchases", false, not store.busy)
+	restore.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_store_note = ""
+		store.restore()
+		_show_unlock(_show_settings))
+	buys.add_child(restore)
+	# Debug builds only: flip ownership to try both sides of the paywall.
+	if OS.is_debug_build():
+		var flip := _option("Test: %s the full game" % ("lock" if Progress.full_game(meta) else "own"), false)
+		flip.set_meta("test_full", true)
+		flip.pressed.connect(func() -> void:
+			sound.cue("beep")
+			meta.full = not bool(meta.get("full", false))
+			_save()
+			_show_settings())
+		_card.add_child(flip)
 	_card.add_child(_label("Progress", 13, DIM))
 	var reset := _big_button("Reset progress", true)
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
@@ -2254,17 +2303,125 @@ func _show_results() -> void:
 
 # ------------------------------------------------------------------- workshop
 
+## The full game: what it holds, its price, Buy and Restore. `back` returns
+## to the screen it was opened from.
+var _unlock_back := Callable()
+
+
+func _show_unlock(back: Callable) -> void:
+	_unlock_back = back
+	_open_overlay("unlock")
+	var owned := Progress.full_game(meta)
+	_card.add_child(_centered("Full game", 28, YELLOW))
+	if owned:
+		_card.add_child(_centered("You own the full game. Thank you!", 15, CYAN))
+	else:
+		_card.add_child(_centered("One purchase. No ads, no timers, nothing else to buy.", 13, DIM))
+	var list := _stack(6)
+	_card.add_child(list)
+	var lines := [
+		["hazard", "Hazards 3 to 5, with rock modifiers"],
+		["rocks", "Hollow, Lava and Hive rocks"],
+		["rigs", "Mole, Bastion and Ghost rigs"],
+		["daily", "The daily rock, with a streak"],
+	]
+	for line: Array in lines:
+		var row := _row(10)
+		var mark: Control
+		match String(line[0]):
+			"rigs":
+				mark = Widgets.RigIcon.new("ghost", 26.0)
+			"rocks":
+				mark = Widgets.Icon.new("nest", 22.0)
+			"daily":
+				mark = Widgets.Icon.new("ore", 22.0)
+			_:
+				mark = Widgets.Icon.new("hull", 22.0)
+		var hold := CenterContainer.new()
+		hold.custom_minimum_size.x = 30
+		hold.add_child(mark)
+		row.add_child(hold)
+		row.add_child(_label(String(line[1]), 15, TEXT))
+		list.add_child(row)
+	_card.add_child(_centered("Rocks and rigs are then bought in the workshop with ore you dig.", 12, DIM))
+	if not owned:
+		var buy := _big_button("Waiting for the App Store…" if store.busy else "Unlock for %s" % store.price)
+		buy.set_meta("buy_full", true)
+		buy.disabled = not store.can_buy() and store.mode != "storekit"
+		if store.busy:
+			buy.disabled = true
+			buy.modulate.a = 0.6
+		buy.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_store_note = ""
+			store.buy()
+			_refresh_store_card())
+		_card.add_child(buy)
+		var restore := _big_button("Restore purchases", true)
+		restore.disabled = store.busy
+		restore.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_store_note = ""
+			store.restore()
+			_refresh_store_card())
+		_card.add_child(restore)
+	if _store_note != "":
+		_card.add_child(_centered(_store_note, 13, CYAN if _store_note_ok else RED))
+	if store.mode == "none" and not owned:
+		_card.add_child(_centered("The App Store is not available on this device.", 12, DIM))
+	var leave := _big_button("Back", true)
+	leave.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_store_note = ""
+		_leave_unlock())
+	_card.add_child(leave)
+
+
+func _leave_unlock() -> void:
+	if _unlock_back.is_valid():
+		_unlock_back.call()
+	else:
+		_show_home()
+
+
+## Redraws the unlock card when the store has news, if it is showing.
+func _refresh_store_card() -> void:
+	if _overlay_kind == "unlock":
+		_show_unlock(_unlock_back)
+
+
+func _on_unlocked() -> void:
+	if bool(meta.get("full", false)):
+		return
+	meta.full = true
+	_save()
+	sound.cue("ding")
+	haptics.pulse(60, 0.8)
+	# A purchase can land at any moment (Ask to Buy, another device), so
+	# redraw whatever card shows what it opens.
+	if _overlay_kind == "unlock":
+		_show_unlock(_unlock_back)
+	elif _overlay_kind == "settings":
+		_show_settings()
+	elif _overlay_kind == "daily":
+		_show_daily()
+	elif screen == "home" and _overlay_kind == "":
+		_show_home()
+
+
 ## Today's daily rock: the same rock, rig and twist for everyone, one try,
 ## and a streak for days in a row.
 func _show_daily() -> void:
 	var day := Progress.today()
 	var d := Progress.daily_for(day)
-	var open := Progress.daily_open(meta, day)
+	var owned := Progress.full_game(meta)
+	var open := Progress.daily_open(meta, day) and owned
 	_open_overlay("daily")
 	_card.add_child(_centered("Daily rock", 28, YELLOW))
 	_card.add_child(_centered("The same for everyone today. One try.", 13, DIM))
 	var terms := {"hazard": int(d.hazard), "mods": d.mods}
-	_card.add_child(_rock_row({"asteroid": d.asteroid, "seed": d.seed, "pool": d.mods}, terms, _start_daily if open else _show_daily))
+	var row_press := _start_daily if open else (_show_daily if owned else _show_unlock.bind(_show_daily))
+	_card.add_child(_rock_row({"asteroid": d.asteroid, "seed": d.seed, "pool": d.mods}, terms, row_press))
 	var rig := Content.rig(String(d.rig))
 	var rig_row := _row(8)
 	rig_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2276,7 +2433,13 @@ func _show_daily() -> void:
 	var streak := Progress.daily_streak(meta, day)
 	var best := int(meta.daily.best_streak)
 	_card.add_child(_centered("Streak: %d %s  ·  best %d" % [streak, "day" if streak == 1 else "days", best], 14, CYAN))
-	if open:
+	if not owned:
+		var unlock := _big_button("Unlock the full game")
+		unlock.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_show_unlock(_show_daily))
+		_card.add_child(unlock)
+	elif open:
 		var go := _big_button("Drop on it")
 		go.pressed.connect(func() -> void:
 			sound.cue("beep")
@@ -2422,6 +2585,21 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 		var lock := "Full game" if full else ""
 		if key.begins_with("rig/"):
 			lock = Progress.rig_lock(meta, key.substr(4))
+		if lock == "Full game":
+			var unlock := Button.new()
+			unlock.text = "Full game"
+			unlock.custom_minimum_size = Vector2(80, 44)
+			unlock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			unlock.add_theme_font_size_override("font_size", 13)
+			_style_button(unlock, PANEL, CYAN, 2, 10)
+			unlock.set_meta("unlock", key)
+			unlock.pressed.connect(func() -> void:
+				if _dragged:
+					return
+				sound.cue("beep")
+				_show_unlock(func() -> void: _show_workshop(back)))
+			row.add_child(unlock)
+			return panel
 		var owned := _label(lock if lock != "" else "Owned", 13, DIM if lock != "" else CYAN)
 		owned.custom_minimum_size.x = 76
 		owned.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

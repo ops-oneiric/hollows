@@ -612,6 +612,19 @@ func test_the_daily_rock_is_the_same_all_day_and_turns_over_daily() -> void:
 	eq(Progress.day_before("2027-01-01"), "2026-12-31", "the day before New Year")
 
 
+func test_the_full_game_is_off_until_bought_and_survives_a_save() -> void:
+	var m := Progress.fresh()
+	ok(not Progress.full_game(m), "a new player does not own the full game")
+	eq(Progress.level_lock(m, 3), "Clear a core at hazard 2", "hazard 3 waits on hazard 2 first")
+	m.hazard = 3
+	eq(Progress.level_lock(m, 3), "Full game", "then on the full game")
+	m.full = true
+	eq(Progress.level_lock(m, 3), "", "which opens it")
+	var back := Progress.read(JSON.parse_string(JSON.stringify(m)))
+	ok(Progress.full_game(back), "and ownership survives a save")
+	ok(not Progress.full_game(Progress.read({"runs": 3})), "an old save without it does not own it")
+
+
 func test_the_daily_takes_one_try_and_counts_a_streak() -> void:
 	var m := Progress.fresh()
 	ok(Progress.daily_open(m, "2026-12-20"), "a new player has the daily open")
@@ -1327,7 +1340,12 @@ func test_a_bore_worm_loops_through_the_rock_then_comes_for_the_rig() -> void:
 func test_the_hollow_rock_is_bought_with_ore() -> void:
 	var m := Progress.fresh()
 	ok(not m.asteroids.has("hollow"), "not in range to start")
-	eq(Progress.price(m, "asteroid/hollow"), Progress.asteroid_price("hollow"), "for sale")
+	eq(Progress.price(m, "asteroid/hollow"), 0, "not for sale without the full game")
+	m.ore = 5000
+	ok(not Progress.buy(m, "asteroid/hollow"), "and ore alone does not buy it")
+	m.ore = 0
+	m.full = true
+	eq(Progress.price(m, "asteroid/hollow"), Progress.asteroid_price("hollow"), "for sale with the full game")
 	ok(Progress.asteroid_price("hollow") > 0, "for ore")
 	m.ore = Progress.asteroid_price("hollow") - 1
 	ok(not Progress.buy(m, "asteroid/hollow"), "not affordable one ore short")
@@ -1347,6 +1365,8 @@ func test_rigs_open_with_a_feat_then_ore() -> void:
 	var m := Progress.fresh()
 	eq(m.rigs, ["prospector"], "a new player flies the Prospector")
 	eq(String(m.rig), "prospector", "and has it picked")
+	eq(Progress.rig_lock(m, "mole"), "Full game", "the other rigs are in the full game")
+	m.full = true
 	eq(Progress.price(m, "rig/mole"), 0, "the Mole is not for sale before its feat")
 	eq(Progress.rig_lock(m, "mole"), "Feat first", "and says why")
 	m.ore = 5000
