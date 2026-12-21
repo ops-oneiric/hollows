@@ -58,6 +58,9 @@ const ACT_LEN := {"squat": 1.8, "adjust": 2.0, "scratch": 2.6, "caw": 1.3}
 const CAW_START := 0.28
 const CAW_GAP := 0.38
 const CAW_BURST := 0.3
+## The moving parts are drawn on this layer every frame; the rock and its
+## tunnels, which never move, are drawn once on the node itself, under it.
+var _live := Control.new()
 var _outline := PackedVector2Array()
 var _rim := PackedVector2Array()
 var _body := PackedVector2Array()
@@ -69,10 +72,15 @@ func _init() -> void:
 	_outline = _lumpy(0.4)
 	_rim = _lumpy(0.0)
 	_body = _lumpy(-0.45)
+	_live.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_live.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_live.draw.connect(_draw_live)
+	add_child(_live)
 
 
 func _ready() -> void:
 	_pen.font = get_theme_default_font()
+	resized.connect(queue_redraw)
 
 
 func _process(dt: float) -> void:
@@ -80,7 +88,7 @@ func _process(dt: float) -> void:
 		return
 	_time += dt
 	_schedule()
-	queue_redraw()
+	_live.queue_redraw()
 
 
 ## Picks the rig's next bit of business once the last has finished and a
@@ -188,7 +196,6 @@ func _draw() -> void:
 	var k := _scale()
 	var p := _pen
 	p.begin(self, Vector2(size.x / 2.0, size.y * SURFACE), k)
-	var t := _time
 
 	# The rock: outline, lit rim, body.
 	p.fill(_outline, Pen.OUTLINE, false)
@@ -213,9 +220,6 @@ func _draw() -> void:
 	for b: Array in BLOCKS:
 		p.cell(b[0] - 0.5, b[1] - 0.5, 1, 1, HARD)
 		p.fill(Pen.rrect(b[0] - 0.36, b[1] - 0.36, 0.72, 0.72, 0.16), Color(0.59, 0.55, 0.75, 0.2), false)
-	for g: Array in GEMS:
-		S.ore_gem(p, g[0], g[1], g[2], 0.34, t)
-
 	# Tunnels: a warm halo, then the floor.
 	for pass_n in 3:
 		for path: Array in TUNNELS:
@@ -229,6 +233,15 @@ func _draw() -> void:
 						p.line(a.x, a.y, b.x, b.y, Color(GLOW, 0.22), 1.45)
 					_:
 						p.line(a.x, a.y, b.x, b.y, TUNNEL, 1.0)
+
+
+func _draw_live() -> void:
+	var k := _scale()
+	var p := _pen
+	p.begin(_live, Vector2(size.x / 2.0, size.y * SURFACE), k)
+	var t := _time
+	for g: Array in GEMS:
+		S.ore_gem(p, g[0], g[1], g[2], 0.34, t)
 
 	# A nest at the foot of the right-hand lane, and a sleeper climbing out of it.
 	S.nest_pod(p, 6.0, 14.2, t, false, true)
@@ -270,8 +283,8 @@ func _draw() -> void:
 
 	# Darken the bottom so the buttons over it stay readable.
 	var top := size.y * 0.6
-	draw_set_transform(Vector2.ZERO)
-	draw_polygon(
+	_live.draw_set_transform(Vector2.ZERO)
+	_live.draw_polygon(
 		PackedVector2Array([Vector2(0, top), Vector2(size.x, top), Vector2(size.x, size.y), Vector2(0, size.y)]),
 		PackedColorArray([Color(0.03, 0.02, 0.08, 0.0), Color(0.03, 0.02, 0.08, 0.0),
 			Color(0.03, 0.02, 0.08, 0.92), Color(0.03, 0.02, 0.08, 0.92)]))

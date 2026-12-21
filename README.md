@@ -72,7 +72,7 @@ The simulation runs at a fixed 30 ticks per second, separate from drawing. Every
 godot --headless --no-header --path . --script res://tools/hashes.gd -- --seeds 20 > tests/golden.txt
 ```
 
-There are no image files. All art is drawn with antialiased shapes in screen pixels, so it stays sharp on any display. The rock is painted once into an off-screen texture and repainted only when a tile changes; actors are redrawn each frame.
+There are no image files. All art is drawn with antialiased shapes in screen pixels, so it stays sharp on any display. Small round shapes (dots, stars, gems, joints) come from one atlas of discs baked at start-up, with soft edges, so hundreds of them cost one draw call instead of hundreds of tessellated circles; bigger ones still use real circles. The rock is painted into seven off-screen strips of eight rows each, and only the strips holding a changed tile are repainted, so a dug tile costs about a quarter of a full repaint. Actors are redrawn each frame. The home screen's rock is painted once, and only its moving parts redraw. The game runs at 60 frames a second while a drop is being played, the rig flies, or a finger is on the screen; on menus and the pause screen it drops to 30 once nothing has been touched for two seconds, to save battery.
 
 ## What is in this slice
 

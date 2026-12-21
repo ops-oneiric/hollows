@@ -52,6 +52,15 @@ var speed := 1
 var paused := false
 
 var _now := 0.0
+## When the screen was last touched, in `_now` seconds.
+var _touched := -100.0
+## Frames a second: the full rate while a run is live, the rig is flying or
+## the screen is being touched, and half that once a menu, card or pause has
+## sat untouched for a moment. Nothing on those screens needs more, and the
+## phone runs cooler. Without a cap, a ProMotion screen may draw 120.
+const FPS_LIVE := 60
+const FPS_IDLE := 30
+const IDLE_AFTER := 2.0
 var _acc := 0.0
 var _overlay_kind := ""
 ## What the last run opened up, for the results card.
@@ -423,6 +432,12 @@ func _save() -> void:
 
 # ----------------------------------------------------------------------- loop
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton \
+			or event is InputEventMouseMotion and event.button_mask != 0:
+		_touched = _now
+
+
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
 	_now += dt
@@ -466,6 +481,10 @@ func _process(dt: float) -> void:
 			_results_due = false
 			_show_results()
 	_update_tallies()
+	var live := (screen == "play" and not paused and _overlay_kind == "") or board.flight >= 0.0
+	var fps := FPS_LIVE if live or _now - _touched < IDLE_AFTER else FPS_IDLE
+	if Engine.max_fps != fps:
+		Engine.max_fps = fps
 
 	# A selection that no longer makes sense is dropped.
 	if board.selected >= 0 and w.tiles[board.selected] != C.OPEN:

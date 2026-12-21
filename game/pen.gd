@@ -63,7 +63,103 @@ func at(x: float, y: float) -> Vector2:
 # ------------------------------------------------------------------- shapes
 
 func circle(x: float, y: float, r: float, color: Color) -> void:
-	ci.draw_circle(xf * Vector2(x, y), r * k, _c(color), true, -1.0, true)
+	disc_px(xf * Vector2(x, y), r * k, _c(color))
+
+
+## A filled, antialiased disc at a point in pixels, `r` pixels across.
+## Drawn from a baked atlas of discs instead of with draw_circle, which
+## builds a 64-sided polygon (192 triangles and two draw calls with its
+## antialiased edge) for every circle however small. A disc from the atlas is
+## one textured quad, and quads from the same texture batch into one call.
+func disc_px(at: Vector2, r: float, color: Color) -> void:
+	disc_on(ci, at, r, color)
+
+
+## The same, on any canvas item.
+static func disc_on(ci: CanvasItem, at: Vector2, r: float, color: Color) -> void:
+	if r <= 0.0:
+		return
+	if r * 2.0 > DISC_MAX:
+		ci.draw_circle(at, r, color, true, -1.0, true)
+		return
+	if _disc_tex == null:
+		_bake_discs()
+	var i: int = _disc_pick[ceili(r * 2.0)]
+	var src: Rect2 = _disc_src[i]
+	# The atlas disc is the smallest one at least this big; scaling it down
+	# by a few percent keeps its edge about a pixel wide.
+	var s := r * 2.0 / _disc_d[i]
+	var size := src.size * s
+	ci.draw_texture_rect_region(_disc_tex, Rect2(at - size * 0.5, size), src, color)
+
+
+## Disc diameters in the atlas, in pixels: every size to 16, then about 6%
+## apart up to DISC_MAX. Larger circles fall back to draw_circle.
+const DISC_MAX := 168
+static var _disc_tex: ImageTexture
+static var _disc_src: Array[Rect2] = []
+static var _disc_d: PackedInt32Array
+## For each whole diameter up to DISC_MAX, the index of the atlas disc to use.
+static var _disc_pick: PackedInt32Array
+
+
+static func _bake_discs() -> void:
+	var sizes := PackedInt32Array()
+	for d in range(1, 17):
+		sizes.append(d)
+	var dd := 16.0
+	while dd < DISC_MAX:
+		dd = minf(DISC_MAX, ceilf(dd * 1.06))
+		sizes.append(int(dd))
+	# Shelf packing: each disc gets a cell with a clear pixel on every side, so
+	# filtering never reads its neighbor.
+	const WIDTH := 1024
+	var cells: Array[Rect2i] = []
+	var x := 0
+	var y := 0
+	var row := 0
+	for d in sizes:
+		var n := d + 4
+		if x + n > WIDTH:
+			x = 0
+			y += row
+			row = 0
+		cells.append(Rect2i(x, y, n, n))
+		x += n
+		row = maxi(row, n)
+	var atlas := Image.create_empty(WIDTH, y + row, false, Image.FORMAT_RGBA8)
+	atlas.fill(Color(1, 1, 1, 0))
+	_disc_src.clear()
+	for k in sizes.size():
+		var d := sizes[k]
+		var cell := cells[k]
+		var n := cell.size.x
+		var data := PackedByteArray()
+		data.resize(n * n * 4)
+		var r := d * 0.5
+		var c := n * 0.5
+		var i := 0
+		for py in n:
+			var dy := py + 0.5 - c
+			for px in n:
+				var dx := px + 0.5 - c
+				data[i] = 255
+				data[i + 1] = 255
+				data[i + 2] = 255
+				data[i + 3] = int(clampf(r - sqrt(dx * dx + dy * dy) + 0.5, 0.0, 1.0) * 255.0 + 0.5)
+				i += 4
+		atlas.blit_rect(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, data), Rect2i(0, 0, n, n), cell.position)
+		# The quad covers the disc and one clear pixel round it.
+		_disc_src.append(Rect2(cell.position.x + 1, cell.position.y + 1, n - 2, n - 2))
+	_disc_d = sizes
+	_disc_pick = PackedInt32Array()
+	_disc_pick.resize(DISC_MAX + 1)
+	var j := 0
+	for want in DISC_MAX + 1:
+		while sizes[j] < want:
+			j += 1
+		_disc_pick[want] = j
+	_disc_tex = ImageTexture.create_from_image(atlas)
 
 
 func ring(x: float, y: float, r: float, color: Color, w: float) -> void:
@@ -73,8 +169,16 @@ func ring(x: float, y: float, r: float, color: Color, w: float) -> void:
 ## A filled circle with the house outline.
 func blob(x: float, y: float, r: float, color: Color, w: float = LW) -> void:
 	var p := xf * Vector2(x, y)
-	ci.draw_circle(p, r * k, _c(color))
-	ci.draw_circle(p, r * k, _c(OUTLINE), false, maxf(1.0, w * k), true)
+	var px := maxf(1.0, w * k)
+	var fill := _c(color)
+	if fill.a >= 1.0 and alpha >= 1.0:
+		# Opaque: an outline-colored disc with the fill inside it looks the
+		# same as a ring drawn over a fill, for two quads.
+		disc_px(p, r * k + px * 0.5, OUTLINE)
+		disc_px(p, maxf(0.0, r * k - px * 0.5), fill)
+		return
+	ci.draw_circle(p, r * k, fill)
+	ci.draw_circle(p, r * k, _c(OUTLINE), false, px, true)
 
 
 func arc(x: float, y: float, r: float, a0: float, a1: float, color: Color, w: float) -> void:
@@ -90,8 +194,8 @@ func line(x1: float, y1: float, x2: float, y2: float, color: Color, w: float, ca
 	var c := _c(color)
 	ci.draw_line(a, b, c, px, true)
 	if caps and px >= 3.0:
-		ci.draw_circle(a, px * 0.5, c)
-		ci.draw_circle(b, px * 0.5, c)
+		disc_px(a, px * 0.5, c)
+		disc_px(b, px * 0.5, c)
 
 
 ## An open or closed line through points given in units.
@@ -134,8 +238,12 @@ func rect(x: float, y: float, w: float, h: float, color: Color) -> void:
 ## A rectangle with its edges rounded to whole pixels, so neighbors meet with
 ## no gap and no overlap. Only correct while the pen is not rotated.
 func cell(x: float, y: float, w: float, h: float, color: Color) -> void:
-	var a := (xf * Vector2(x, y)).round()
-	var b := (xf * Vector2(x + w, y + h)).round()
+	# floor(v + 0.5), not round(): it rounds halves the same way wherever the
+	# origin sits, so the terrain's bands, painted with whole-pixel offsets,
+	# meet exactly.
+	var half := Vector2(0.5, 0.5)
+	var a := (xf * Vector2(x, y) + half).floor()
+	var b := (xf * Vector2(x + w, y + h) + half).floor()
 	ci.draw_rect(Rect2(a, b - a), _c(color))
 
 

@@ -1,8 +1,9 @@
 extends Control
 ## Draws a run: the whole asteroid in cross-section, like an ant farm.
 ##
-## Terrain is painted into an offscreen texture and repainted only when the
-## simulation says it changed; everything that moves is drawn each frame.
+## Terrain is painted into offscreen textures, one per band of rows, and a
+## band is repainted only when something in or near it changed; everything
+## that moves is drawn each frame.
 ## All drawing is done in real screen pixels (the nodes undo the window's
 ## stretch), so outlines stay crisp on high-density phone screens.
 
@@ -61,8 +62,24 @@ var _loupe_mask: Node2D
 var _loupe_rock: Node2D
 var _loupe_actors: Node2D
 var _loupe_rim: Node2D
-var _viewport: SubViewport
-var _painter: Node2D
+## The rock is painted in bands of BAND_ROWS rows, each into its own
+## offscreen texture covering exactly its own rows of pixels, so digging a
+## tile repaints one band (two near a band's edge), not the whole rock.
+const BAND_ROWS := 8
+## A tile's drawing spills this many rows past it (outlines, halos, corners),
+## so a band paints every tile within this many rows of its own.
+const BAND_SPILL := 2
+const BANDS := (H + BAND_ROWS - 1) / BAND_ROWS
+var _bands: Array[SubViewport] = []
+var _band_painters: Array[Node2D] = []
+## The pixel row where each band starts, and one more where the last ends.
+var _band_y := PackedInt32Array()
+## The tile rows each band paints, first and last.
+var _band_lo := PackedInt32Array()
+var _band_hi := PackedInt32Array()
+var _band_dirty := PackedByteArray()
+## What the terrain showed of each tile when last painted; see `_tile_key`.
+var _keys := PackedByteArray()
 var _world_seen: World
 var _gfx_seen := -1
 var _shake := Vector2.ZERO
@@ -83,12 +100,18 @@ const RISE := 16.0
 func _ready() -> void:
 	clip_contents = true
 	_pen.font = get_theme_default_font()
-	_viewport = SubViewport.new()
-	_viewport.transparent_bg = true
-	_viewport.disable_3d = true
-	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	add_child(_viewport)
-	_painter = _layer(_viewport, _paint_terrain)
+	for b in BANDS:
+		var vp := SubViewport.new()
+		vp.transparent_bg = true
+		vp.disable_3d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(vp)
+		_bands.append(vp)
+		_band_painters.append(_layer(vp, _paint_terrain.bind(b)))
+	_band_y.resize(BANDS + 1)
+	_band_lo.resize(BANDS)
+	_band_hi.resize(BANDS)
+	_band_dirty.resize(BANDS)
 	_root = Node2D.new()
 	add_child(_root)
 	_terrain_view = _layer(_root, _paint_terrain_view)
@@ -120,8 +143,17 @@ func _layout() -> void:
 	_root.scale = Vector2.ONE / dpr
 	_px_size = (size * dpr).max(Vector2(2, 2))
 	tile_px = minf(_px_size.x / W, _px_size.y / VIEW_ROWS)
-	origin = Vector2((_px_size.x - W * tile_px) / 2.0, (_px_size.y - VIEW_ROWS * tile_px) / 2.0 - VIEW_TOP * tile_px)
-	_viewport.size = Vector2i(_px_size.ceil())
+	origin = Vector2((_px_size.x - W * tile_px) / 2.0, (_px_size.y - VIEW_ROWS * tile_px) / 2.0 - VIEW_TOP * tile_px).round()
+	var full := Vector2i(_px_size.ceil())
+	_band_y[0] = 0
+	_band_y[BANDS] = full.y
+	for b in range(1, BANDS):
+		_band_y[b] = clampi(roundi(origin.y + b * BAND_ROWS * tile_px), 0, full.y)
+	for b in BANDS:
+		_bands[b].size = Vector2i(full.x, maxi(1, _band_y[b + 1] - _band_y[b]))
+		_band_lo[b] = maxi(0, floori((_band_y[b] - origin.y) / tile_px) - BAND_SPILL)
+		_band_hi[b] = mini(H - 1, floori((_band_y[b + 1] - 1 - origin.y) / tile_px) + BAND_SPILL)
+	_keys = PackedByteArray()
 	_gfx_seen = -1
 
 
@@ -150,11 +182,18 @@ func _process(dt: float) -> void:
 	if world != _world_seen:
 		_trails.clear()
 		_route_until.clear()
+		_keys = PackedByteArray()
+		_order_ids = PackedInt32Array()
+		_plan_key = 0
 	if world != _world_seen or world.gfx != _gfx_seen:
 		_world_seen = world
 		_gfx_seen = world.gfx
-		_painter.queue_redraw()
-		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_find_changes()
+		for b in BANDS:
+			if _band_dirty[b] != 0:
+				_band_dirty[b] = 0
+				_band_painters[b].queue_redraw()
+				_bands[b].render_target_update_mode = SubViewport.UPDATE_ONCE
 	if flight >= 0.0:
 		_fly(dt)
 	var amount := fx.shake * tile_px * 0.35
@@ -192,15 +231,56 @@ static func _hash2(x: int, y: int) -> int:
 # -------------------------------------------------------------------- terrain
 
 func _paint_terrain_view() -> void:
-	_terrain_view.draw_texture(_viewport.get_texture(), Vector2.ZERO)
+	_draw_terrain(_terrain_view)
 
 
-func _paint_terrain() -> void:
+## Draws the painted bands, one under the other, at their place on the board.
+func _draw_terrain(item: CanvasItem) -> void:
+	for b in BANDS:
+		item.draw_texture(_bands[b].get_texture(), Vector2(0, _band_y[b]))
+
+
+## Everything the terrain shows of a tile, in one byte.
+func _tile_key(i: int) -> int:
+	var w := world
+	return w.tiles[i] | (16 if w.revealed[i] != 0 else 0) \
+		| (32 if w.rig_all[i] < C.INF else 0) | (64 if w.nest_at[i] >= 0 else 0)
+
+
+## Marks the bands that must be repainted: those near a tile whose key changed
+## since the last paint, or every band for a new world or layout.
+func _find_changes() -> void:
+	var all := _keys.size() != N
+	if all:
+		_keys.resize(N)
+	var lo := H
+	var hi := -1
+	for i in N:
+		var key := _tile_key(i)
+		if key != _keys[i]:
+			_keys[i] = key
+			var y := i / W
+			lo = mini(lo, y)
+			hi = maxi(hi, y)
+	for b in BANDS:
+		if all or (hi >= _band_lo[b] and lo <= _band_hi[b]):
+			_band_dirty[b] = 1
+
+
+func _paint_terrain(band: int) -> void:
 	var w := world
 	if w == null:
 		return
 	var p := _pen
-	p.begin(_painter, origin, tile_px)
+	var painter := _band_painters[band]
+	p.begin(painter, origin - Vector2(0, _band_y[band]), tile_px)
+	# This band's rows, and one more on each side for neighbor tests.
+	var row0 := _band_lo[band]
+	var row1 := _band_hi[band]
+	var first := row0 * W
+	var last := (row1 + 1) * W
+	var near0 := maxi(0, row0 - 1) * W
+	var near1 := mini(H, row1 + 2) * W
 	var pal := w.asteroid.palette
 	var tiles := w.tiles
 	var revealed := w.revealed
@@ -213,7 +293,7 @@ func _paint_terrain() -> void:
 	# What the player can see: hidden ore, gas, caverns and nests look like rock.
 	var seen := PackedByteArray()
 	seen.resize(N)
-	for i in N:
+	for i in range(near0, near1):
 		var t := tiles[i]
 		seen[i] = t if (t <= C.HARD or revealed[i] != 0) else C.ROCK
 
@@ -221,7 +301,7 @@ func _paint_terrain() -> void:
 	# the edge reads as lumpy rock and not as squares. Only tiles on the edge
 	# of the rock need one.
 	var edge: Array[int] = []
-	for i in N:
+	for i in range(first, last):
 		if seen[i] == C.VOID:
 			continue
 		var x := i % W
@@ -242,7 +322,7 @@ func _paint_terrain() -> void:
 	var bevel_lit := Color(0.82, 0.78, 0.94, 0.22)
 	var pebble_light := Color(1.0, 0.86, 0.75, 0.14)
 	var pebble_dark := Color(0, 0, 0, 0.16)
-	for i in N:
+	for i in range(first, last):
 		var t := seen[i]
 		if t == C.VOID or t == C.OPEN:
 			continue
@@ -274,7 +354,7 @@ func _paint_terrain() -> void:
 
 	# Unscanned rock sits a little darker, so the edge of a scan is visible.
 	var dim := Color(0.03, 0.02, 0.06, 0.42)
-	for i in N:
+	for i in range(first, last):
 		if tiles[i] != C.VOID and revealed[i] == 0:
 			p.cell(i % W, i / W, 1, 1, dim)
 
@@ -282,10 +362,11 @@ func _paint_terrain() -> void:
 	var open: Array[int] = []
 	var is_open := PackedByteArray()
 	is_open.resize(N)
-	for i in N:
+	for i in range(near0, near1):
 		if seen[i] == C.OPEN:
-			open.append(i)
 			is_open[i] = 1
+			if i >= first and i < last:
+				open.append(i)
 	for pass_n in 2:
 		var grow := 0.5 if pass_n == 0 else 0.2
 		var halo := Color(glow, 0.12 if pass_n == 0 else 0.2)
@@ -367,7 +448,7 @@ func _paint_terrain() -> void:
 
 	# Things embedded in the rock.
 	var socket := Color(0.04, 0.02, 0.05, 0.45)
-	for i in N:
+	for i in range(first, last):
 		var t := seen[i]
 		if t < C.IRON or t == C.OPEN or t == C.NEST or t == C.FROST or t == C.LAVA:
 			continue
@@ -593,16 +674,28 @@ func _mover(m: World.Mover) -> Vector2:
 	return at
 
 
+var _order: Array = []
+var _order_ids := PackedInt32Array()
+var _plan_key := 0
+var _plan_dots := PackedVector2Array()
+
+
 ## Works out where each sleeper's body segments are, from the trail it left.
 func _update_poses() -> void:
 	var w := world
 	_poses.clear()
 	var alive := {}
 	# Big ones first, so they are not drawn over a swarm.
-	var order := w.enemies.duplicate()
-	order.sort_custom(func(a: World.Enemy, b: World.Enemy) -> bool:
-		return a.def.size > b.def.size if a.def.size != b.def.size else a.id < b.id)
-	for e: World.Enemy in order:
+	# The order is sorted again only when the set of sleepers changes.
+	var ids := PackedInt32Array()
+	for e: World.Enemy in w.enemies:
+		ids.append(e.id)
+	if ids != _order_ids:
+		_order_ids = ids
+		_order = w.enemies.duplicate()
+		_order.sort_custom(func(a: World.Enemy, b: World.Enemy) -> bool:
+			return a.def.size > b.def.size if a.def.size != b.def.size else a.id < b.id)
+	for e: World.Enemy in _order:
 		alive[e.id] = true
 		var jitter := Vector2(((e.id * 37) % 7 - 3) * 0.045, ((e.id * 53) % 7 - 3) * 0.045)
 		var at := _mover(e) + jitter
@@ -781,10 +874,17 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 		p.alpha = 1.0
 
 	# The plan: a dotted path the drill will dig in order.
+	# The dots stand still, so they are worked out once per plan, not per frame.
 	if not w.plan.is_empty():
+		var key := w.plan.hash()
+		if key != _plan_key:
+			_plan_key = key
+			_plan_dots = PackedVector2Array()
+			for run in _runs(w.plan):
+				_plan_dots.append_array(_dot_points(run, 0.34, 0.0))
 		p.alpha = 0.55
-		for run in _runs(w.plan):
-			_dots(p, run, 0.34, 0.0, 0.06, S.YELLOW)
+		for at in _plan_dots:
+			p.circle(at.x, at.y, 0.06, S.YELLOW)
 		for tile in w.plan:
 			p.circle(tile % W + 0.5, tile / W + 0.5, 0.13, S.YELLOW)
 		p.alpha = 1.0
@@ -823,9 +923,13 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 	# Loose ore waiting for a hauler.
 	if w.loose_count > 0:
 		var loose := w.loose
+		var left := w.loose_count
 		for i in N:
 			if loose[i] != 0:
 				S.ore_gem(p, i % W + 0.5, i / W + 0.55 + sin(t * 3.0 + i) * 0.05, loose[i], 0.24, t)
+				left -= 1
+				if left <= 0:
+					break
 
 	# Sleeping and stirring nests.
 	for nest in w.nests:
@@ -921,6 +1025,13 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 
 
 static func _dots(p: Pen, run: PackedVector2Array, gap: float, phase: float, r: float, color: Color) -> void:
+	for at in _dot_points(run, gap, phase):
+		p.circle(at.x, at.y, r, color)
+
+
+## Points every gap along a run of lines, starting phase in.
+static func _dot_points(run: PackedVector2Array, gap: float, phase: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
 	var pos := fposmod(phase, gap)
 	for i in run.size() - 1:
 		var a := run[i]
@@ -928,10 +1039,10 @@ static func _dots(p: Pen, run: PackedVector2Array, gap: float, phase: float, r: 
 		var length := a.distance_to(b)
 		var d := gap - pos if pos > 0.0 else 0.0
 		while d < length:
-			var at := a.lerp(b, d / length)
-			p.circle(at.x, at.y, r, color)
+			out.append(a.lerp(b, d / length))
 			d += gap
 		pos = fposmod(pos + length, gap)
+	return out
 
 
 func _zzz(p: Pen, x: float, y: float, t: float) -> void:
@@ -1071,8 +1182,11 @@ func _paint_loupe_rock() -> void:
 	var focus: Vector2 = origin + loupe.tile * tile_px
 	var dest := Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0)
 	_loupe_rock.draw_rect(dest, SPACE)
-	_loupe_rock.draw_texture_rect_region(
-		_viewport.get_texture(), dest, Rect2(focus - Vector2(src, src) / 2.0, Vector2(src, src)))
+	# The bands, magnified about the focus; the mask clips them to the lens.
+	var m := dest.size.x / src
+	_loupe_rock.draw_set_transform(dest.position - (focus - Vector2(src, src) / 2.0) * m, 0.0, Vector2(m, m))
+	_draw_terrain(_loupe_rock)
+	_loupe_rock.draw_set_transform(Vector2.ZERO)
 
 
 func _paint_loupe_actors() -> void:

@@ -284,8 +284,8 @@ class Starfield extends Control:
 			draw_rect(Rect2(0, 0, w, h), Color(0.02, 0.02, 0.06, deep))
 		var planet := Vector2(w * 0.94, h * 0.17 + up * 0.25)
 		if planet.y - s * 0.2 < h:
-			draw_circle(planet, s * 0.2, Color("#231a44"), true, -1.0, true)
-			draw_circle(planet + Vector2(s * 0.03, -s * 0.02), s * 0.17, Color("#2c2152"), true, -1.0, true)
+			Pen.disc_on(self, planet, s * 0.2, Color("#231a44"))
+			Pen.disc_on(self, planet + Vector2(s * 0.03, -s * 0.02), s * 0.17, Color("#2c2152"))
 		var count := int(w * h / (dpr * dpr) / 1900.0)
 		for i in count:
 			var r := _hash2(i, 77) & 0x3FFFFFFF
@@ -293,4 +293,4 @@ class Starfield extends Control:
 			var at := Vector2((r % 1000) / 1000.0 * w, fposmod(((r >> 10) % 1000) / 1000.0 * h + up * depth, h))
 			var color := Color("#ffe9c4") if i % 5 == 0 else Color("#cfd6ff")
 			color.a = 0.25 + ((r >> 20) % 60) / 100.0
-			draw_circle(at, (1.6 if i % 17 == 0 else 0.8) * dpr, color, true, -1.0, true)
+			Pen.disc_on(self, at, (1.6 if i % 17 == 0 else 0.8) * dpr, color)
