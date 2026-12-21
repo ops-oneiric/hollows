@@ -37,9 +37,13 @@ mkdir -p "$OUT"
 tail -1 "$OUT/export-release.log"
 
 rm -rf "$OUT/DrillBot.xcarchive"
+# Godot's release config asks for "Apple Distribution", which automatic
+# signing refuses. Archive with the development identity; -exportArchive
+# below re-signs it for the App Store.
 xcodebuild -project "$OUT/DrillBot.xcodeproj" -scheme DrillBot -configuration Release \
 	-destination "generic/platform=iOS" -archivePath "$OUT/DrillBot.xcarchive" \
-	-allowProvisioningUpdates CURRENT_PROJECT_VERSION="$BUILD" archive > "$OUT/archive.log" 2>&1 \
+	-allowProvisioningUpdates CODE_SIGN_IDENTITY="Apple Development" \
+	CURRENT_PROJECT_VERSION="$BUILD" archive > "$OUT/archive.log" 2>&1 \
 	|| { tail -30 "$OUT/archive.log"; exit 1; }
 echo "Archived build $BUILD: $OUT/DrillBot.xcarchive"
 if [ "$MODE" = "archive" ]; then
