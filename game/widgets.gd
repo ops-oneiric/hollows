@@ -237,6 +237,39 @@ class AsteroidThumb extends Control:
 			draw_rect(Rect2(ox + (i % C.W) * k, oy + (i / C.W - top) * k, k + 0.5, k + 0.5), color)
 
 
+## An on/off switch: a pill with a knob that sits right and shows a tick when
+## on, left and empty when off, so the state reads without its colour.
+class Switch extends Control:
+	const ON := Color("#5ff0c0")
+	const OFF := Color("#3a3466")
+	var on := false:
+		set(v):
+			if v != on:
+				on = v
+				queue_redraw()
+
+	func _init(p_on: bool) -> void:
+		on = p_on
+		custom_minimum_size = Vector2(44, 26)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var h := size.y
+		var r := h / 2.0
+		var track := ON if on else OFF
+		draw_circle(Vector2(r, r), r, track, true, -1.0, true)
+		draw_circle(Vector2(size.x - r, r), r, track, true, -1.0, true)
+		draw_rect(Rect2(r, 0, size.x - h, h), track)
+		var knob := Vector2(size.x - r if on else r, r)
+		draw_circle(knob, r - 3.0, Color("#f4efff"), true, -1.0, true)
+		if on:
+			var k := (r - 3.0) / 10.0
+			draw_polyline(PackedVector2Array([
+				knob + Vector2(-5, 0) * k, knob + Vector2(-1.5, 3.5) * k, knob + Vector2(5, -4) * k,
+			]), INK, 2.2, true)
+
+
 ## Space behind everything, edge to edge: under the notch, the Dynamic Island
 ## and the home indicator too. Drawn in screen pixels so stars stay crisp.
 class Starfield extends Control:

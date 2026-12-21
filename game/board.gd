@@ -83,6 +83,8 @@ var _keys := PackedByteArray()
 var _world_seen: World
 var _gfx_seen := -1
 var _shake := Vector2.ZERO
+## Less motion: the rock never shakes.
+var calm := false
 var _trails: Dictionary = {}
 var _poses: Array[Dictionary] = []
 var _route_until: Dictionary = {}
@@ -196,7 +198,7 @@ func _process(dt: float) -> void:
 				_bands[b].render_target_update_mode = SubViewport.UPDATE_ONCE
 	if flight >= 0.0:
 		_fly(dt)
-	var amount := fx.shake * tile_px * 0.35
+	var amount := 0.0 if calm else fx.shake * tile_px * 0.35
 	_shake = Vector2((randf() - 0.5) * amount, (randf() - 0.5) * amount) if amount > 0.0 else Vector2.ZERO
 	# Keep the layers on whole pixels so the baked terrain is not blurred.
 	var corner := get_global_transform_with_canvas().origin * dpr

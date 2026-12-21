@@ -10,6 +10,7 @@ const C = preload("res://sim/consts.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
 const Content = preload("res://sim/content.gd")
+const Widgets = preload("res://game/widgets.gd")
 
 var _game: Control
 var _checks := 0
@@ -110,6 +111,16 @@ func _tile(tile: int) -> Vector2:
 	return b.global_position + px / b.dpr
 
 
+func _find_richness(node: Node) -> Node:
+	for child in node.get_children():
+		if child.has_meta("richness"):
+			return child
+		var deeper := _find_richness(child)
+		if deeper != null:
+			return deeper
+	return null
+
+
 func _offers(node: Node, out: Array[Button]) -> void:
 	for child in node.get_children():
 		if child is Button and child.has_meta("offer"):
@@ -206,9 +217,15 @@ func _run() -> void:
 	var restore := _find(_game._card, "Restore purchases")
 	ok(restore != null and restore.disabled, "settings shows Restore purchases, not yet active")
 	var sound_on: bool = _game.settings.sound
-	await _press(_find(_game._card, "Sound on" if sound_on else "Sound off"))
+	await _press(_find_meta(_game._card, "setting", "sound"))
+	var flipped := _find_meta(_game._card, "setting", "sound")
 	ok(_game.settings.sound != sound_on and _game._overlay_kind == "settings", "a toggle flips and stays in settings")
-	await _press(_find(_game._card, "Sound off" if sound_on else "Sound on"))
+	ok(flipped != null and (flipped.get_child(0) as Widgets.Switch).on == _game.settings.sound, "and its switch shows the new state")
+	await _press(flipped)
+	ok(not _game.board.calm, "less motion starts off")
+	await _press(_find_meta(_game._card, "setting", "calm"))
+	ok(_game.settings.calm and _game.board.calm, "less motion stills the rock")
+	await _press(_find_meta(_game._card, "setting", "calm"))
 	await _press(_find(_game._card, "Reset progress"))
 	ok(_game._overlay_kind == "reset", "Reset progress asks first")
 	await _press(_find(_game._card, "Keep my progress"))
@@ -586,6 +603,11 @@ func _run() -> void:
 	ok(picks.size() == 3 and int(terms.get("hazard", 0)) == 3 and terms.mods.size() == 1, "each rock at hazard 3 carries one modifier")
 	var mod_name := String(Content.modifier(terms.mods[0]).name) if not terms.is_empty() else "?"
 	ok(_find_label(picks[0], mod_name) != null, "and its card names it (%s)" % mod_name)
+	var gems_ok := not picks.is_empty()
+	for pb in picks:
+		var holder := _find_richness(pb)
+		gems_ok = gems_ok and holder != null and int(holder.get_meta("richness")) in [1, 2, 3]
+	ok(gems_ok, "every rock card shows its richness as one to three gems")
 	if not picks.is_empty():
 		await _press(picks[0])
 	var hw = _game.world

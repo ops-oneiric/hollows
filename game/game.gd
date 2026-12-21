@@ -25,7 +25,7 @@ const INK := Color("#170d12")
 const PANEL := Color("#1d1a36")
 const PANEL_2 := Color("#2a2550")
 const TEXT := Color("#f4efff")
-const DIM := Color("#a79fc9")
+const DIM := Color("#c3bce0")
 const ORANGE := Color("#ff9a3c")
 const YELLOW := Color("#ffd23f")
 const CYAN := Color("#5ff0c0")
@@ -44,7 +44,7 @@ var sound: Sound
 var voice := Voice.new()
 var haptics := Haptics.new()
 var meta := Progress.fresh()
-var settings := {"sound": true, "haptics": true, "loupe": true, "sticky": false}
+var settings := {"sound": true, "haptics": true, "loupe": true, "sticky": false, "calm": false}
 
 ## "home", "play" or "over".
 var screen := "home"
@@ -169,6 +169,7 @@ func _ready() -> void:
 	_build()
 	board.world = world
 	board.sticky_routes = settings.sticky
+	board.calm = settings.calm
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	_show_home()
@@ -261,8 +262,9 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 	for n in range(1, Content.hazards.size() + 1):
 		var lock := Progress.level_lock(meta, n)
 		var b := _option(str(n), n == level, lock == "")
-		b.custom_minimum_size = Vector2(40, 34)
+		b.custom_minimum_size = Vector2(44, 44)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.add_theme_font_size_override("font_size", 16)
 		b.set_meta("hazard", n)
 		b.pressed.connect(func() -> void:
 			sound.cue("beep")
@@ -277,6 +279,8 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		about += ". %s to open hazard %d." % [next_lock, level + 1]
 	var about_label := _centered(about, 12, ORANGE if level > 1 else DIM)
 	_card.add_child(about_label)
+	if _saved_run != null:
+		_card.add_child(_centered("Picking a rock gives up the run you left.", 13, RED))
 	# The rig picker, once there is more than one rig to fly.
 	if meta.rigs.size() > 1:
 		var rigs := _row(6)
@@ -322,21 +326,36 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inside.add_child(words)
 		words.add_child(_label(def.name, 19, YELLOW))
-		var twist := _label(def.twist, 12, TEXT)
+		var twist := _label(def.twist, 13, TEXT)
 		twist.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		twist.custom_minimum_size.x = 180
+		twist.custom_minimum_size.x = 160
 		words.add_child(twist)
-		var ore := "lean" if rock.ore_value < def.ore_hint[0] else ("rich" if rock.ore_value >= def.ore_hint[1] else "fair")
 		var nests := "One giant nest, %d stages" % def.stages if def.stages > 1 else "%d nests and a core" % def.nests
-		var rich := _icons("%s  ·  {ore}%s" % [nests, ore], 12, CYAN, false)
-		rich.custom_minimum_size.x = 180
-		words.add_child(rich)
+		words.add_child(_label(nests, 13, CYAN))
 		if not terms.mods.is_empty():
 			var names: Array[String] = []
 			for m: String in terms.mods:
 				names.append(String(Content.modifier(m).name))
-			words.add_child(_label(" + ".join(names), 12, ORANGE))
-		for child in [inside, words]:
+			words.add_child(_label(" + ".join(names), 13, ORANGE))
+		# How rich it is, as one to three gems with the word under them, so
+		# three of the same rock still read apart at a glance.
+		var gems := 1 if rock.ore_value < def.ore_hint[0] else (3 if rock.ore_value >= def.ore_hint[1] else 2)
+		var richness := _stack(2)
+		richness.alignment = BoxContainer.ALIGNMENT_CENTER
+		richness.custom_minimum_size.x = 68
+		var gem_row := _row(1)
+		gem_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		for g in 3:
+			var gem := Widgets.Icon.new("ore", 22.0)
+			gem.modulate = Color.WHITE if g < gems else Color(1, 1, 1, 0.22)
+			gem_row.add_child(gem)
+		richness.add_child(gem_row)
+		var rich_word := _label(["Lean", "Fair", "Rich"][gems - 1], 13, TEXT if gems > 1 else DIM)
+		rich_word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		richness.add_child(rich_word)
+		richness.set_meta("richness", gems)
+		inside.add_child(richness)
+		for child in [inside, words, richness]:
 			for c in child.get_children():
 				if c is Control:
 					c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -537,6 +556,8 @@ func _finish() -> void:
 	# Off the rock: the rig itself, or after an ejection the escape pod.
 	var pod := w.result == "ejected"
 	board.start_flight("pod" if pod else "rig")
+	if settings.calm:
+		board.skip_flight()
 	sound.cue("pod" if pod else "engine")
 	haptics.pulse(450 if pod else 900, 0.7)
 	_results_due = true
@@ -625,7 +646,8 @@ func _update_hud(dt: float) -> void:
 	if _coach.visible:
 		_coach_label.text = voice.prompt
 		var below := _says.size.y + 4.0 if _says.modulate.a > 0.05 and _says.text != "" else 0.0
-		_coach.position.y = _coach.get_parent_control().size.y - _coach.size.y - 8.0 - below - 2.0 - 2.0 * sin(_now * 5.0)
+		var bob := 0.0 if settings.calm else 2.0 * sin(_now * 5.0)
+		_coach.position.y = _coach.get_parent_control().size.y - _coach.size.y - 8.0 - below - 2.0 - bob
 		_coach.position.x = (_coach.get_parent_control().size.x - _coach.size.x) / 2.0
 	_pause_tag.visible = paused and screen == "play"
 	_toast.modulate.a = move_toward(_toast.modulate.a, 0.95 if _now < _toast_until else 0.0, dt * 4.0)
@@ -654,10 +676,10 @@ func _update_count(w: World) -> void:
 	if _count_shown > 0 and screen == "play":
 		# Each number lands big and settles, then fades before the next.
 		alpha = clampf((1.0 - age) / 0.3, 0.0, 1.0)
-		grow = 1.0 + 0.6 * exp(-age * 12.0)
+		grow = 1.0 if settings.calm else 1.0 + 0.6 * exp(-age * 12.0)
 	elif _count_shown == 0:
 		alpha = clampf((1.7 - age) / 0.6, 0.0, 1.0)
-		grow = 1.0 + 0.5 * exp(-age * 10.0) + age * 0.08
+		grow = 1.0 if settings.calm else 1.0 + 0.5 * exp(-age * 10.0) + age * 0.08
 	_count_label.modulate.a = alpha
 	_count_label.pivot_offset = _count_label.size / 2.0
 	_count_label.scale = Vector2(grow, grow)
@@ -840,12 +862,12 @@ func _build() -> void:
 	var strip_row := _row(10)
 	strip.add_child(strip_row)
 	_pause_button = Button.new()
-	_pause_button.custom_minimum_size = Vector2(42, 42)
+	_pause_button.custom_minimum_size = Vector2(44, 44)
 	_pause_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_pause_button.tooltip_text = "Pause"
 	_style_button(_pause_button, PANEL_2, TEXT, 3, 12)
 	var pause_icon := Widgets.Icon.new("pause", 22.0)
-	pause_icon.position = Vector2(10, 8)
+	pause_icon.position = Vector2(11, 11)
 	_pause_button.add_child(pause_icon)
 	_pause_button.pressed.connect(_show_menu)
 	strip_row.add_child(_pause_button)
@@ -872,7 +894,7 @@ func _build() -> void:
 	stats.add_child(_time_label)
 	var tremor := _row(10)
 	rows.add_child(tremor)
-	tremor.add_child(_label("TREMOR", 10, DIM))
+	tremor.add_child(_label("TREMOR", 12, DIM))
 	_tremor_bar = Widgets.Bar.new()
 	_tremor_bar.color = Color("#4fe8c8")
 	_tremor_bar.frac = 0.0
@@ -1070,7 +1092,7 @@ func _device_button(def: Content.DeviceDef) -> Button:
 	var short := def.name
 	for cut: String in [" turret", "Seismic ", " emitter", "Blast ", "Arc ", " vent", " beacon", " station"]:
 		short = short.replace(cut, "")
-	var name_label := _label(short.capitalize(), 10)
+	var name_label := _label(short.capitalize(), 12)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	inside.add_child(name_label)
 	var cost := _row(0)
@@ -1079,9 +1101,9 @@ func _device_button(def: Content.DeviceDef) -> Button:
 	cost.offset_right = -5
 	cost.offset_top = 3
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bolt := Widgets.Icon.new("power", 11.0)
+	var bolt := Widgets.Icon.new("power", 12.0)
 	cost.add_child(bolt)
-	var price := _label(str(def.power), 11, YELLOW)
+	var price := _label(str(def.power), 12, YELLOW)
 	cost.add_child(price)
 	_device_costs[def.id] = [bolt, price]
 	b.add_child(cost)
@@ -1456,9 +1478,9 @@ func _big_button(text: String, alt: bool = false) -> Button:
 func _option(text: String, lit: bool, enabled: bool = true) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size.y = 40
+	b.custom_minimum_size.y = 44
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_font_size_override("font_size", 14)
 	_style_button(b, CYAN if lit else PANEL_2, INK if lit else TEXT, 2, 12)
 	b.disabled = not enabled
 	b.modulate.a = 1.0 if enabled else 0.4
@@ -1560,11 +1582,12 @@ func _show_settings() -> void:
 	_open_overlay("settings")
 	_card.add_child(_centered("Settings", 26, YELLOW))
 	_settings(_show_settings)
+	_card.add_child(_centered("Steady routes keeps a waking nest's road on screen instead of flashing it. Less motion stops the shaking and skips the flight off the rock.", 12, DIM))
 	_card.add_child(_label("Purchases", 13, DIM))
 	var restore := _option("Restore purchases", false, false)
 	restore.custom_minimum_size.y = 44
 	_card.add_child(restore)
-	_card.add_child(_centered("Arrives with the full-game unlock.", 11, DIM))
+	_card.add_child(_centered("Arrives with the full-game unlock.", 12, DIM))
 	_card.add_child(_label("Progress", 13, DIM))
 	var reset := _big_button("Reset progress", true)
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
@@ -1830,31 +1853,57 @@ func _rich(text: String) -> RichTextLabel:
 	return label
 
 
-## Toggles for the player's settings. `redraw` rebuilds the card they sit on.
+## Switches for the player's settings, two to a row, each a whole button with
+## its name on the left and a switch on the right. `redraw` rebuilds the card
+## they sit on.
+const SETTING_NAMES := {
+	"sound": "Sound", "haptics": "Haptics", "loupe": "Magnifier", "sticky": "Steady routes", "calm": "Less motion",
+}
+
+
 func _settings(redraw: Callable) -> void:
-	var names := {
-		"sound": ["Sound on", "Sound off"], "haptics": ["Haptics on", "Haptics off"],
-		"loupe": ["Magnifier on", "Magnifier off"], "sticky": ["Routes stay", "Routes flash"],
-	}
 	var opts: HBoxContainer
-	for key: String in names:
+	for key: String in SETTING_NAMES:
 		if opts == null or opts.get_child_count() == 2:
 			opts = _row(8)
 			_card.add_child(opts)
 		var on: bool = settings[key]
-		var b := _option(names[key][0] if on else names[key][1], on)
+		var b := Button.new()
+		b.text = SETTING_NAMES[key]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 48)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_stretch_ratio = 1.0
+		b.add_theme_font_size_override("font_size", 14)
+		_style_button(b, PANEL_2, TEXT, 2, 12)
+		b.set_meta("setting", key)
+		var switch := Widgets.Switch.new(on)
+		switch.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		switch.offset_left = -52
+		switch.offset_right = -8
+		switch.offset_top = -13
+		switch.offset_bottom = 13
+		b.add_child(switch)
 		b.pressed.connect(func() -> void:
+			sound.cue("beep")
 			settings[key] = not settings[key]
 			_apply_settings()
 			_save()
 			redraw.call())
 		opts.add_child(b)
+	# An odd one out keeps half the width, like the rest.
+	if opts.get_child_count() == 1:
+		var gap := Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		opts.add_child(gap)
 
 
 func _apply_settings() -> void:
 	sound.on = settings.sound
 	haptics.on = settings.haptics
 	board.sticky_routes = settings.sticky
+	board.calm = settings.calm
 
 
 ## Stops everything until the player resumes. Unlike plan pause, nothing can
@@ -1922,7 +1971,15 @@ func _show_pick() -> void:
 		var words := _stack(0)
 		words.alignment = BoxContainer.ALIGNMENT_CENTER
 		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		words.add_child(_label(u.name, 16))
+		# The family is named as well as coloured.
+		var head := _row(8)
+		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_child(_label(u.name, 16))
+		var kin := _label(String(u.family).to_upper(), 12, FAMILY_COLORS.get(u.family, DIM))
+		kin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kin.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		head.add_child(kin)
+		words.add_child(head)
 		var about := _label(u.text, 13, DIM)
 		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		words.add_child(about)
@@ -1949,11 +2006,19 @@ func _show_pick() -> void:
 		_pick_two = not _pick_two
 		_after_pick())
 	opts.add_child(two)
-	var skip := _option("Skip", false)
+	# Skip sits apart and quiet, so a slip of the thumb does not lose the pick.
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 10
+	_card.add_child(gap)
+	var skip := Button.new()
+	skip.text = "Skip, take nothing"
+	skip.custom_minimum_size.y = 44
+	skip.add_theme_font_size_override("font_size", 14)
+	_style_button(skip, Color(PANEL_2, 0.0), DIM, 0, 12)
 	skip.pressed.connect(func() -> void:
 		_cmd({"k": "skip"})
 		_after_pick())
-	opts.add_child(skip)
+	_card.add_child(skip)
 
 
 func _after_pick() -> void:
@@ -2021,7 +2086,7 @@ func _show_results() -> void:
 		var number := _centered("0", 18)
 		inside.add_child(number)
 		_tally(number, int(cell[0]), 0.4)
-		inside.add_child(_centered(cell[1], 11, DIM))
+		inside.add_child(_centered(cell[1], 12, DIM))
 		panel.add_child(inside)
 		grid.add_child(panel)
 	var again := _big_button("Drop again")
@@ -2157,7 +2222,7 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	words.add_child(_label(title, 14, YELLOW))
-	words.add_child(_icons(_iconize(text), 11, DIM, false))
+	words.add_child(_icons(_iconize(text), 12, DIM, false))
 	row.add_child(words)
 	var cost := Progress.price(meta, key)
 	if cost <= 0:
@@ -2173,9 +2238,9 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 		return panel
 	var afford := cost <= int(meta.ore)
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(76, 36)
+	b.custom_minimum_size = Vector2(80, 44)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_font_size_override("font_size", 14)
 	_style_button(b, ORANGE if afford else PANEL, INK if afford else DIM, 2, 10)
 	_icon_words(b, "", "ore", 13.0, "%d" % cost)
 	b.disabled = not afford
@@ -2259,7 +2324,7 @@ func _contract_row(c: Dictionary, st: Dictionary, paid: Dictionary) -> PanelCont
 		head.add_child(_label(tag, 12, color))
 	words.add_child(head)
 	if st.is_empty():
-		var line := _label("\u201c%s\u201d" % c.line, 11, DIM)
+		var line := _label("\u201c%s\u201d" % c.line, 12, DIM)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		words.add_child(line)
 	words.add_child(_icons(_iconize(Contracts.goal(c)), 14, TEXT, false))
@@ -2272,5 +2337,5 @@ func _contract_row(c: Dictionary, st: Dictionary, paid: Dictionary) -> PanelCont
 		pays = "Pays: a new upgrade for your pool"
 	else:
 		pays = "Pays: {amber}%d at the start of the next drop" % Contracts.amber(c)
-	words.add_child(_icons(pays, 11, CYAN if not paid.is_empty() else DIM, false))
+	words.add_child(_icons(pays, 12, CYAN if not paid.is_empty() else DIM, false))
 	return panel
