@@ -84,7 +84,7 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Tremor | Four (Iron) or five thresholds, breach wakes at +50%, amber from cleared nests; seismograph, lullaby | |
 | Enemies | Crawler, sprinter, swarmlings, gnawer, shellback, spitter, rustmite, stalker, carrier, screecher, borer, brood guard, Matriarch, bore worm, rime queen, cinder mother | |
 | Devices | All eight: sentry, arc coil, blast door, foam emitter, seismic charge, flame vent, decoy beacon, repair station. A new player has the sentry, door and charge; the other five are bought with ore | |
-| Run | Drop choice of three asteroids, three contracts a run, lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick, a choice of four rigs at the drop | |
+| Run | Drop choice of every open rock, three contracts a run, lift-off, ejection, window timer, plan pause, pause menu, double speed, upgrade pick with reroll and second pick, a choice of four rigs at the drop | |
 | Upgrades | All 40, four of them relics; a new player's pool holds 13, and contracts add the rest | Icons per upgrade (each card shows its family's color) |
 | Meta | Ore to spend, the device, asteroid, rig, hazard and upgrade-pool unlock tracks, rig feats, the workshop (hull, power, starting amber), hazard levels 1 to 5, contracts (28 templates from six clients), banked total and best haul | Daily asteroid, the $4.99 unlock and the looks store |
 | Audio and touch | A dozen synthesized cues, each with a visual twin, and the rig's calls as ore comes in; haptics for drilling, a nest waking, a device under attack, hull damage and the last minute | Real sound, music |
