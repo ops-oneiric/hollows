@@ -227,8 +227,9 @@ func _run() -> void:
 	ok(_game._overlay_kind == "settings", "the gear opens settings")
 	var restore := _find(_game._card, "Restore purchases")
 	ok(restore != null and not restore.disabled, "settings offers Restore purchases")
-	ok(_find(_game._card, "Full game  ·  %s" % _game.store.price) != null and _find_meta(_game._card, "test_full", true) != null,
-		"and, before the purchase, the full game and a test switch for it")
+	ok(_find(_game._card, "Full game  ·  %s" % _game.store.price) != null and _find_meta(_game._card, "test_full", true) != null \
+		and _find_meta(_game._card, "test_all", true) != null,
+		"and, before the purchase, the full game, a test switch for it and a test unlock of everything")
 	var sound_on: bool = _game.settings.sound
 	await _press(_find_meta(_game._card, "setting", "sound"))
 	var flipped := _find_meta(_game._card, "setting", "sound")
@@ -737,14 +738,36 @@ func _run() -> void:
 	var all_picks: Array[Button] = []
 	_offers(_game._card, all_picks)
 	var screen := _game.get_viewport().get_visible_rect()
-	var on_screen: bool = all_picks.size() == _game.DROP_TYPES.size()
+	var rock_list: ScrollContainer = null
+	for sc in _game._card.find_children("*", "ScrollContainer", true, false):
+		if sc.has_meta("rocks"):
+			rock_list = sc
+	var on_screen: bool = all_picks.size() == _game.DROP_TYPES.size() and rock_list != null and screen.encloses(rock_list.get_global_rect())
 	for pb in all_picks:
-		on_screen = on_screen and screen.encloses(pb.get_global_rect())
+		if rock_list != null:
+			rock_list.ensure_control_visible(pb)
+			await _frames(1)
+			on_screen = on_screen and rock_list.get_global_rect().grow(1.0).encloses(pb.get_global_rect())
 	var back_btn: Button = null
 	for b2 in _game._card.find_children("*", "Button", true, false):
 		if b2.text == "Back":
 			back_btn = b2
-	ok(on_screen and back_btn != null and screen.encloses(back_btn.get_global_rect()), "all %d rocks fit on the drop card with the pickers and Back" % _game.DROP_TYPES.size())
+	ok(on_screen and back_btn != null and screen.encloses(back_btn.get_global_rect()), "all %d rocks can be scrolled to on the drop card, with the pickers and Back on screen" % _game.DROP_TYPES.size())
+	# At hazard 5, with two modifiers a rock, no words are cut short.
+	_game.meta.level = 5
+	_game.meta.hazard = 5
+	_game._show_drop()
+	await _frames(3)
+	var whole := true
+	for l in _game._card.find_children("*", "Label", true, false):
+		whole = whole and (l.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING or l.autowrap_mode != TextServer.AUTOWRAP_OFF)
+	var two_mods := 0
+	for l in _game._card.find_children("*", "Label", true, false):
+		if l.has_meta("mods") and l.text.count(" + ") >= 1:
+			two_mods += 1
+	ok(whole and two_mods == _game.DROP_TYPES.size(), "at hazard 5 every rock names both its modifiers in full")
+	_game.meta.level = 3
+	_game.meta.hazard = 3
 	_game.meta.asteroids = had_rocks
 	_game.meta.rigs = had_rigs
 	_game._show_drop()

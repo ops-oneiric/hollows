@@ -96,6 +96,11 @@ static func read(raw: Variant) -> Dictionary:
 		for item: Dictionary in data().workshop:
 			m.workshop[item.id] = clampi(int(raw.workshop.get(item.id, 0)), 0, item.tiers.size())
 	m.full = bool(raw.get("full", false))
+	if raw.get("test_backup") is Dictionary and not raw.test_backup.has("test_backup"):
+		var b := read(raw.test_backup)
+		m.test_backup = {}
+		for k: String in TEST_KEYS:
+			m.test_backup[k] = b[k]
 	var d: Variant = raw.get("daily")
 	if d is Dictionary and _is_day(String(d.get("day", ""))):
 		m.daily.day = String(d.day)
@@ -377,6 +382,56 @@ static func buy(m: Dictionary, key: String) -> bool:
 	else:
 		m.workshop[parts[1]] = level(m, parts[1]) + 1
 	return true
+
+
+# ------------------------------------------------------------- test unlock
+
+## What the test unlock opens, and puts back when it is turned off.
+const TEST_KEYS: Array[String] = ["devices", "asteroids", "rigs", "feats", "hazard", "upgrades", "full"]
+
+
+static func test_unlocked(m: Dictionary) -> bool:
+	return m.get("test_backup") is Dictionary
+
+
+## Debug builds only: opens every device, rock, rig, hazard level and upgrade,
+## and the full game, without spending ore. What the player had is kept in
+## `test_backup` for test_lock(). Ore, the workshop, runs and the daily are
+## left alone.
+static func test_unlock(m: Dictionary) -> void:
+	if test_unlocked(m):
+		return
+	var backup := {}
+	for k: String in TEST_KEYS:
+		backup[k] = m[k].duplicate() if m[k] is Array else m[k]
+	m.test_backup = backup
+	Content.ensure()
+	for id: String in data().devices:
+		if not m.devices.has(id):
+			m.devices.append(id)
+	for a in Content.asteroids:
+		if not m.asteroids.has(a.id):
+			m.asteroids.append(a.id)
+	for r in Content.rigs:
+		for k: String in ["rigs", "feats"]:
+			if not m[k].has(r.id):
+				m[k].append(r.id)
+	m.upgrades.append_array(locked_upgrades(m))
+	m.hazard = Content.hazards.size()
+	m.full = true
+
+
+## Puts back what the player had before test_unlock().
+static func test_lock(m: Dictionary) -> void:
+	if not test_unlocked(m):
+		return
+	var b: Dictionary = m.test_backup
+	for k: String in TEST_KEYS:
+		m[k] = b[k]
+	m.erase("test_backup")
+	m.level = clampi(int(m.level), 1, int(m.hazard))
+	if not m.rigs.has(m.rig):
+		m.rig = "prospector"
 
 
 ## Whether the player owns the full game: hazards 3 to 5, the Hollow, Lava,

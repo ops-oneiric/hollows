@@ -33,6 +33,7 @@ godot --headless --path . --import
 | `godot --headless --path . --script res://tools/balance.gd -- --seeds 1000` | The full 1,000-seed run from the design document |
 | `godot --headless --path . --script res://tools/gate1.gd -- <runs folder>` | Gate 1 report on recorded runs: did players dig differently after the first wave? See below |
 | `godot --headless --path . --script res://tools/gate2.gd` | Gate 2 report: every rock, rig and boss checked for fair and different play by the bots. See below |
+| `python3 tools/list_text.py` | Lists every word the player sees, with the file and line or data entry it comes from, in `docs/text.md`, for reviewing the writing |
 | `godot --path . --resolution 786x1704 --script res://tools/shots.gd -- --fresh --safe-area 62,0,34,0 shots` | Plays a scripted run and saves screenshots to `shots/`, here with an iPhone 16 Pro's Dynamic Island and home indicator faked |
 
 `--fresh` makes the game ignore and leave alone the save file on that machine, and record no runs.
@@ -89,7 +90,7 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Meta | Ore to spend, the device, asteroid, rig, hazard and upgrade-pool unlock tracks, rig feats, the workshop (hull, power, starting amber), hazard levels 1 to 5, contracts (28 templates from six clients), banked total and best haul | The looks store |
 | Audio and touch | A dozen synthesized cues, each with a visual twin, and the rig's calls as ore comes in; haptics for drilling, a nest waking, a device under attack, hull damage and the last minute | Real sound, music |
 | Daily | The daily rock: one rock, rig and modifier per date for everyone, one try, a streak | |
-| Full game | The $4.99 unlock card, its locks on hazards 3 to 5, four rocks, three rigs and the daily, restore, StoreKit 2 in the iOS build, and a stand-in store elsewhere in debug builds | A purchase made through the App Store |
+| Full game | The $4.99 unlock card, its locks on hazards 3 to 5, four rocks, three rigs and the daily, restore, StoreKit 2 in the iOS build, and a stand-in store elsewhere in debug builds. Debug builds also have two test switches in Settings: own the full game, and unlock everything (every device, rock, rig, hazard level and upgrade, without spending ore; turning it off puts back what the player had) | A purchase made through the App Store |
 | Accessibility | Slower game (three-quarter speed), left-handed controls, steady routes, less motion, high contrast, larger text, a visual twin for every sound cue | Text that follows the system's text size; VoiceOver |
 | First run | The five guided prompts, with a ghost finger drawing the first tunnel; one-time tips; the guided drop replayable from Help | |
 | Playtesting | Every run recorded for replay; the Gate 1 report | Sending runs from inside the game |

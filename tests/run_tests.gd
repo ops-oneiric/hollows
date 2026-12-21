@@ -1454,6 +1454,27 @@ func test_a_hive_core_wakes_in_stages_and_brings_its_boss_last() -> void:
 	ok(c2.state == World.STIRRING or c2.state == World.AWAKE, "the next stage is already stirring")
 
 
+func test_the_test_unlock_opens_everything_and_puts_it_back() -> void:
+	var m := Progress.fresh()
+	m.ore = 123
+	m.runs = 4
+	Progress.test_unlock(m)
+	ok(Progress.test_unlocked(m) and Progress.full_game(m), "the test unlock owns the full game")
+	ok(m.asteroids.size() == Content.asteroids.size() and m.rigs.size() == Content.rigs.size(), "every rock and rig is open")
+	ok(m.devices.size() == 3 + Progress.data().devices.size() and Progress.locked_upgrades(m).is_empty(), "every device and upgrade is open")
+	ok(int(m.hazard) == Content.hazards.size() and int(m.ore) == 123, "every hazard level is open and no ore was spent")
+	for rock in ["hollow", "tide", "hive"]:
+		ok(Progress.price(m, "asteroid/" + rock) == 0, "%s costs nothing more" % rock)
+	m.rig = "ghost"
+	m.level = 5
+	var back := Progress.read(JSON.parse_string(JSON.stringify(m)))
+	ok(Progress.test_unlocked(back) and back.rigs.size() == Content.rigs.size(), "the test unlock survives a save")
+	Progress.test_lock(back)
+	ok(not Progress.test_unlocked(back) and not Progress.full_game(back), "locking again takes the full game back")
+	ok(back.asteroids == ["iron"] and back.rigs == ["prospector"] and back.devices.size() == 3, "and leaves what the player had")
+	ok(back.rig == "prospector" and int(back.level) == 1 and int(back.ore) == 123 and int(back.runs) == 4, "picks fall back; ore and runs stay")
+
+
 func test_every_rock_is_on_every_list() -> void:
 	var game := preload("res://game/game.gd")
 	var prices: Dictionary = Progress.data().asteroids

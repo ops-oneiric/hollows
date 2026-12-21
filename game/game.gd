@@ -136,6 +136,8 @@ var _card: VBoxContainer
 var _home: Control
 var _home_ui: VBoxContainer
 var _card_panel: PanelContainer
+## Where the settings list was scrolled before a redraw.
+var _settings_keep := 0
 var _card_style: StyleBoxFlat
 var _shade: ColorRect
 var _sky: Widgets.Starfield
@@ -277,8 +279,8 @@ static func offer_terms(offer: Dictionary, level: int) -> Dictionary:
 	return {"hazard": level, "mods": mods}
 
 
-## The drop: pick a hazard level and one of three asteroids. A player's very
-## first drop skips the choice and goes to the guided Iron rock.
+## The drop: pick a hazard level, a rig and one of the open rocks. A player's
+## very first drop skips the choice and goes to the guided Iron rock.
 func _show_drop(offers: Array[Dictionary] = []) -> void:
 	if int(meta.runs) == 0:
 		_start_drop(-1, "iron")
@@ -341,8 +343,17 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		var lines := _centered("%s. %s." % [flying.strength, flying.weakness], 12, DIM)
 		lines.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_card.add_child(lines)
+	# The rocks scroll once they are taller than the room left; the pickers
+	# and Back stay put.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.set_meta("rocks", true)
+	var list := _stack(8)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	_card.add_child(scroll)
 	for offer in offers:
-		_card.add_child(_rock_row(offer, offer_terms(offer, level)))
+		list.add_child(_rock_row(offer, offer_terms(offer, level)))
 	var closed := DROP_TYPES.size() - offers.size()
 	if closed > 0 and not Progress.full_game(meta):
 		var more := _big_button("More rocks in the full game", true)
@@ -358,12 +369,40 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		sound.cue("beep")
 		_show_home())
 	_card.add_child(back)
+	_fit_scroll(scroll)
+
+
+## Sizes a scrolling list on the card: as tall as its content, or as the room
+## the rest of the card leaves on the screen, whichever is less. Waits a
+## frame, since wrapped text knows its height only once it has a width.
+## `keep` is where to leave it scrolled.
+func _fit_scroll(scroll: ScrollContainer, keep: int = 0) -> void:
+	if scroll == null:
+		return
+	var list: Control = scroll.get_child(0)
+	scroll.custom_minimum_size.y = 120.0
+	await get_tree().process_frame
+	if not is_instance_valid(scroll) or not is_instance_valid(list):
+		return
+	var sep := float(_card.get_theme_constant("separation"))
+	var others := 0.0
+	for c in _card.get_children():
+		if c != scroll and c is Control and c.visible:
+			others += c.get_combined_minimum_size().y + sep
+	var style := _card_panel.get_theme_stylebox("panel")
+	var chrome := style.get_margin(SIDE_TOP) + style.get_margin(SIDE_BOTTOM) + 16.0
+	var room := safe_area().size.y - others - chrome
+	scroll.custom_minimum_size.y = maxf(120.0, minf(list.get_combined_minimum_size().y, room))
+	if keep > 0:
+		await get_tree().process_frame
+		if is_instance_valid(scroll):
+			scroll.scroll_vertical = keep
 
 
 ## One rock on the drop card: its outline, name, nests and richness on one
-## line, a few words and any hazard modifiers under it, on one line too so
-## six rocks fit with the pickers. The modifiers keep their room; the words
-## end in an ellipsis rather than spill.
+## line, a few words under it, and any hazard modifiers on a line of their
+## own. Words and modifiers wrap rather than end in an ellipsis; the list
+## scrolls when the rows get too tall for the screen.
 func _rock_row(offer: Dictionary, terms: Dictionary, on_press: Callable = Callable()) -> Control:
 	var def := Content.rock(offer.asteroid, terms.mods)
 	var rock := Gen.generate(int(offer.seed), def)
@@ -414,20 +453,21 @@ func _rock_row(offer: Dictionary, terms: Dictionary, on_press: Callable = Callab
 		gem.modulate = Color.WHITE if g < gems else Color(1, 1, 1, 0.2)
 		gem_row.add_child(gem)
 	head.add_child(gem_row)
-	var under := _row(6)
-	words.add_child(under)
 	var tag := _label(String(ROCK_TAGS.get(def.id, "")), 13, TEXT)
-	tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tag.custom_minimum_size.x = 30
 	tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	under.add_child(tag)
+	words.add_child(tag)
 	if not terms.mods.is_empty():
 		var names: Array[String] = []
 		for m: String in terms.mods:
 			names.append(String(Content.modifier(m).name))
 		var mods := _label("+ " + " + ".join(names), 13, ORANGE)
+		mods.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		mods.custom_minimum_size.x = 30
+		mods.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mods.set_meta("mods", true)
-		under.add_child(mods)
+		words.add_child(mods)
 	_ignore_mouse(pad)
 	return row
 
@@ -1756,13 +1796,14 @@ func _round_button(icon: String, tip: String) -> Button:
 	return b
 
 
-## Settings: the four toggles, restoring the full game, and a fresh start.
+## Settings: the switches, purchases, test switches in debug builds, and a
+## fresh start.
 func _show_settings() -> void:
 	_open_overlay("settings")
 	_card.add_child(_centered("Settings", 26, YELLOW))
 	for group: Array in SETTING_GROUPS:
 		_card.add_child(_label(String(group[0]), 13, DIM))
-		_settings(_show_settings, group[1])
+		_settings(_redraw_settings, group[1])
 	var note := _label("What each one does is under ? on the home screen.", 12, DIM, true)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_card.add_child(note)
@@ -1782,15 +1823,29 @@ func _show_settings() -> void:
 		store.restore()
 		_show_unlock(_show_settings))
 	buys.add_child(restore)
-	# Debug builds only: flip ownership to try both sides of the paywall.
+	# Debug builds only: flip ownership to try both sides of the paywall, and
+	# open everything to play it without spending ore.
 	if OS.is_debug_build():
+		_card.add_child(_label("Testing (not in the App Store build)", 13, DIM))
+		var all_open := Progress.test_unlocked(meta)
+		var every := _option("Test: %s" % ("lock again" if all_open else "unlock everything"), all_open)
+		every.set_meta("test_all", true)
+		every.pressed.connect(func() -> void:
+			sound.cue("beep")
+			if Progress.test_unlocked(meta):
+				Progress.test_lock(meta)
+			else:
+				Progress.test_unlock(meta)
+			_save()
+			_redraw_settings())
+		_card.add_child(every)
 		var flip := _option("Test: %s the full game" % ("lock" if Progress.full_game(meta) else "own"), false)
 		flip.set_meta("test_full", true)
 		flip.pressed.connect(func() -> void:
 			sound.cue("beep")
 			meta.full = not bool(meta.get("full", false))
 			_save()
-			_show_settings())
+			_redraw_settings())
 		_card.add_child(flip)
 	_card.add_child(_label("Progress", 13, DIM))
 	var reset := _big_button("Reset progress", true)
@@ -1805,6 +1860,34 @@ func _show_settings() -> void:
 		sound.cue("beep")
 		_show_home())
 	_card.add_child(back)
+	_fit_scroll(_scroll_middle(), _settings_keep)
+	_settings_keep = 0
+
+
+## Redraws settings after a change, keeping the list where it was scrolled.
+func _redraw_settings() -> void:
+	for sc in _card.find_children("*", "ScrollContainer", true, false):
+		_settings_keep = (sc as ScrollContainer).scroll_vertical
+	_show_settings()
+
+
+## Moves everything on the card between its title and its last button into a
+## list that scrolls when the card is taller than the screen.
+func _scroll_middle() -> ScrollContainer:
+	var kids := _card.get_children()
+	if kids.size() < 3:
+		return null
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var list := _stack(8)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for i in range(1, kids.size() - 1):
+		_card.remove_child(kids[i])
+		list.add_child(kids[i])
+	_card.add_child(scroll)
+	_card.move_child(scroll, 1)
+	return scroll
 
 
 func _confirm_reset() -> void:
