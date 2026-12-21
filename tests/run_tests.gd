@@ -1214,6 +1214,49 @@ func _dug_on(rig: String, secs: int) -> int:
 	return dug
 
 
+func test_two_drills_each_keep_to_their_own_tunnel() -> void:
+	var w := World.new(11, "iron", "mole")
+	var ex := w.entrance % W
+	var row := w.entrance / W + 10
+	# A shaft down to an open corridor, with plain rock under it: every tile
+	# of the row below can be dug from the side, so either drill could reach
+	# any of them.
+	for y in range(w.entrance / W + 1, row):
+		w.tiles[y * W + ex] = C.OPEN
+	for x in range(3, W - 3):
+		w.tiles[row * W + x] = C.OPEN
+		w.tiles[(row + 1) * W + x] = C.ROCK
+	w.dirty_tiles = true
+	var drills := w.bots.filter(func(b: World.Bot) -> bool: return b.drill)
+	drills[0].tile = row * W + ex - 9
+	drills[1].tile = row * W + ex + 9
+	# The right-hand tunnel is drawn first, then the left.
+	var right: Array[int] = []
+	var left: Array[int] = []
+	for k in range(6, 14):
+		right.append((row + 1) * W + ex + k)
+		left.append((row + 1) * W + ex - k)
+	w.apply({"k": "plan", "tiles": right})
+	w.apply({"k": "plan", "tiles": left})
+	var crossed := 0
+	var both := 0
+	for i in 40 * TPS:
+		w.tick_once()
+		if drills[0].tile % W > ex or drills[1].tile % W < ex:
+			crossed += 1
+		if drills[0].dig >= 0 and drills[1].dig >= 0:
+			both += 1
+		if w.plan.is_empty():
+			break
+	var dug := 0
+	for t in right + left:
+		if w.tiles[t] == C.OPEN:
+			dug += 1
+	eq(dug, 16, "both tunnels are dug")
+	eq(crossed, 0, "and neither drill crosses to the other's side")
+	ok(both > 0, "the two drills dig at the same time")
+
+
 func test_each_rig_plays_to_its_strength() -> void:
 	var ids: Array[String] = []
 	for r in Content.rigs:

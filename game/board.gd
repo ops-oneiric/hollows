@@ -253,12 +253,12 @@ func _process(dt: float) -> void:
 	_root.position = (corner.round() - corner) / dpr
 	_terrain_view.position = (_shake + Vector2(0.0, cam * tile_px)).round()
 	_update_poses()
-	# Sparks fly from the tile being dug.
-	var drill := world.drill()
-	if drill.alive and drill.dig >= 0 and world.phase == "play" and randf() < 0.5:
-		fx.burst(
-			drill.dig % W + 0.5 - C.DX[drill.dir] * 0.4, drill.dig / W + 0.5 - C.DY[drill.dir] * 0.4,
-			1, world.asteroid.palette.rim, 1.8, 0.07, 0.3)
+	# Sparks fly from every tile being dug.
+	for drill in world.bots:
+		if drill.drill and drill.alive and drill.dig >= 0 and world.phase == "play" and randf() < 0.5:
+			fx.burst(
+				drill.dig % W + 0.5 - C.DX[drill.dir] * 0.4, drill.dig / W + 0.5 - C.DY[drill.dir] * 0.4,
+				1, world.asteroid.palette.rim, 1.8, 0.07, 0.3)
 	_actors.queue_redraw()
 	var show_loupe := loupe != null
 	_loupe_mask.visible = show_loupe
@@ -1072,12 +1072,12 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 	for d in w.devices:
 		_paint_device(p, d, t)
 
-	# The tile being dug.
-	var drill := w.drill()
-	if drill.alive and drill.dig >= 0 and drill.dig_need > 0:
-		p.arc(
-			drill.dig % W + 0.5, drill.dig / W + 0.5, 0.36,
-			-PI / 2.0, -PI / 2.0 + float(drill.dig_prog) / drill.dig_need * TAU, S.YELLOW, 0.14)
+	# Each tile being dug, or filled, and how far along it is.
+	for drill in w.bots:
+		if drill.drill and drill.alive and drill.dig >= 0 and drill.dig_need > 0:
+			p.arc(
+				drill.dig % W + 0.5, drill.dig / W + 0.5, 0.36,
+				-PI / 2.0, -PI / 2.0 + float(drill.dig_prog) / drill.dig_need * TAU, S.YELLOW, 0.14)
 
 	for b in w.bots:
 		if not b.alive:

@@ -292,6 +292,8 @@ var bot_dist: PackedInt32Array
 var decoy_dist: PackedInt32Array
 var decoys: int = 0
 var _tmp_dist: PackedInt32Array
+## Distances from another drill, when there are two (or more).
+var _peer_dist: Array[PackedInt32Array] = []
 var _queue: PackedInt32Array
 var dirty_tiles: bool = true
 var dirty_ore: bool = true
@@ -1885,17 +1887,31 @@ func _update_drill(b: Bot) -> void:
 		_assign_dig(b)
 
 
-## Picks the first planned tile the drill can reach and heads for it. With
-## two drills (the Mole), each passes over the tile the other is digging or
-## heading for, and the tiles touching it, so they work two plans at once
-## instead of queueing at one rock face.
+## Picks a planned tile and heads for it. A lone drill takes the first one it
+## can reach, so plans are dug in the order they were drawn. With two drills
+## (the Mole), each passes over the tile the other is digging or heading for,
+## and the tiles touching it, so they work two plans at once instead of
+## queueing at one rock face; and each takes the nearest tile it can reach,
+## leaving those the other drill is nearer to, so it keeps to its own tunnel
+## rather than crossing the rock to finish the other's. A drill with nothing
+## of its own left still takes a face the other is not working.
 func _assign_dig(b: Bot) -> void:
 	_bfs(_tmp_dist, _bot_pass(), [b.tile])
 	var taken: Array[int] = []
+	var peers := 0
 	for o in bots:
-		if o != b and o.drill and o.alive and o.aim >= 0:
-			taken.append(o.aim)
+		if o != b and o.drill and o.alive:
+			if o.aim >= 0:
+				taken.append(o.aim)
+			if _peer_dist.size() <= peers:
+				_peer_dist.append(_ints(0))
+			_bfs(_peer_dist[peers], _bot_pass(), [o.tile])
+			peers += 1
 	b.aim = -1
+	var pick := -1
+	var pick_stand := -1
+	var pick_cost := INF
+	var mine := false
 	var p := 0
 	while p < plan.size():
 		var tile := plan[p]
@@ -1905,12 +1921,12 @@ func _assign_dig(b: Bot) -> void:
 			planned[tile] = 0
 			plan.remove_at(p)
 			continue
+		p += 1
 		var near := false
 		for a in taken:
 			if C.manhattan(a, tile) <= 1:
 				near = true
 		if near:
-			p += 1
 			continue
 		var stand := -1
 		for d in 4:
@@ -1918,10 +1934,30 @@ func _assign_dig(b: Bot) -> void:
 			if n >= 0 and _tmp_dist[n] < INF and (stand < 0 or _tmp_dist[n] < _tmp_dist[stand]):
 				stand = n
 		if stand < 0:
-			p += 1
 			continue
+		if peers == 0:
+			pick = tile
+			pick_stand = stand
+			break
+		# Whose tile is it: the drill that can stand beside it soonest.
+		var cost: int = _tmp_dist[stand]
+		var theirs := INF
+		for k in peers:
+			for d in 4:
+				var n := C.nb(tile, d)
+				if n >= 0:
+					theirs = mini(theirs, _peer_dist[k][n])
+		var own := cost <= theirs
+		if (own and not mine) or (own == mine and cost < pick_cost):
+			pick = tile
+			pick_stand = stand
+			pick_cost = cost
+			mine = own
+	if pick >= 0:
+		var tile := pick
+		var t := tiles[tile]
 		b.aim = tile
-		if stand == b.tile:
+		if pick_stand == b.tile:
 			b.dig = tile
 			b.fill = false
 			b.dig_prog = 0
@@ -1930,7 +1966,7 @@ func _assign_dig(b: Bot) -> void:
 			_set_next(b, tile)
 			b.next = -1
 		else:
-			b.path = _path_back(stand, b.tile)
+			b.path = _path_back(pick_stand, b.tile)
 		return
 	if _assign_fill(b, taken):
 		return
