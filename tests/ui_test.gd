@@ -557,8 +557,17 @@ func _run() -> void:
 			if ob.get_meta("offer").asteroid != "iron" and other == null:
 				other = ob
 		var kind := String(other.get_meta("offer").asteroid) if other != null else ""
+		# Sleepers drawn on the old rock must not follow the rig to the new one.
+		w._spawn(Content.enemies[0], w.entrance, -1)
+		_game.board._update_poses()
+		ok(_game.board._poses.size() > 0, "a sleeper is drawn on the old rock")
 		if other != null:
 			await _press(other)
+		await _frames(3)
+		var stale: bool = _game.board._poses.size() != _game.world.enemies.size()
+		for drawn in _game.board._order:
+			stale = stale or not _game.world.enemies.has(drawn)
+		ok(not stale, "and none of the old rock's sleepers are drawn on the new one")
 		ok(_game.screen == "play" and _game.world != w and _game.world.tick < 30 and _game.world.asteroid_id == kind,
 			"picking the %s rock drops on it" % kind)
 		ok(_game._device_buttons.coil.visible and _game.world.can_use("coil"), "the bought coil is in the next run's tray")

@@ -182,6 +182,11 @@ func reset() -> void:
 	clip_contents = true
 	hold_ring = {}
 	demo = PackedVector2Array()
+	# Nothing of the last rock's sleepers may outlive it.
+	_order = []
+	_order_ids = PackedInt32Array()
+	_poses.clear()
+	_trails.clear()
 
 
 func _process(dt: float) -> void:
@@ -194,6 +199,7 @@ func _process(dt: float) -> void:
 		_route_until.clear()
 		_keys = PackedByteArray()
 		_order_ids = PackedInt32Array()
+		_order = []
 		_plan_key = 0
 	if world != _world_seen or world.gfx != _gfx_seen:
 		_world_seen = world
