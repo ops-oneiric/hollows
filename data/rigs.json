@@ -2,7 +2,7 @@
   {
     "id": "prospector",
     "name": "Prospector",
-    "strength": "Balanced: one drill bot, one hauler, a standard gun",
+    "strength": "One drill, one hauler, standard gun",
     "weakness": "No tricks",
     "hull": 100,
     "power": 6,
@@ -28,7 +28,7 @@
   {
     "id": "mole",
     "name": "Mole",
-    "strength": "Two drill bots dig two plans at once",
+    "strength": "Two drills dig at once",
     "weakness": "Weak hull; tremor builds twice as fast",
     "hull": 70,
     "power": 6,

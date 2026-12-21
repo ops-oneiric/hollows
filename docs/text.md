@@ -33,17 +33,17 @@ How to read the text:
 | Entry | Field | Text |
 | --- | --- | --- |
 | iron | name | Iron |
-| iron | twist | Balanced rock. The one to learn on. |
+| iron | twist | Balanced rock. |
 | ice | name | Ice |
-| ice | twist | Fast to dig. A tunnel nobody uses for 90 seconds freezes shut, for both sides. |
+| ice | twist | Fast to dig. Unused tunnels freeze after 90s. |
 | hollow | name | Hollow |
-| hollow | twist | Caverns link every nest. Little digging, many routes, early trouble. |
+| hollow | twist | Caverns link every nest. Early trouble. |
 | hive | name | Hive |
-| hive | twist | One giant nest that wakes a stage at every mark. Hard rock, the richest ore. |
+| hive | twist | One giant nest wakes at every mark. Richest ore. |
 | lava | name | Lava |
-| lava | twist | Scan for lava pockets. Open one and it floods the tunnels below. |
+| lava | twist | Lava pockets burst and scorch tunnels. |
 | tide | name | Tide |
-| tide | twist | Water rises from below and surges at every mark. What it covers is lost. |
+| tide | twist | Water rises from below. |
 
 <a id="data-rigs"></a>
 ## Rigs: the drop card and workshop
@@ -53,10 +53,10 @@ How to read the text:
 | Entry | Field | Text |
 | --- | --- | --- |
 | prospector | name | Prospector |
-| prospector | strength | Balanced: one drill bot, one hauler, a standard gun |
+| prospector | strength | One drill, one hauler, standard gun |
 | prospector | weakness | No tricks |
 | mole | name | Mole |
-| mole | strength | Two drill bots dig two plans at once |
+| mole | strength | Two drills dig at once |
 | mole | weakness | Weak hull; tremor builds twice as fast |
 | bastion | name | Bastion |
 | bastion | strength | Strong hull and gun, 7 power |
@@ -128,9 +128,9 @@ How to read the text:
 | quiet_bit | name | Quiet bit |
 | quiet_bit | text | 25% less tremor per tile |
 | armored_drill | name | Armored drill |
-| armored_drill | text | Drill bot health doubled |
+| armored_drill | text | Drill health doubled |
 | spare_bot | name | Spare bot |
-| spare_bot | text | Drill bot returns in 3 seconds |
+| spare_bot | text | Drill returns in 3 seconds |
 | deep_scan | name | Deep scan |
 | deep_scan | text | Scan radius up 50% |
 | fast_scan | name | Fast scan |
@@ -465,7 +465,7 @@ How to read the text:
 | 1974 | The daily rock |
 | 1975 | Each day brings one rock, rig and twist, the same for everyone, flown with every device and no workshop parts. You get one try; the ore banks as usual. Fly it on days in a row to build a streak. |
 | 1977 | Digging |
-| 1978 | [color=#ffd23f]Drag[/color] from the shaft or any tunnel to plan a tunnel. The drill bot digs it, and the hauler fetches the ore behind it. |
+| 1978 | [color=#ffd23f]Drag[/color] from the shaft or any tunnel to plan a tunnel. The drill digs it, and the hauler fetches the ore behind it. |
 | 1979 | Drag back along a plan to erase it. Hard rock is slow. [color=#ffd23f]Scan[/color] shows the ore, gas and nests around your tunnels. |
 | 1981 | Tremor and nests |
 | 1982 | Every tile dug shakes the rock. At each mark on the [color=#5ff0c0]tremor[/color] meter a nest wakes, and its brood climbs your tunnels to the rig. |
@@ -675,49 +675,49 @@ How to read the text:
 
 | Line | Text |
 | --- | --- |
-| 10 (`start`) | Rig down. The rock is yours for ten minutes. Try not to wake it. |
-| 11 (`first_ore`) | Ore in the hold. That is the whole job, really. |
-| 12 (`wake`) | Something woke up. It heard the drilling. So did I. |
-| 13 (`breached`) | You dug into a nest. Bold. Wrong, but bold. |
-| 14 (`core`) | The core is awake. That is the big one. |
-| 15 (`connect`) | They are in your tunnels now. Technically, you built them a road. |
-| 16 (`cleared`) | Nest is quiet. There is amber in the chamber, if you want it. |
-| 17 (`hull_half`) | Hull at half. I would like to file a complaint. |
-| 18 (`hull_low`) | Hull critical. I am pointing at the lift-off button. |
-| 19 (`late`) | Sixty seconds of window left. The rock does not wait. |
+| 10 (`start`) | DrillBot down. The rock is yours for ten minutes. Try not to wake it. |
+| 11 (`first_ore`) | Deposit received. |
+| 12 (`wake`) | Something is stirring. |
+| 13 (`breached`) | You dug into a nest. Bold move. |
+| 14 (`core`) | The core is awake. |
+| 15 (`connect`) | They’re in your tunnels now. |
+| 16 (`cleared`) | Nest is quiet. Amber in the chamber, if you want it. |
+| 17 (`hull_half`) | Hull at half strength. |
+| 18 (`hull_low`) | Hull critical. Lift off now!! |
+| 19 (`late`) | Sixty seconds left. The rock will be gone soon. |
 | 20 (`gas`) | That was a gas pocket. Scans are free, you know. |
-| 21 (`lava`) | Lava. It runs downhill, and so does everything it lands on. |
+| 21 (`lava`) | Lava scorches everything it touches. |
 | 22 (`rig_mole`) | Mole rig. Two drills, one thin hull. Every tile still shakes the rock, and now twice as often. |
 | 23 (`rig_bastion`) | Bastion rig. Thick hull, big gun, and a slow drill that shakes the rock like a dropped toolbox. |
 | 24 (`rig_ghost`) | Ghost rig. Quiet digging, a thin skin, and no gun. If anything reaches us, it is just us and our feelings. |
 | 25 (`start_tide`) | Tide rock. Water comes up from below, a row at a time, and jumps at every mark. Dig the deep ore first, then climb. |
-| 26 (`surge`) | The tide jumped. Anything we left down there is swimming now. |
+| 26 (`surge`) | The tide jumped. Anything we left down there is drowning. |
 | 27 (`drown`) | The water took one of ours. Keep everything above the line. |
-| 28 (`undertow`) | Undertow. Slow on rock, fast in water, and the water heals it. Meet it high, on dry rock. |
+| 28 (`undertow`) | Undertow. Slow on rock, fast in water, and the water heals it. |
 | 29 (`start_lava`) | Lava rock. Scan before you dig. The orange seams are lava, and lava does not care whose tunnel it is. |
-| 30 (`drill`) | Drill bot is gone. A new one in ten seconds. Be nicer to it. |
-| 31 (`hauler`) | We lost a hauler. And whatever it was carrying. |
-| 32 (`tremor`) | Tremor is climbing. The next nest is a light sleeper. |
-| 33 (`liftoff`) | Lift-off sequence started. Anything still in the tunnels stays there. |
+| 30 (`drill`) | Drill destroyed. Revives in ten seconds. |
+| 31 (`hauler`) | Hauler down! |
+| 32 (`tremor`) | Tremor is climbing. Be prepared! |
+| 33 (`liftoff`) | Liftoff sequence initiated. |
 | 34 (`collapse`) | Tunnel collapsed. On purpose, I assume. |
 | 35 (`shock`) | Shockwave. Everything near the rig is seeing stars. Use the next three seconds well. |
-| 36 (`lull`) | That mark passed and nothing woke. The lullaby worked. Do not get used to it. |
+| 36 (`lull`) | That mark passed and nothing woke. The lullaby worked. |
 | 37 (`fill`) | Tunnel filled. Rubble is a door that nobody can open, including us. |
-| 38 (`devlost`) | They ate one of your devices. It was not cheap. |
-| 39 (`start_ice`) | Ice rock. Digs like butter. Unused tunnels freeze over, so keep traffic moving. |
-| 40 (`freeze`) | A tunnel froze shut. Nothing gets through there now. Nothing. |
-| 41 (`borer`) | That one is digging its own way in. Straight at us. A sentry likes a straight line. |
-| 42 (`guard`) | Something big is sitting in that nest. It has not moved. Let us keep it that way for now. |
+| 38 (`devlost`) | Defender down! |
+| 39 (`start_ice`) | Ice rock. Digs like butter. Unused tunnels freeze over. |
+| 40 (`freeze`) | A tunnel froze shut. |
+| 41 (`borer`) | That one is digging its own way in. |
+| 42 (`guard`) | Something big is sleeping in that nest. |
 | 43 (`roused`) | The brood guard is up. You went near its nest. |
-| 44 (`start_hive`) | Hive rock. One nest, and it is the size of a house. It wakes a bit more at every mark. |
-| 45 (`hive_first`) | The hive is awake. That was the first stage. There are four more. |
-| 46 (`hive_stage`) | The hive is stirring again. Bigger brood this time. |
+| 44 (`start_hive`) | Hive rock. One nest, the size of a house. It wakes a bit more at every mark. |
+| 45 (`hive_first`) | The hive’s awake. That was the first stage. There are four more. |
+| 46 (`hive_stage`) | The hive’s stirring again. Bigger brood this time. |
 | 47 (`hive_last`) | Last stage. Whatever runs that hive is coming out. |
-| 48 (`hive_rest`) | The hive is settling. It will not stay settled. |
+| 48 (`hive_rest`) | The hive is settling. For now… |
 | 49 (`start_hollow`) | Hollow rock. The caverns already join every nest. Less digging, more company. |
-| 50 (`queen`) | Rime queen. Every tunnel she walks freezes shut behind her. Give everything down there a second way home. |
-| 51 (`worm`) | Bore worm. It loops before it comes for us. The pink line is where it is going. Be there first. |
-| 52 (`mother`) | Cinder mother. She bursts every lava pocket she walks past. Keep our things out from under them, or pop them first. |
+| 50 (`queen`) | Rime queen. Every tunnel she walks freezes shut behind her. |
+| 51 (`worm`) | Bore worm. It loops before it comes for us. |
+| 52 (`mother`) | Cinder mother. She bursts every lava pocket she walks past. |
 
 ### `STEPS` — The five prompts of the guided first drop.
 
