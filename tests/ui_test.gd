@@ -616,27 +616,89 @@ func _run() -> void:
 			"and the run flies the Mole, with its two drills")
 
 	print("contracts")
-	ok(_game._overlay_kind == "contracts" and _game.contracts.size() == 3, "a second drop opens with three contracts")
-	var rows := 0
+	# With nothing to stake there is no card and no contract.
+	_game.meta.ore = 0
+	_game.meta.amber_next = 0
+	_game.new_run(55, "iron")
+	var broke: bool = _game.world.amber == 0
+	ok(not broke or (_game._overlay_kind != "contracts" and _game._offers.is_empty() and _game.contracts.is_empty()),
+		"with nothing to stake the drop skips the contract card")
+	_game._hide_overlay()
+	_game.meta.ore = 60
+	_game.new_run(56, "iron")
+	await _frames(3)
+	ok(_game._overlay_kind == "contracts" and _game._offers.size() >= 1 and _game._offers.size() <= 3,
+		"with ore to stake a drop opens with contracts (%d)" % _game._offers.size())
+	var rows: Array[Control] = []
 	for child in _game._card.get_children():
 		if child.has_meta("contract"):
-			rows += 1
-	ok(rows == 3, "each shown on the card")
+			rows.append(child)
+	ok(rows.size() == _game._offers.size(), "each shown on the card")
+	var fair := true
+	for o: Dictionary in _game._offers:
+		fair = fair and int(o.stake) <= (60 if o.cur == "ore" else _game.world.amber)
+	ok(fair, "and none stakes more than the player has")
+	ok(_find_text(_game._card, "Halvorsen") == null and _find_text(_game._card, "\u201c") == null, "no client names or quotes")
+	var pick := -1
+	for i in _game._offers.size():
+		if _game._offers[i].cur == "ore":
+			pick = i
+			break
+	var staked := 0
+	if pick >= 0:
+		var id := String(_game._offers[pick].id)
+		staked = int(_game._offers[pick].stake)
+		await _press(rows[pick].get_child(0))
+		await _frames(2)
+		ok(_game._taking.has(id), "a tap ticks a contract")
+		var box: Control = null
+		for child in _game._card.get_children():
+			if child.has_meta("contract") and child.get_meta("contract") == id:
+				box = child
+		var ticked := false
+		if box != null:
+			for icon in box.find_children("*", "Control", true, false):
+				if icon.has_meta("ticked"):
+					ticked = icon.get_meta("ticked")
+		ok(ticked, "and shows its tick")
+		var fits := true
+		for child in _game._card.get_children():
+			if not child.has_meta("contract") or child.get_meta("contract") == id:
+				continue
+			for o: Dictionary in _game._offers:
+				if o.id == child.get_meta("contract") and o.cur == "ore":
+					fits = fits and (child.get_child(0) as Button).disabled == (int(o.stake) > 60 - staked)
+		ok(fits, "a contract the rest of the ore cannot cover can no longer be ticked")
+		for child in _game._card.get_children():
+			if child.has_meta("contract") and child.get_meta("contract") == id:
+				await _press(child.get_child(0))
+				break
+		await _frames(2)
+		ok(not _game._taking.has(id), "a second tap unticks it")
+		for child in _game._card.get_children():
+			if child.has_meta("contract") and child.get_meta("contract") == id:
+				await _press(child.get_child(0))
+				break
+		await _frames(2)
 	var go := _find(_game._card, "Start digging")
 	if go != null:
 		await _press(go)
 	ok(_game._overlay_kind == "" and _game.screen == "play", "Start digging closes the card")
+	ok(pick < 0 or (_game.contracts.size() == 1 and int(_game.meta.ore) == 60 - staked),
+		"and takes only the ticked contract, staking its ore (%d left)" % int(_game.meta.ore))
 	var cw = _game.world
 	ok(_game.current_run().contracts == _game.contracts, "the run in progress keeps its contracts")
-	# Meet a contract by hand: a dig count.
-	_game.contracts[0] = "big_dig"
+	# Meet one by hand, a dig count, and miss another.
+	_game.contracts.assign([{"id": "big_dig", "cur": "ore", "stake": 25, "back": 50},
+		{"id": "core_job", "cur": "ore", "stake": 90, "back": 270}])
 	cw.stat_dug = 500
 	await _wait(0.7)
 	ok(_game._contracts_met.has("big_dig"), "a met contract is noticed during the run")
 	var saved_c: Variant = JSON.parse_string(JSON.stringify(_game.current_run()))
 	_game._resume(saved_c)
 	cw = _game.world
-	ok(_game._contracts_met.has("big_dig") and _game.contracts[0] == "big_dig", "and survives a save and resume")
+	ok(_game._contracts_met.has("big_dig") and _game.contracts[0].id == "big_dig" and int(_game.contracts[0].back) == 50,
+		"and survives a save and resume, stake and all")
 	await _press(_game._actions.plan.button)
 	_game._cmd({"k": "liftoff"})
 	_advance(3000, func() -> bool: return cw.phase == "over")
@@ -650,14 +712,18 @@ func _run() -> void:
 	var home := _find(_game._card, "Home")
 	ok(home != null, "the results have a Home button")
 	var paid_dig: Array = _game._paid.filter(func(p: Dictionary) -> bool: return p.id == "big_dig")
-	ok(paid_dig.size() == 1 and int(paid_dig[0].get("amber", 0)) == 1, "the contract is paid")
-	ok(int(_game.meta.amber_next) >= 1, "its amber waits for the next drop")
-	var waiting := int(_game.meta.amber_next)
+	ok(paid_dig.size() == 1 and int(paid_dig[0].get("ore", 0)) == 50, "the met contract pays its stake back and more")
+	ok(_game._paid.filter(func(p: Dictionary) -> bool: return p.id == "core_job").is_empty(), "the missed one pays nothing")
+	ok(_find_text(_game._card, "Won") != null and _find_text(_game._card, "Lost the stake") != null,
+		"the results say what was won and lost")
 	if home != null:
 		await _press(home)
 	ok(_game.screen == "home" and _game._home.visible and _game.board.cam == 0.0, "Home goes back to the home screen")
+	_game.meta.amber_next = 3
+	var amber_before := int(Progress.loadout(_game.meta).get("amber", 0))
 	_game.new_run(77, "iron")
-	ok(_game.world.amber == waiting and int(_game.meta.amber_next) == 0, "and arrives with it (%d amber)" % waiting)
+	ok(_game.world.amber == amber_before and int(_game.meta.amber_next) == 0, "amber won on contracts arrives with the next drop (%d)" % amber_before)
+	_game._hide_overlay()
 
 	print("daily")
 	# Without the full game the daily is shown, but locked.

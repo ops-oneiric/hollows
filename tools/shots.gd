@@ -69,8 +69,9 @@ func _process(dt: float) -> bool:
 				if not _game.meta.devices.has(def.id):
 					_game.meta.devices.append(def.id)
 			_game.meta.asteroids = ["iron", "ice"]
-			# Not a first drop, so the run has contracts.
+			# Not a first drop, and ore to stake, so the run offers contracts.
 			_game.meta.runs = 1
+			_game.meta.ore = 200
 			_game.new_run(_seed, _asteroid)
 		2:
 			_shot("1b-contracts")

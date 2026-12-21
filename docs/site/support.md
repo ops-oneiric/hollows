@@ -52,8 +52,13 @@ calls the bots home. **2×** speeds up the quiet stretches.
 Lifting off for the first time brings Ice rocks in range. Clearing a core
 nest opens the next hazard level. Devices, workshop fittings, rocks and rigs
 are bought in the **Workshop** with the ore you bank; each new rig first asks
-for a feat, shown in the workshop. Contracts, offered at the start of each
-run, pay upgrades and amber.
+for a feat, shown in the workshop.
+
+**What are contracts?**
+Before a drop you may be offered up to three. Tap one to take it: you stake
+ore or amber on it at once, more for a harder one. Meet it and you win the
+stake back and more; miss it and the stake is lost. You're only offered
+contracts you can afford, and when you have nothing to stake there are none.
 
 **What is the daily rock?**
 Each day brings one rock, rig and twist, the same for everyone, flown with

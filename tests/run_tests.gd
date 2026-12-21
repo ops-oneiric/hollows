@@ -823,9 +823,11 @@ func test_contracts_track_the_run_and_pay_out() -> void:
 	for c: Dictionary in Contracts.all():
 		ok(not ids.has(c.id), "contract ids are unique (%s)" % c.id)
 		ids[c.id] = true
-		ok(Contracts.data().clients.has(c.client), "%s has a known client" % c.id)
+		ok(not c.has("client") and not c.has("line"), "%s has no client or quote" % c.id)
 		ok(not Contracts.goal(c).contains("{"), "%s fills in its numbers" % c.id)
-		ok(Contracts.pays_upgrade(c) or Contracts.amber(c) > 0, "%s pays something" % c.id)
+		ok([1, 2, 3].has(int(c.get("tier", 0))), "%s has a tier" % c.id)
+		for cur: String in ["ore", "amber"]:
+			ok(Contracts.payback(c, cur) > Contracts.stake(c, cur) and Contracts.stake(c, cur) > 0, "%s pays back more %s than it stakes" % [c.id, cur])
 		ok(["open", "ready"].has(Contracts.status(w, c).state), "%s starts open" % c.id)
 	ok(ids.size() >= 25, "about thirty templates (%d)" % ids.size())
 
@@ -850,34 +852,67 @@ func test_contracts_track_the_run_and_pay_out() -> void:
 	eq(Contracts.status(w, c_iron).state, "done", "and done once lifted")
 	eq(Contracts.status(w, c_dig).state, "failed", "unfinished counts fail at the end")
 
-	# Picking three for a run.
+	# Harder tiers stake more and pay more.
+	var tiers: Array = Contracts.data().tiers
+	for i in range(1, tiers.size()):
+		for cur: String in ["ore", "amber"]:
+			ok(int(tiers[i][cur]) > int(tiers[i - 1][cur]) and int(tiers[i][cur + "Back"]) > int(tiers[i - 1][cur + "Back"]),
+				"tier %d stakes and pays more %s than tier %d" % [i + 1, cur, i])
+
+	# Offers: only what the player can stake.
 	var m := Progress.fresh()
+	m.ore = 0
+	eq(Progress.pick_contracts(m, "iron", 0).size(), 0, "with nothing to stake there are no contracts")
+	var low := Contracts.stake(Contracts.find("big_dig"), "ore")
+	m.ore = low
 	for i in 40:
-		var picked := Progress.pick_contracts(m, "iron")
-		eq(picked.size(), 3, "three contracts")
-		var clients := {}
+		var picked := Progress.pick_contracts(m, "iron", 0)
+		ok(picked.size() >= 1 and picked.size() <= 3, "a little ore buys a few contracts (%d)" % picked.size())
+		for o in picked:
+			ok(o.cur == "ore" and int(o.stake) <= low, "never a stake the bank cannot cover (%s %d)" % [o.id, int(o.stake)])
+			eq(int(Contracts.find(o.id).tier), 1, "only the easy tier fits %d ore" % low)
+	m.ore = 5000
+	for i in 40:
+		var picked := Progress.pick_contracts(m, "iron", 6)
+		eq(picked.size(), 3, "a rich player gets three")
+		var checks := {}
+		var tiers_seen := {}
 		var upgrade := false
-		for id in picked:
-			var c := Contracts.find(id)
-			clients[c.client] = true
+		for o in picked:
+			var c := Contracts.find(o.id)
+			checks[c.check] = true
+			tiers_seen[int(c.tier)] = true
 			upgrade = upgrade or Contracts.pays_upgrade(c)
-			ok(Contracts.fits(c, "iron"), "no Ice-only contract on Iron (%s)" % id)
-		eq(clients.size(), 3, "from three clients")
+			ok(Contracts.fits(c, "iron"), "no Ice-only contract on Iron (%s)" % o.id)
+			eq(int(o.stake), Contracts.stake(c, o.cur), "the stake is the tier's")
+			ok(o.cur != "amber" or int(o.stake) <= 6, "amber stakes fit the amber at hand")
+		eq(checks.size(), 3, "three different kinds of job")
+		eq(tiers_seen.size(), 3, "one of each tier")
 		ok(upgrade, "one of them pays an upgrade while some are locked")
 
-	# Paying out.
+	# Staking: ore leaves the bank, amber is counted for the run.
+	m.ore = 100
+	var take: Array[Dictionary] = [
+		{"id": "big_dig", "cur": "ore", "stake": 25, "back": 50},
+		{"id": "core_job", "cur": "amber", "stake": 3, "back": 9},
+		{"id": "big_bank", "cur": "ore", "stake": 90, "back": 270},
+	]
+	eq(Progress.take_contracts(m, take, 4), 3, "the amber stake is taken from the run")
+	eq(int(m.ore), 75, "the ore stake leaves the bank")
+	eq(take.size(), 2, "and a stake the bank can no longer cover is dropped")
+
+	# Paying out: the stake back and the winnings; an upgrade contract adds one.
 	var start: int = m.upgrades.size()
-	var paid := Progress.pay_contracts(m, ["shell_samples", "spit_glands", "nonsense"])
-	eq(paid.size(), 2, "unknown ids are ignored")
-	ok(paid[0].has("upgrade") and m.upgrades.has(paid[0].upgrade) and m.upgrades.size() == start + 1, "an upgrade joins the pool")
-	eq(int(m.amber_next), 2, "amber waits for the next run")
-	eq(int(Progress.loadout(m).amber), 2, "and comes with its loadout")
-	Progress.pay_contracts(m, ["big_bank", "big_bank", "big_bank", "big_bank"])
-	ok(int(m.amber_next) <= Progress.AMBER_NEXT_CAP, "waiting amber is capped")
-	while not Progress.locked_upgrades(m).is_empty():
-		m.upgrades.append(Progress.locked_upgrades(m)[0])
 	m.amber_next = 0
-	eq(Progress.pay_contracts(m, ["core_job"])[0].get("amber", 0), 2, "with the pool full an upgrade contract pays 2 amber")
+	var paid := Progress.pay_contracts(m, [take[0], take[1], {"id": "nonsense", "cur": "ore", "back": 9}])
+	eq(paid.size(), 2, "unknown ids are ignored")
+	eq(int(m.ore), 125, "ore comes back with its winnings")
+	eq(int(paid[0].ore), 50, "and the results say how much")
+	ok(paid[1].has("upgrade") and m.upgrades.has(paid[1].upgrade) and m.upgrades.size() == start + 1, "an upgrade joins the pool")
+	eq(int(m.amber_next), 9, "amber waits for the next run")
+	eq(int(Progress.loadout(m).amber), 9, "and comes with its loadout")
+	Progress.pay_contracts(m, [take[1], take[1]])
+	ok(int(m.amber_next) <= Progress.AMBER_NEXT_CAP, "waiting amber is capped")
 
 	# The pool limits what a run offers.
 	var pool := ["tempered_bit", "quiet_bit", "plating"]

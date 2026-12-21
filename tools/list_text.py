@@ -3,7 +3,7 @@
 
     python3 tools/list_text.py
 
-Reads the data files (names, descriptions, contract lines and so on) and the
+Reads the data files (names, descriptions, contract goals and so on) and the
 string literals in the game's scripts. In scripts it keeps strings that read
 as words (a space, or a capital letter followed by lowercase ones) and drops
 the ones only a developer sees: dictionary keys, prints, errors, paths. It is
@@ -26,7 +26,7 @@ DATA = [
     ("enemies.json", "Sleepers and bosses", ["name"]),
     ("upgrades.json", "Upgrades and relics: the pick card", ["name", "text"]),
     ("hazards.json", "Hazard levels and modifiers: the drop card", ["name", "text"]),
-    ("contracts.json", "Contracts: the contract card and results", ["name", "firm", "line", "goal"]),
+    ("contracts.json", "Contracts: the contract card and results", ["name", "goal"]),
     ("unlocks.json", "Workshop items and rig feats", ["name", "text"]),
 ]
 

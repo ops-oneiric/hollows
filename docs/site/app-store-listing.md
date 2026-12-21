@@ -63,7 +63,7 @@ Can be changed at any time without a new build.
 > RIGS, CONTRACTS AND HAZARDS
 > • Four rigs: the balanced Prospector, the two-drill Mole, the armored
 >   Bastion and the quiet Ghost
-> • Contracts at the start of each drop pay upgrades and amber
+> • Stake ore or amber on contracts: harder jobs risk more and win more
 > • Pick upgrades and rare relics between waves
 > • Spend banked ore in the workshop on new devices and fittings
 > • Clear a core to open the next of five hazard levels, with rock

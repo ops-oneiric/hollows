@@ -24,7 +24,7 @@ const Content = preload("res://sim/content.gd")
 const Contracts = preload("res://sim/contracts.gd")
 
 ## Contract amber waiting for the next run is capped here.
-const AMBER_NEXT_CAP := 6
+const AMBER_NEXT_CAP := 12
 
 static var _data: Dictionary = {}
 
@@ -239,48 +239,104 @@ static func locked_upgrades(m: Dictionary) -> Array[String]:
 	return out
 
 
-## Three contracts for a run on this asteroid type: from three different
-## clients, and while upgrades remain locked, at least one that pays one.
-static func pick_contracts(m: Dictionary, asteroid: String) -> Array[String]:
-	var pool: Array = Contracts.all().filter(func(c: Dictionary) -> bool: return Contracts.fits(c, asteroid))
-	pool.shuffle()
-	var out: Array[String] = []
-	var clients := {}
-	var want_upgrade := not locked_upgrades(m).is_empty()
-	if want_upgrade:
-		for c: Dictionary in pool:
-			if Contracts.pays_upgrade(c):
-				out.append(c.id)
-				clients[c.client] = true
+## Contracts on offer for a drop on this asteroid type, up to three, each
+## with its stake: ore from the bank, or amber the run starts with
+## (`amber`). Only contracts the player can afford are offered, so with
+## nothing to stake there are none. They come from different checks, one of
+## each tier where it can, and while upgrades remain locked one pays one.
+## Each offer is {id, cur ("ore" or "amber"), stake, back}.
+static func pick_contracts(m: Dictionary, asteroid: String, amber: int = 0) -> Array[Dictionary]:
+	var ore := int(m.ore)
+	var offers: Array[Dictionary] = []
+	for c: Dictionary in Contracts.all():
+		if not Contracts.fits(c, asteroid):
+			continue
+		var can: Array[String] = []
+		if Contracts.stake(c, "ore") <= ore:
+			can.append("ore")
+		if Contracts.stake(c, "amber") <= amber:
+			can.append("amber")
+		if can.is_empty():
+			continue
+		# Amber is scarcer, so it is the stake about one time in three.
+		var cur := "amber" if can.size() == 1 or randi() % 3 == 0 else "ore"
+		if not can.has(cur):
+			cur = can[0]
+		offers.append({"id": c.id, "cur": cur, "stake": Contracts.stake(c, cur), "back": Contracts.payback(c, cur)})
+	offers.shuffle()
+	var out: Array[Dictionary] = []
+	var checks := {}
+	var tiers := {}
+	var take := func(o: Dictionary) -> void:
+		var c := Contracts.find(o.id)
+		out.append(o)
+		checks[c.check] = true
+		tiers[int(c.tier)] = true
+	if not locked_upgrades(m).is_empty():
+		for o in offers:
+			if Contracts.pays_upgrade(Contracts.find(o.id)):
+				take.call(o)
 				break
-	for c: Dictionary in pool:
-		if out.size() >= 3:
-			break
-		if not clients.has(c.client) and not out.has(c.id):
-			out.append(c.id)
-			clients[c.client] = true
-	out.shuffle()
+	for spread: bool in [true, false]:
+		for o in offers:
+			if out.size() >= 3:
+				break
+			var c := Contracts.find(o.id)
+			if out.has(o) or checks.has(c.check) or (spread and tiers.has(int(c.tier))):
+				continue
+			take.call(o)
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		return int(Contracts.find(x.id).tier) < int(Contracts.find(y.id).tier))
 	return out
 
 
-## Pays out the contracts a run completed. Upgrade rewards add a random locked
-## upgrade to the pool, or 2 amber once the pool is full; amber waits for the
-## next run. Returns one entry per contract paid: {id, upgrade} or {id, amber}.
+## Takes the stakes of the contracts the player agreed to: ore from the bank
+## at once. Returns the amber to take from the run. Offers the bank cannot
+## cover are dropped from `offers`.
+static func take_contracts(m: Dictionary, offers: Array[Dictionary], amber: int) -> int:
+	var taken := 0
+	for o in offers.duplicate():
+		var n := int(o.stake)
+		if String(o.cur) == "amber":
+			if taken + n > amber:
+				offers.erase(o)
+				continue
+			taken += n
+		else:
+			if n > int(m.ore):
+				offers.erase(o)
+				continue
+			m.ore = int(m.ore) - n
+	return taken
+
+
+## Pays out the contracts a run met: each one's stake back and its winnings,
+## ore into the bank or amber for the next run, and for an upgrade contract a
+## random locked upgrade into the pool. A contract missed keeps nothing.
+## Returns one entry per contract paid: {id, ore or amber, upgrade?}.
 static func pay_contracts(m: Dictionary, done: Array) -> Array[Dictionary]:
 	var paid: Array[Dictionary] = []
-	for id: Variant in done:
-		var c := Contracts.find(String(id))
+	for o: Variant in done:
+		if not o is Dictionary:
+			continue
+		var c := Contracts.find(String(o.get("id", "")))
 		if c.is_empty():
 			continue
+		var entry := {"id": c.id}
+		var back := int(o.get("back", 0))
+		if String(o.get("cur", "ore")) == "amber":
+			var before := int(m.amber_next)
+			m.amber_next = mini(AMBER_NEXT_CAP, before + back)
+			entry["amber"] = int(m.amber_next) - before
+		else:
+			m.ore = int(m.ore) + back
+			entry["ore"] = back
 		var locked := locked_upgrades(m)
 		if Contracts.pays_upgrade(c) and not locked.is_empty():
 			var u: String = locked[randi() % locked.size()]
 			m.upgrades.append(u)
-			paid.append({"id": c.id, "upgrade": u})
-		else:
-			var gain := Contracts.amber(c) if not Contracts.pays_upgrade(c) else 2
-			m.amber_next = mini(AMBER_NEXT_CAP, int(m.amber_next) + gain)
-			paid.append({"id": c.id, "amber": gain})
+			entry["upgrade"] = u
+		paid.append(entry)
 	return paid
 
 

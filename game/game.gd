@@ -83,10 +83,14 @@ var _acc := 0.0
 var _overlay_kind := ""
 ## What the last run opened up, for the results card.
 var _news: Array[String] = []
-## The current run's contracts, those already met (kept even if a later loss
-## would undo them), and what the last finished run's contracts paid.
-var contracts: Array[String] = []
+## The contracts the player took for the current run, each an offer
+## {id, cur, stake, back}; those already met, by id (kept even if a later loss
+## would undo them); and what the last finished run's contracts paid.
+var contracts: Array[Dictionary] = []
 var _contracts_met := {}
+## The contracts on the card at the start of a run, and the ids ticked.
+var _offers: Array[Dictionary] = []
+var _taking := {}
 var _paid: Array[Dictionary] = []
 ## Amber from earlier contracts loaded into the current run, for its card.
 var _amber_brought := 0
@@ -222,14 +226,17 @@ func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary 
 	# Contract amber is spent by loading it into this run.
 	_amber_brought = int(meta.amber_next)
 	meta.amber_next = 0
-	# The guided first drop has no contracts.
+	# The guided first drop has no contracts. Only those the player can stake
+	# are offered, and with none the card is skipped.
 	contracts.clear()
+	_offers.clear()
+	_taking = {}
 	if not guided:
-		contracts = Progress.pick_contracts(meta, asteroid)
+		_offers = Progress.pick_contracts(meta, asteroid, world.amber)
 	_contracts_met = {}
 	_begin(guided)
 	_save()
-	if not contracts.is_empty():
+	if not _offers.is_empty():
 		_show_contracts()
 
 
@@ -524,9 +531,12 @@ func _resume(saved: Dictionary) -> void:
 	world = World.replay(saved.cfg, saved.log, int(saved.tick))
 	_daily = String(saved.get("daily", ""))
 	contracts = []
-	for id: Variant in saved.get("contracts", []):
-		if not Contracts.find(String(id)).is_empty():
-			contracts.append(String(id))
+	# Saves from before stakes listed bare ids; those contracts were never
+	# taken, so they are dropped.
+	for o: Variant in saved.get("contracts", []):
+		if o is Dictionary and not Contracts.find(String(o.get("id", ""))).is_empty():
+			contracts.append({"id": String(o.id), "cur": String(o.get("cur", "ore")),
+				"stake": int(o.get("stake", 0)), "back": int(o.get("back", 0))})
 	_contracts_met = {}
 	for id: Variant in saved.get("met", []):
 		_contracts_met[String(id)] = true
@@ -709,7 +719,7 @@ func _finish() -> void:
 	if _daily != "":
 		Progress.daily_end(meta, _daily, w.banked, w.result)
 	_check_contracts(false)
-	_paid = Progress.pay_contracts(meta, contracts.filter(func(id: String) -> bool: return _contracts_met.has(id)))
+	_paid = Progress.pay_contracts(meta, contracts.filter(func(o: Dictionary) -> bool: return _contracts_met.has(o.id)))
 	_saved_run = null
 	_save()
 	if not _fresh:
@@ -1995,7 +2005,7 @@ func _show_help() -> void:
 			"[color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.",
 		]],
 		["Between drops", [
-			"Spend banked ore in the [color=#ffd23f]workshop[/color]. Contracts pay upgrades and amber. Clear a core nest to open the next hazard level.",
+			"Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level.",
 		]],
 		["Rigs", _rig_help()],
 		["Settings", [
@@ -2294,8 +2304,8 @@ func _show_menu() -> void:
 	_card.add_child(_centered("Paused", 28))
 	var left := maxi(0, ceili(float(w.window_left) / C.TPS))
 	_card.add_child(_icons("%d:%02d left in the window  ·  {ore}%d in the hold" % [left / 60, left % 60, w.hold_value()], 14, DIM))
-	for id in contracts:
-		_card.add_child(_contract_row(Contracts.find(id), _contract_status(id), {}))
+	for o in contracts:
+		_card.add_child(_contract_row(o, _contract_status(o.id), {}))
 	var resume := _big_button("Resume")
 	resume.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -2432,12 +2442,12 @@ func _show_results() -> void:
 		_card.add_child(_centered("Daily rock done  ·  %d-day streak" % streak if streak > 1 else "Daily rock done", 14, CYAN))
 	if not contracts.is_empty():
 		_card.add_child(_label("Contracts", 13, DIM))
-		for id in contracts:
+		for o in contracts:
 			var paid: Dictionary = {}
 			for p: Dictionary in _paid:
-				if p.id == id:
+				if p.id == o.id:
 					paid = p
-			_card.add_child(_contract_row(Contracts.find(id), _contract_status(id), paid))
+			_card.add_child(_contract_row(o, _contract_status(o.id), paid))
 	if _news.has("hazard"):
 		_card.add_child(_centered("Core cleared. Hazard %d is open: %s." % [int(meta.hazard), String(Content.hazard(int(meta.hazard)).text).to_lower()], 13, ORANGE))
 	if _news.has("ice"):
@@ -2866,7 +2876,8 @@ func _contract_status(id: String) -> Dictionary:
 
 ## Latches newly met contracts; with `say`, tells the player.
 func _check_contracts(say: bool) -> void:
-	for id in contracts:
+	for o in contracts:
+		var id := String(o.id)
 		if _contracts_met.has(id):
 			continue
 		var c := Contracts.find(id)
@@ -2877,60 +2888,144 @@ func _check_contracts(say: bool) -> void:
 				sound.cue("cleared")
 
 
-## The card at the start of a run: three optional jobs.
+## What the player has left to stake in a currency: banked ore, or the amber
+## this run starts with, less what the ticked contracts already stake.
+func _stake_left(cur: String) -> int:
+	var have := int(meta.ore) if cur == "ore" else world.amber
+	for o in _offers:
+		if _taking.has(o.id) and o.cur == cur:
+			have -= int(o.stake)
+	return have
+
+
+## The card at the start of a run: contracts to take or leave. A tap ticks
+## one; Start digging stakes the ticked ones.
 func _show_contracts() -> void:
 	_open_overlay("contracts")
 	_card.add_child(_centered("Contracts", 26, YELLOW))
-	_card.add_child(_centered("Optional jobs for this drop. Do any, all or none.", 13, DIM))
-	for id in contracts:
-		_card.add_child(_contract_row(Contracts.find(id), {}, {}))
+	var purse := "{ore}%d" % _stake_left("ore")
+	if world.amber > 0:
+		purse += "   {amber}%d" % _stake_left("amber")
+	_card.add_child(_icons("Tap to take one. Left to stake:  " + purse, 13, DIM))
+	for o in _offers:
+		var ticked := _taking.has(o.id)
+		_card.add_child(_contract_row(o, {}, {}, ticked, ticked or int(o.stake) <= _stake_left(o.cur)))
 	if _amber_brought > 0:
-		_card.add_child(_icons("Last drop's contracts paid {amber}%d. It is in the hold." % _amber_brought, 12, CYAN))
+		_card.add_child(_icons("{amber}%d won last drop is in the hold" % _amber_brought, 12, CYAN))
 	var go := _big_button("Start digging")
 	go.pressed.connect(func() -> void:
 		sound.cue("beep")
+		_take_contracts()
 		_hide_overlay())
 	_card.add_child(go)
 
 
-## One contract. With a status it shows progress; with a payout, what it paid.
-func _contract_row(c: Dictionary, st: Dictionary, paid: Dictionary) -> PanelContainer:
-	var panel := PanelContainer.new()
-	var style := _box(PANEL_2, 2, 12, false)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 5
-	style.content_margin_bottom = 6
-	panel.add_theme_stylebox_override("panel", style)
-	panel.set_meta("contract", c.id)
+## Ticks or unticks an offered contract, if its stake can be covered.
+func _toggle_contract(id: String) -> void:
+	if _taking.has(id):
+		_taking.erase(id)
+	else:
+		for o in _offers:
+			if o.id == id and int(o.stake) <= _stake_left(o.cur):
+				_taking[id] = true
+	sound.cue("beep")
+	_show_contracts()
+
+
+## Stakes the ticked contracts: ore leaves the bank, amber leaves the run's
+## starting hold. The run has not begun, so its saved loadout is changed to
+## match, and a replay starts with the same amber.
+func _take_contracts() -> void:
+	var picked: Array[Dictionary] = []
+	for o in _offers:
+		if _taking.has(o.id):
+			picked.append(o)
+	_offers.clear()
+	_taking = {}
+	if picked.is_empty():
+		return
+	var amber := Progress.take_contracts(meta, picked, world.amber if world.tick == 0 else 0)
+	if amber > 0:
+		world.amber -= amber
+		var left := int(world.loadout.get("amber", 0)) - amber
+		if left > 0:
+			world.loadout["amber"] = left
+		else:
+			world.loadout.erase("amber")
+	contracts = picked
+	_save()
+
+
+## One contract. On the offer card (`ticked` given) it is a button with a tick
+## box, dimmed when its stake cannot be covered; with a status it shows
+## progress; with a payout, what it paid.
+func _contract_row(o: Dictionary, st: Dictionary, paid: Dictionary, ticked: Variant = null, can: bool = true) -> Control:
+	var c := Contracts.find(String(o.id))
+	var choice := ticked != null
+	var root := PanelContainer.new()
+	root.set_meta("contract", c.id)
+	var holder: Control = root
+	if choice:
+		root.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		var b := Button.new()
+		_style_button(b, PANEL_2, TEXT, 2, 12)
+		b.disabled = not can
+		b.pressed.connect(func() -> void: _toggle_contract(String(c.id)))
+		root.add_child(b)
+		var pad := MarginContainer.new()
+		pad.add_theme_constant_override("margin_left", 10)
+		pad.add_theme_constant_override("margin_right", 10)
+		pad.add_theme_constant_override("margin_top", 6)
+		pad.add_theme_constant_override("margin_bottom", 7)
+		root.add_child(pad)
+		holder = pad
+		if not can:
+			root.modulate.a = 0.45
+	else:
+		var style := _box(PANEL_2, 2, 12, false)
+		style.content_margin_left = 10
+		style.content_margin_right = 10
+		style.content_margin_top = 5
+		style.content_margin_bottom = 6
+		root.add_theme_stylebox_override("panel", style)
+	var line := _row(10)
+	holder.add_child(line)
+	if choice:
+		var box := Widgets.Icon.new("check" if ticked else "box", 22.0)
+		box.set_meta("ticked", bool(ticked))
+		line.add_child(box)
 	var words := _stack(1)
-	panel.add_child(words)
-	var who := Contracts.client(c)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(words)
 	var head := _row(6)
-	var firm := _label(String(who.firm), 12, YELLOW)
-	firm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(firm)
+	head.add_child(_icons(_iconize(Contracts.goal(c)), 14, TEXT, false))
 	var state := String(st.get("state", ""))
-	if state != "":
+	if state == "":
+		var hue: Color = [CYAN, YELLOW, ORANGE][clampi(int(c.tier), 1, 3) - 1]
+		head.add_child(_label(String(Contracts.tier(c).name), 12, hue))
+	else:
 		var tag := {"done": "Done", "failed": "Missed", "ready": "On lift-off", "open": ""}[state] as String
 		if state == "open" and st.counted:
 			tag = "%d/%d" % [mini(int(st.have), int(st.need)), int(st.need)]
-		var color := {"done": CYAN, "failed": RED, "ready": YELLOW, "open": DIM}[state] as Color
-		head.add_child(_label(tag, 12, color))
+		var hue := {"done": CYAN, "failed": RED, "ready": YELLOW, "open": DIM}[state] as Color
+		head.add_child(_label(tag, 12, hue))
 	words.add_child(head)
-	if st.is_empty():
-		var line := _label("\u201c%s\u201d" % c.line, 12, DIM)
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		words.add_child(line)
-	words.add_child(_icons(_iconize(Contracts.goal(c)), 14, TEXT, false))
+	var cur := "{%s}" % String(o.cur)
 	var pays := ""
-	if paid.has("upgrade"):
-		pays = "Paid: %s joins your upgrades" % Content.upgrade(paid.upgrade).name
-	elif paid.has("amber"):
-		pays = "Paid: {amber}%d at the start of the next drop" % int(paid.amber)
-	elif Contracts.pays_upgrade(c):
-		pays = "Pays: a new upgrade for your pool"
+	var color := DIM
+	if not paid.is_empty():
+		pays = "Won %s%d" % [cur, int(paid.get(o.cur, 0))]
+		if paid.has("upgrade"):
+			pays += " and %s" % Content.upgrade(paid.upgrade).name
+		color = CYAN
+	elif state == "failed":
+		pays = "Lost the stake: %s%d" % [cur, int(o.stake)]
+		color = RED
 	else:
-		pays = "Pays: {amber}%d at the start of the next drop" % Contracts.amber(c)
-	words.add_child(_icons(pays, 12, CYAN if not paid.is_empty() else DIM, false))
-	return panel
+		pays = "Stake %s%d  ·  wins %s%d" % [cur, int(o.stake), cur, int(o.back)]
+		if Contracts.pays_upgrade(c) and not Progress.locked_upgrades(meta).is_empty():
+			pays += " and an upgrade"
+	words.add_child(_icons(pays, 12, color, false))
+	if choice:
+		_ignore_mouse(holder)
+	return root

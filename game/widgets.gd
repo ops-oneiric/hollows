@@ -95,7 +95,7 @@ static func icon_texture(kind: String) -> Texture2D:
 
 
 ## A flat icon with the house outline: "hull", "ore", "amber", "power", "pause",
-## "gear", "help", "nest" or "dot".
+## "gear", "help", "nest", "dot", or a tick box: "box" (empty) or "check".
 class Icon extends Control:
 	var kind := "ore"
 
@@ -162,6 +162,15 @@ class Icon extends Control:
 					var a := float(j) / 5.0 * TAU - PI / 2.0
 					draw_circle(c + Vector2(cos(a), sin(a)) * size.x * 0.27, size.x * 0.1, Color("#5ff0c0"), true, -1.0, true)
 				draw_circle(c, size.x * 0.13, Color("#b4ffe6"), true, -1.0, true)
+				return
+			"box", "check":
+				var r := Rect2(size * 0.08, size * 0.84)
+				var on := kind == "check"
+				draw_rect(r, Color("#ffd23f") if on else Color(1, 1, 1, 0.06))
+				draw_rect(r, INK if on else Color("#f4efff"), false, maxf(1.5, 2.0 * k), true)
+				if on:
+					var tick := PackedVector2Array([Vector2(5, 10.5), Vector2(8.5, 14), Vector2(15, 6.5)])
+					draw_polyline(Transform2D(0.0, Vector2(k, k), 0.0, Vector2.ZERO) * tick, INK, maxf(2.0, 2.6 * k), true)
 				return
 			"dot":
 				draw_circle(size / 2.0, size.x * 0.32, Color("#ff9a3c"))

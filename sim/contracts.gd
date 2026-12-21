@@ -1,7 +1,9 @@
 extends RefCounted
-## Contracts: optional jobs from named clients, three to a run. Each one is a
-## test of the run's statistics, so it needs nothing from the client but the
-## finished (or running) world. The templates are in res://data/contracts.json.
+## Contracts: optional jobs a player can take before a drop, up to three on
+## offer. Each one is a test of the run's statistics, so it needs nothing but
+## the finished (or running) world. Taking one stakes ore or amber, more for a
+## harder tier; meeting it pays the stake back and more. The templates and the
+## tiers are in res://data/contracts.json.
 
 const C = preload("res://sim/consts.gd")
 const Content = preload("res://sim/content.gd")
@@ -28,21 +30,31 @@ static func find(id: String) -> Dictionary:
 	return {}
 
 
-static func client(c: Dictionary) -> Dictionary:
-	return data().clients[c.client]
-
-
 ## The goal with its numbers filled in.
 static func goal(c: Dictionary) -> String:
 	return String(c.goal).replace("{n}", str(int(c.get("n", 0)))).replace("{m}", str(int(c.get("m", 0))))
 
 
+## Whether meeting it also adds a locked upgrade to the player's pool.
 static func pays_upgrade(c: Dictionary) -> bool:
-	return c.reward is String and c.reward == "upgrade"
+	return bool(c.get("upgrade", false))
 
 
-static func amber(c: Dictionary) -> int:
-	return 0 if pays_upgrade(c) else int(c.reward.get("amber", 0))
+## The contract's tier row: {name, ore, oreBack, amber, amberBack}. Tier 1 is
+## the easiest.
+static func tier(c: Dictionary) -> Dictionary:
+	var tiers: Array = data().tiers
+	return tiers[clampi(int(c.get("tier", 1)), 1, tiers.size()) - 1]
+
+
+## What taking it stakes in a currency ("ore" or "amber").
+static func stake(c: Dictionary, cur: String) -> int:
+	return int(tier(c)[cur])
+
+
+## What meeting it pays back in that currency, the stake included.
+static func payback(c: Dictionary, cur: String) -> int:
+	return int(tier(c)[cur + "Back"])
 
 
 ## Whether a contract can be offered on this asteroid type.
