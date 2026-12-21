@@ -208,6 +208,34 @@ static func next_dig(w: World) -> Array[int]:
 	return path
 
 
+## With two drills, one can finish its tunnel while the other is still at
+## work: the bot then plans the idle one a tunnel of its own, clear of the
+## plan, as a player would, instead of leaving it to wait for the other.
+static func top_up_dig(w: World) -> void:
+	if w.recalled or w.plan.is_empty() or _drills(w) < 2:
+		return
+	var waiting := false
+	for b in w.bots:
+		# `wait` is set when the drill looked for planned rock and found none.
+		if b.drill and b.alive and b.aim < 0 and b.dig < 0 and b.wait > 0:
+			waiting = true
+	if not waiting:
+		return
+	var skip := PackedByteArray()
+	skip.resize(N)
+	for t in w.plan:
+		skip[t] = 1
+		for d in 4:
+			var n := C.nb(t, d)
+			if n >= 0:
+				skip[n] = 1
+	var path := dig_toward(w, GOAL_KNOWN_ORE, skip)
+	if path.is_empty():
+		path = dig_toward(w, GOAL_UNSCANNED, skip).slice(0, 8)
+	if not path.is_empty():
+		w.apply({"k": "plan", "tiles": path})
+
+
 static func _drills(w: World) -> int:
 	var n := 0
 	for b in w.bots:
@@ -501,6 +529,8 @@ static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, m
 				w.apply({"k": "scan"})
 				scans += 1
 			if w.liftoff < 0:
+				if laid and not held:
+					top_up_dig(w)
 				if w.plan.is_empty():
 					var path := next_dig(w)
 					if not path.is_empty():
@@ -620,6 +650,8 @@ static func run_trial(seed_value: int, asteroid: String, react: bool, terms: Dic
 			if w.scan_cd == 0:
 				w.apply({"k": "scan"})
 				scans += 1
+			if w.liftoff < 0 and laid and not held:
+				top_up_dig(w)
 			if w.liftoff < 0 and w.plan.is_empty():
 				var path := next_dig(w)
 				if not path.is_empty():

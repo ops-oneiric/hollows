@@ -101,7 +101,7 @@ Phase 2 finishes the systems and ends at Gate 2:
 3. **Rigs.** Done: the Prospector, Mole, Bastion and Ghost, each opened by a feat and then ore, with a choice at the drop.
 4. **Missing systems.** Done: wide bore, backfill, conveyor, ore magnet, priority haul, charge crate, auto-repair, seismograph, shockwave, and the four relics (live cargo, echo chamber, fault line, lullaby).
 5. **Smarter bots.** Done: the bots move devices to meet each wave, hold the drill near a tremor mark and pick upgrades by rank; hazard levels and the Bastion were retuned against them (see Balance).
-6. **Gate 2:** every rock, rig and boss plays fair and differently. The check is built (`tools/gate2.gd`); 53 of 58 checks pass, five are near misses (see Gate 2, below).
+6. **Gate 2.** Passed: every rock, rig and boss plays fair and differently by the bots' measure, all 58 checks (`tools/gate2.gd`; see Gate 2, below). The person-in-hand half of the question is for playtesting.
 
 Phase 3 is polish and beta (final art per rock, audio and music, accessibility settings, TestFlight). Phase 4 is launch (the $4.99 unlock and restore purchases, daily asteroid and weekly deep core with Game Center, iCloud saves, iPad landscape, localization, store work).
 
@@ -123,7 +123,7 @@ These are decisions the document left open. Each is a starting point and easy to
 - **How a borer digs.** It digs across first, toward the rig's column, then straight up, so its tunnel is an L the player can read and cut. Where something it cannot dig sits on that line (a sleeping nest, amber, the rock's edge), it works out the shortest way round to the rig through anything it can dig and keeps to it; a first build stepped aside and straight back for ever, and held the wave open with it. It walks any open tile on that line, chews through a device in its way, and digs rock at 1.6 seconds a tile, more for hard rock as for the drill. It never digs through a nest, amber or the rock's edge. A seismic charge on its tunnel refills the rock and shoves the borer to the nearest open tile, so it digs that stretch again; a sentry moved onto its line meets it on the way. It first appears at depth 2.
 - **How a brood guard waits.** At most one per wave, only from nests at depth 3 and below, and on top of the wave's usual budget rather than in place of attackers. It sits in its chamber and is not counted as part of the wave: the nest falls, and the next upgrade pick comes, without it. It wakes when it is hit, when a bot or device comes within two tiles or onto its chamber, or when the player digs into its chamber; a nest dug into wakes its guard at once. Awake, it hunts bots. While it sleeps it shows Z's; waking shakes the screen.
 - **Ice: what freezes.** A tunnel joined to the rig's network freezes shut after 90 seconds with nothing moving through or standing on it. The rig's entrance, nest chambers, tiles holding a device or loose ore never freeze. A frozen tile is thin ice: drawn pale, as quick to dig as regolith, and passable to no one until dug. A brood cut off by ice digs its way out, as any stranded sleeper does. Ice digs in 60% of the usual time, has a little less hard rock, and holds four nests and a core.
-- **Hollow.** Big caverns cut by a coarse noise field, about 31% of the rock and never less than 24%, kept 9 tiles clear of the rig's shaft and 3 tiles inside the surface. Winding corridors then join every nest to the next one, deepest last, so reaching any cavern puts a road between the rig and every nest on it. The caverns show from the start, drawn darker until a tunnel joins them to the rig; the nests in their walls stay hidden until scanned or reached. The tremor marks are 30, 90, 160, 250 and 360, half Iron's, because there is so little to dig before the first nest stirs. Four nests and a core, with a bore worm in the core instead of the Matriarch. It is bought in the workshop for 900 ore and belongs to the full game (which this prototype owns).
+- **Hollow.** Big caverns cut by a coarse noise field, about 36% of the rock and never less than 24%, kept 9 tiles clear of the rig's shaft and 3 tiles inside the surface. Winding corridors then join every nest to the next one, deepest last, so reaching any cavern puts a road between the rig and every nest on it. The caverns show from the start, drawn darker until a tunnel joins them to the rig; the nests in their walls stay hidden until scanned or reached. The tremor marks are 35, 100, 175, 270 and 380, well under Iron's at first, because there is so little to dig before the first nest stirs. Four nests and a core, with a bore worm in the core instead of the Matriarch. It is bought in the workshop for 900 ore and belongs to the full game (which this prototype owns).
 - **Hive.** One giant core nest (a 5x5 chamber with its corners cut, 21 tiles) and no other nests. It wakes once at each of the five tremor marks, which are lower than Iron's (40, 100, 170, 250 and 340 against Iron's 60, 150, 270 and 440). Each stage's brood is picked as if from a nest of depth 1, 2, then 3; only the fifth stage brings the core bonus and the Matriarch. When a stage's brood is dead the player gets the usual upgrade pick and the chamber goes back to sleep, open, with its tunnel to the network still there, so the next stage comes straight up it; a mark passed while a stage is out wakes the next one as soon as that brood is dead. Only the last stage clears the core and leaves amber. The rock has about 55% more hard rock than Iron (hardness bias +18), 30 rich ore tiles round the core instead of 16, and more veins: rocks are worth about 400 to 620 ore against Iron's 230 to 390. It is bought in the workshop for 1,400 ore and is part of the full game.
 - **Lava** (not in the design document). Lava pockets are seams of two to four tiles, about 36 tiles a rock, never within 10 tiles of the rig so none show before a scan; a scan shows them as glowing orange. Opening one, by the drill, a brood digging out, a borer or a bore worm, erupts it: lava bursts out one tile every way, so whatever dug into it is caught, then runs only down and sideways along open tunnel, never up, a tile every 4 ticks, until it has flooded 10 tiles. The rig's entrance and nest chambers are spared. Where it lands, loose ore is gone, a drill bot or hauler is lost, a sleeper takes 70 damage and is pushed out, and a device takes 50. Molten tunnel is passable to no one and cannot be built on; after 12 seconds it cools back to open tunnel. The bots steer round pockets they have scanned and still open about one a run. Otherwise a Lava rock is close to Iron: Iron's veins and gas, a little more hard rock, four nests and a core, and five tremor marks (50, 120, 200, 300 and 420) where Iron has four, in basalt and orange. Its core holds the cinder mother (below). Bought in the workshop for 1,100 ore, as part of the full game.
 - **The rig's calls.** During a run, ore reaching the hold sets the rig squawking from somewhere off across the rock, at most once every four seconds and not once lift-off has started. Eight calls take turns from a shuffled bag, never the same one twice running: the home screen's caw and double caw, a chirp, a trill, a coo, a whistle, a squawk and a chitter. Each is crunched like an old speaker (held every fourth sample, rounded to 24 levels), then dulled and echoed as the home caw is, and the rig's beak opens in time with it, so a muted game shows it too.
@@ -138,7 +138,7 @@ These are decisions the document left open. Each is a starting point and easy to
 
   Where the build departs from the document's rig table, it is for balance; the numbers are under Balance below. The Mole's tremor is the usual amount a tile, and it builds twice as fast because two drills dig: the document's "twice as fast" applied to each tile as well left it lifting off in 3% to 20% of runs. A slow drill turned out to be a strength, not a weakness: tremor marks come further apart, so waves rarely overlap, and a Bastion with only the document's slow drill lifted off in 90% to 96% of runs. Its heavy drill now shakes the rock 20% more a tile, and its hull and gun are a step above the Prospector's rather than a leap. Once the bots learned to move devices to meet a wave, power turned out to be what counts: with 8 power (the document's figure) the Bastion lifted off in 89% of runs at hazard 3 against the Prospector's 74%, whatever its hull; with 7 it is 78%. Sentries and coils cost 2, so the odd unit buys a door or a charge, not another gun. The Ghost, with the document's 40% less tremor and no gun, also beat the Prospector, so it carries a light hull. Only the hull, power, gun, drill and tremor differ; every rig has one hauler.
 - **Rig feats.** A feat counts when the run that meets it lifts off, and stays done; the results say so, and the rig then shows in the workshop's Rigs list at its price. Before that the row shows the feat. Rigs belong to the full game (which this prototype owns). Once a player owns two, the drop card shows a rig picker with the chosen rig's strength and weakness; the pick is saved, and the home screen parks the chosen rig. The workshop's old "Rig" section (hull, power, starting amber) is now "Fittings", and applies to every rig.
-- **Two drills share a plan.** The Mole's drills each take the nearest planned tile that is not within one tile of the other's, so they split a forked plan and work two faces rather than queueing on one. The Ghost is never offered gun upgrades.
+- **Two drills share a plan.** The Mole's drills each take the nearest planned tile that is not within one tile of the other's, so they split a forked plan and work two faces rather than queueing on one. A drill with nothing left it can reach waits at its face; the player gives it a tunnel of its own. The Ghost is never offered gun upgrades.
 - **The last thirteen upgrades.** New ones join the end of the pool's unlock order, so contracts hand out the older ones first.
   - **Wide bore.** There is no crowding in the simulation (bots and sleepers already pass each other), so "two tiles wide" is taken literally: each tile the drill digs opens the tile beside it too, across the way it faces, at no extra time. That doubles the ore exposed and the tremor, and gives sleepers a wider road. The extra tile is only plain rock, regolith, frost or ore; hard rock, gas, lava, amber, nests and the rock's edge are left alone.
   - **Backfill.** Long-press a tunnel and the drill fills it with rubble (regolith: quick to dig again, with no ore). The drill does it from the rig's side of the tile, so its own rubble never shuts it out, and waits while a bot or sleeper stands there. Not within a tile of the rig, in a nest, on a device or on loose ore. A tap on the mark calls it off. Anything cut off by the rubble is handled as after a collapse: bots are lost and come again, sleepers dig out.
@@ -148,7 +148,7 @@ These are decisions the document left open. Each is a starting point and easy to
   - **Seismograph.** A cyan target on the nest the next tremor mark will wake, even before a scan has found it.
   - **Shockwave.** Charged when picked and after each cleared wave. The first sleeper to come within 3 tiles of the rig sets it off, and everything within 6 tiles is stunned for 3 seconds. Automatic, so it never needs a free hand mid-fight.
   - **Relics** are rare: a hand of three holds one in about two hands of five, never more than one. **Live cargo**: a hauler carrying ore deals 4 damage twice a second to every sleeper on or beside it. **Echo chamber**: every cleared nest zaps like an arc coil from its center, at the coil's reach, damage and rate (and the coil upgrades). **Fault line**: a seismic charge deals 80 damage to every sleeper caught in its collapse, then shoves it out as before. **Lullaby**: the next tremor mark wakes nothing. The design document says "the first", but picks only come after a wave, when the first mark has almost always passed.
-- **How the rime queen freezes.** The Ice core's boss walks the tunnels to the rig like any sleeper, slowly (0.5 tiles a second), with 700 health and 30 hull damage every 1.5 seconds. Every tile she walks off freezes shut 1.5 seconds later, as thin ice like Ice's own: passable to no one until dug again, quick to dig. A tile waits while a bot or sleeper stands on it, and one holding a device, loose ore or a nest chamber never freezes, nor the rig's pad and the tiles touching it, where every way in meets (without that one tile, two routes to the rig would help nobody). Bots left with no way back to the rig are lost and come again from it, as after a collapse; her own brood behind her digs its way out. So a single trunk with everything hanging off it is cut in two when she climbs it, and the design document's answer holds: give every group of devices and every far tunnel a second way home. She is pale cyan with a crown of ice crystals, and her trail crackles as it seals.
+- **How the rime queen freezes.** The Ice core's boss walks the tunnels to the rig like any sleeper, slowly (0.5 tiles a second), with 620 health and 26 hull damage every 1.5 seconds. Every tile she walks off freezes shut 1.5 seconds later, as thin ice like Ice's own: passable to no one until dug again, quick to dig. A tile waits while a bot or sleeper stands on it, and one holding a device, loose ore or a nest chamber never freezes, nor the rig's pad and the tiles touching it, where every way in meets (without that one tile, two routes to the rig would help nobody). Bots left with no way back to the rig are lost and come again from it, as after a collapse; her own brood behind her digs its way out. So a single trunk with everything hanging off it is cut in two when she climbs it, and the design document's answer holds: give every group of devices and every far tunnel a second way home. She is pale cyan with a crown of ice crystals, and her trail crackles as it seals.
 - **The cinder mother** (Lava's boss, not in the design document). She walks the sleepers' roads to the rig like the Matriarch, but sends no brood. Every 3 seconds she bursts the nearest lava pocket within 4 tiles of her that borders a tunnel, as if the drill had opened it, so the tunnels below it flood. Pockets sealed in rock are left alone: she needs a tunnel to pour into. Lava neither burns nor moves her; where her own flood blocks her road she waits or digs round it, as any stranded sleeper does. 650 health and 28 hull damage every 1.5 seconds. The player's answers are the scan, which shows the pockets; keeping bots and devices out from under pockets near her road; and opening those pockets themselves, while nothing is below them, before she arrives.
 - **How a bore worm moves.** When it hatches it works out its whole route: two loops round the rock, centered on the rig's column and kept 7 tiles below the rig, the first nearly as wide as the rock and the second two thirds of that, starting at the point nearest its nest; then up to the rig. Each loop is 16 points joined by shortest paths through anything it can dig. It walks open tiles at 2.4 tiles a second, digs rock at 0.25 seconds a tile (more for hard rock), chews through any device on its route and bites any bot in its way. It never digs a sleeping nest, amber or the rock's edge, and goes round anything that gets in the way after it hatched. On an untouched rock it reaches the rig in about two and a half minutes and leaves 150 to 200 tiles of new tunnel behind. Its route is drawn as a pink dashed line, bright where it is going next and fainter further on. 400 health (more at higher hazard levels, as every boss) and 20 hull damage every 1.2 seconds; it was 900 and 30 until Gate 2 found that devices on its line could not finish it (see below).
 - **The drop choice.** Each drop offers three rocks of the free types, at random but never all one type. A card shows the rock's outline, its type and twist, its nests, and whether its ore is lean, fair or rich for its type (each a third of rocks, measured over 600 seeds). A player's very first drop skips the choice and goes to the guided Iron rock. Leaving a saved run for a new drop gives it up only once a rock is picked.
@@ -207,7 +207,7 @@ These are decisions the document left open. Each is a starting point and easy to
 
 ## Balance, as it stands
 
-Gate 2 (below) changed Iron's tremor marks, the bore worm and Lava's boss, and taught the bots to plan two tunnels for a two-drill rig. The tables in this section were measured before that and are kept as the record of how the balance got here; Gate 2's tables are the current numbers.
+Gate 2 (below) changed Iron's and Hollow's tremor marks, Hollow's caverns, the bore worm, the Matriarch's brood, the rime queen and Lava's boss, and taught the bots to keep both of a two-drill rig's drills at work. The tables in this section were measured before that and are kept as the record of how the balance got here; Gate 2's tables are the current numbers.
 
 ### Reactive bots
 
@@ -462,7 +462,7 @@ The baseline costs about four seconds per asteroid; `--no-baseline` skips it and
 
 ## Gate 2: does every rock, rig and boss play fair and differently?
 
-**Not yet passed.** 53 of 58 checks pass; the five that fail are near misses, listed below. Run it with:
+**Passed.** All 58 checks pass. Run it with:
 
 ```bash
 godot --headless --path . --script res://tools/gate2.gd -- --seeds 20 --trials 80
@@ -470,7 +470,7 @@ godot --headless --path . --script res://tools/gate2.gd -- --seeds 20 --trials 8
 
 It plays the reactive bots in three parts, about 2,200 runs and trials, in about 20 minutes on four cores, and prints every check with pass or FAIL. The conditions are written at the top of `tools/gate2.gd`.
 
-- **Rocks.** Every rock with every layout at hazards 1 and 3. Fair: each rock lifts off in 85% of runs or more at hazard 1, with no layout under 75%; at hazard 3 the rocks lie within 20 points of each other and none is both 10 points safer and 10% richer than another; no layout leads both lift-off and ore by 10% or more. Different: each rock's twist shows in play (Ice freezes tunnels, Lava floods them, Hollow's nests wake sooner, Hive banks most and its stages come quickly), and any two rocks differ by 20% on two measures of how a run goes.
+- **Rocks.** Every rock with every layout at hazards 1 and 3. Fair: each rock lifts off in 85% of runs or more at hazard 1, with no layout under 75%; at hazard 3 the rocks lie within 20 points of each other and none is both 10 points safer and 10% richer than another; no layout leads both lift-off (by 10 points) and ore (by 10%). Different: each rock's twist shows in play (Ice freezes tunnels, Lava floods them, Hollow's nests wake sooner, Hive banks most and its stages come quickly), and any two rocks differ by 20% on two measures of how a run goes.
 - **Rigs.** Every rig on every rock at hazard 2. Fair: each within 10 points and 20% ore of the Prospector. Different: the Mole digs 15% more, the Bastion ends with 15% more hull, the Ghost wakes 15% fewer nests per tile.
 - **Bosses.** A boss trial plays a normal run until the boss's turn (its tremor mark, or the first quiet moment once the bot has nothing left to dig or four minutes of window remain), wakes the core, calls the drill home and defends: once moving sentries and coils onto the boss's road, once leaving them. Fair: the moving defense beats or holds the boss in 30% of trials or more, ends better than the still one in 10% or more, and the boss first reaches the hull 20 seconds or more after its turn. Different: each boss does its own thing in most trials (a brood of 20, 40 tiles dug, 10 tiles frozen, a pocket burst), and no rock borrows another's boss.
 
@@ -485,39 +485,43 @@ It plays the reactive bots in three parts, about 2,200 runs and trials, in about
 | The Mole dug no more than the Prospector | The bots: a single planned tunnel left the second drill waiting. Bots with two drills now plan two tunnels apart |
 | Three measures were wrong: Ice's freezing counted only the queen's, Hive's twist was measured as ore per tile, and rocks were compared at hazard 1, where every rock is easy | Fixed in the tool. Rocks are now compared at hazard 3, with three more measures: nests that wake, tiles frozen, pockets burst |
 
+**What the second run found, and what changed.** Five checks failed, all near misses.
+
+| Found | Change |
+| --- | --- |
+| Hollow and Lava differed by 20% only in pockets burst | Hollow's caverns are bigger (about 36% of the rock, was 31%) and its marks a little later (35, 100, 175, 270 and 380, were 30, 90, 160, 250 and 360). Hollow now banks 0.81 ore a tile dug against Lava's 0.59, and lifts off as often as before at hazard 3 (84%) |
+| The Mole dug 11% more than the Prospector, though on Hive, where every run goes to the clock, no more at all | The bots: they planned new tunnels only once the whole plan was dug, so the drill that finished first stood idle until the other was done. A drill left waiting now gets a tunnel of its own, as a player would give it. The Mole now digs 34% more, lifts off 7 points less often, and banks 3% more ore |
+| The Matriarch on Iron was beaten or held in 29.6% of trials, the rime queen in 29% | Less bite did nothing for the Matriarch (the rig is lost to her brood, not to her), so her brood comes every 5 seconds (was 4): 44% on Iron, 39% on Hive, still a brood of 60 or more. The rime queen has 620 health and 26 damage (was 700 and 30): 36% |
+| Iron at hazard 3: the comb led both lift-off and ore | The tool counted any lift-off lead, one run in 20, though the condition it states is a lead of 10% in both. It now counts 10 points. The comb still leads Iron at hazard 3 by 5 points (95% to the spiral's 90%) and 15% ore: worth watching in play, not a dominant layout by the gate's own rule |
+
+Hollow with much bigger caverns (about 41% open) or with three nests was tried and dropped: both cost 10 or more points of lift-off at hazard 3. So were calmer nests and more pockets on Lava, which left Iron and Lava different only in lava.
+
 **Where it stands** (20 seeds a layout, 80 boss trials a rock):
 
 | Rock | Lifted, hazard 1 | Lifted, hazard 3 | Ore, hazard 3 | Best layout, hazard 3 |
 | --- | --- | --- | --- | --- |
-| Iron | 98% | 83% | 118 | comb |
+| Iron | 98% | 84% | 119 | comb |
 | Ice | 99% | 95% | 94 | shaft |
-| Hollow | 94% | 84% | 116 | comb |
-| Hive | 96% | 83% | 143 | shaft |
+| Hollow | 99% | 84% | 129 | comb |
+| Hive | 96% | 82% | 142 | shaft |
 | Lava | 97% | 89% | 116 | comb |
 
 | Rig (hazard 2) | Lifted | Ore | Tiles dug | Hull at the end | Waves per 100 tiles |
 | --- | --- | --- | --- | --- | --- |
-| Prospector | 93% | 125 | 198 | 89 | 1.56 |
-| Mole | 93% | 133 | 219 | 62 | 1.43 |
-| Bastion | 97% | 132 | 174 | 116 | 1.76 |
-| Ghost | 94% | 134 | 199 | 72 | 1.00 |
+| Prospector | 97% | 128 | 197 | 94 | 1.45 |
+| Mole | 90% | 131 | 265 | 61 | 1.31 |
+| Bastion | 98% | 136 | 172 | 114 | 1.74 |
+| Ghost | 95% | 136 | 197 | 73 | 0.94 |
 
 | Boss (hazard 2) | Beaten or held, moving / still | First reaches the hull | Its own thing |
 | --- | --- | --- | --- |
-| Matriarch, Iron | 30% / 13% | 46 s | brood of 67 |
-| Rime queen, Ice | 29% / 5% | 50 s | 30 tiles frozen |
-| Bore worm, Hollow | 38% / 12% | 38 s | 73 tiles dug |
-| Matriarch, Hive | 32% / 10% | 40 s | brood of 70 |
+| Matriarch, Iron | 44% / 15% | 47 s | brood of 64 |
+| Rime queen, Ice | 36% / 8% | 48 s | 30 tiles frozen |
+| Bore worm, Hollow | 38% / 7% | 44 s | 69 tiles dug |
+| Matriarch, Hive | 39% / 15% | 41 s | brood of 68 |
 | Cinder mother, Lava | 58% / 27% | 46 s | 5 pockets burst |
 
-**Still failing:**
-
-1. Iron at hazard 3: the comb layout leads both lift-off (by 5 points) and ore (by 15%).
-2. Hollow and Lava differ by 20% only in pockets burst; tiles dug and waves per tile differ by 16%.
-3. The Mole digs 11% more than the Prospector across all rocks (16% on Iron), short of 15%.
-4. and 5. The Matriarch on Iron and the rime queen are beaten or held in 29.6% and 29% of trials, just under 30%; the same Matriarch on Hive makes 32%.
-
-These are bot numbers, and the bots defend crudely: they move one device every half second and never dig to meet a boss. The thresholds are the developer's, set before the first run. Reading the boss trials beside a person's play would say more than another round of tuning.
+These are bot numbers, and the bots defend crudely: they move one device every half second and never dig to meet a boss. Passing says no rock, rig or boss is a trap or a gift for a bot that plays reasonably; how they feel in a person's hands is the next thing to learn. Some passes are thin: Iron and Ice differ by 20% only in tiles frozen, and their second difference is the best layout, which a few runs could flip; Iron's comb lead is above. A change to any rock should be followed by a rerun.
 
 ## Building for iPhone and iPad
 

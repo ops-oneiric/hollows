@@ -17,7 +17,7 @@ extends SceneTree
 ##              each other, and no rock is both 10 points safer and 10% richer
 ##              than another (no rock is a trap or a gift); no layout leads
 ##              both lift-off and ore by 10% or more on any rock (no dominant
-##              layout).
+##              layout; lift-off counted in points).
 ##   Different: each rock's twist shows in play (its own measure below), and
 ##              at hazard 3 every two rocks differ by 20% or more on at least
 ##              two of tiles dug, waves per 100 tiles, ore per tile, run
@@ -252,7 +252,9 @@ func _rocks(rows: Array) -> void:
 				for policy in Bots.POLICIES:
 					if policy != life_p:
 						life_next = maxf(life_next, _lifted(_pick(all, {"policy": policy})))
-				if lead >= 10.0 and best_life - life_next >= 1.0:
+				# Lift-off is itself a percentage, so its lead is counted in
+				# points: one run in 20 is 5 points, which is not a lead.
+				if lead >= 10.0 and best_life - life_next >= 10.0:
 					_check(false, "%s, hazard %d: %s leads both lift-off (by %.0f points) and ore (by %.0f%%)" % [rock, hazard, ore_p, best_life - life_next, lead])
 	var lo: float = h3.values().min()
 	var hi: float = h3.values().max()
@@ -263,7 +265,7 @@ func _rocks(rows: Array) -> void:
 			if a != b and h3[a] >= h3[b] + 10.0 and h3_ore[a] >= h3_ore[b] * 1.1:
 				gifts.append("%s over %s" % [a, b])
 	_check(gifts.is_empty(), "hazard 3: no rock is both 10 points safer and 10%% richer than another%s" % ("" if gifts.is_empty() else " (" + ", ".join(gifts) + ")"))
-	print("  No layout led both lift-off and ore by 10% or more anywhere else.")
+	print("  No layout led both lift-off (by 10 points) and ore (by 10%) anywhere else.")
 
 	print("\n  The twist in play (hazard 1):")
 	var iron: Array = _pick(rows, {"kind": "rock", "rock": "iron", "hazard": 1})
