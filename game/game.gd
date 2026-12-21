@@ -1915,7 +1915,7 @@ func _confirm_reset() -> void:
 	_open_overlay("reset")
 	_card.add_child(_centered("Start over?", 26, RED))
 	_card.add_child(_centered(
-		"This erases your banked ore, everything bought in the workshop, unlocked rocks and hazard levels, contracts and any run in progress. Settings stay. It cannot be undone.",
+		"This erases your banked ore, everything bought in the workshop, unlocked rocks and hazard levels, contracts and any run in progress. Settings and the full game stay. It cannot be undone.",
 		14, TEXT))
 	var erase := _big_button("Erase all progress")
 	_style_button(erase, RED, INK, 3, 16)
@@ -1935,7 +1935,11 @@ func _confirm_reset() -> void:
 func reset_progress() -> void:
 	if _saved_run != null and not _fresh:
 		RunLog.save(RunLog.abandoned(_saved_run))
+	# The full game was paid for, so it outlives a fresh start.
+	var owned := Progress.full_game(meta)
 	meta = Progress.fresh()
+	if owned:
+		Progress.own_full_game(meta)
 	_saved_run = null
 	_save_rejected = false
 	_save()

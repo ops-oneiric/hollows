@@ -813,11 +813,13 @@ func _run() -> void:
 	_game._quit_to_home()
 	await _frames(2)
 	await _press(_find_meta(_game._home, "icon", "gear"))
+	var owned_before := Progress.full_game(_game.meta)
 	await _press(_find(_game._card, "Reset progress"))
 	await _press(_find(_game._card, "Erase all progress"))
 	ok(_game.screen == "home" and int(_game.meta.runs) == 0 and int(_game.meta.bank) == 0 and _game._saved_run == null,
 		"erasing progress starts over, run and all")
 	ok(_find(_game._home, "Start run") != null and _find_meta(_game._home, "workshop") == null, "home is a new player's again")
+	ok(owned_before and Progress.full_game(_game.meta) and _game.meta.asteroids.has("hollow"), "but the full game was paid for, so it stays, with its rock")
 	ok(int(Progress.read(Storage.read_save().get("meta")).runs) == 0, "and the fresh start is saved")
 
 	print("\n%d checks, %d failed" % [_checks, _failed])

@@ -1,0 +1,128 @@
+# DrillBot Support
+
+DrillBot is a mining and defense game for iPhone and iPad, made by WPH: dig
+ore out of an asteroid, defend your rig from what wakes up, and lift off
+before the window closes.
+
+If you need help, have found a bug, or want to share feedback, email
+**{{SUPPORT_EMAIL}}**. We aim to reply within {{RESPONSE_TIME, e.g. two business days}}.
+
+When reporting a problem, it helps to include:
+
+- your device model (for example, iPhone 15 or iPad Air) and iOS version
+- the rock, rig and hazard level you were playing (shown on the drop card)
+- what you expected to happen, and what happened instead
+- a screenshot or screen recording, if you can
+
+## Requirements
+
+- iPhone or iPad running iOS 17 or later
+- Played in portrait
+- No internet connection, account or sign-in needed to play. Buying or
+  restoring the full game needs a connection to the App Store.
+
+## Playing the game
+
+**How do I dig?**
+Drag from the shaft or any tunnel to plan a tunnel. The drill bot digs it,
+and the hauler carries the ore behind it back to the rig. Drag back along a
+plan to erase it. Ore counts only once a hauler has carried it into the
+rig's hold.
+
+**How do I place a device?**
+Tap a tunnel tile, then a device in the tray. Each device costs power. To take
+one back with its power, tap it and choose Remove, or hold it until its ring
+fills.
+
+**Why did something wake up?**
+Every tile you dig shakes the rock. At each mark on the tremor meter a nest
+wakes, and its brood climbs your tunnels toward the rig. Your tunnels are
+their roads, so make them long and lead them past your devices.
+
+**How do I leave?**
+Hold **Lift off**. The rig needs a few seconds to launch and must survive
+them. If the hull breaks, the escape pod keeps a quarter of the hold; if the
+window closes, an emergency launch keeps the same.
+
+**What do Plan, Recall and 2× do?**
+**Plan** stops time so you can draw tunnels and place devices. **Recall**
+calls the bots home. **2×** speeds up the quiet stretches.
+
+**How do I open new rocks, rigs and hazard levels?**
+Lifting off for the first time brings Ice rocks in range. Clearing a core
+nest opens the next hazard level. Devices, workshop fittings, rocks and rigs
+are bought in the **Workshop** with the ore you bank; each new rig first asks
+for a feat, shown in the workshop. Contracts, offered at the start of each
+run, pay upgrades and amber.
+
+**What is the daily rock?**
+Each day brings one rock, rig and twist, the same for everyone, flown with
+every device and no workshop parts. You get one try a day; the ore banks as
+usual, and flying on days in a row builds a streak. A new rock arrives at
+midnight, your local time. The daily rock is part of the full game.
+
+**Is there a guide in the game?**
+Yes: tap **?** on the home screen. You can replay the guided first drop from
+there too.
+
+**Can I change how the game plays or looks?**
+Settings has switches for sound, haptics, the magnifier that shows the tiles
+under your finger, a slower game, left-handed controls, steady routes, less
+motion, high contrast and larger text. What each one does is under **?** on
+the home screen.
+
+## Progress and your data
+
+**Where is my progress saved?**
+On your device only. DrillBot doesn't use accounts, Game Center or iCloud
+syncing, so progress doesn't move between your devices. It is included in
+your device's iCloud or computer backup and comes back when you restore one.
+
+**If I delete the app, will I lose my progress?**
+Yes, unless you restore a device backup made before deleting it. The full
+game can always be restored (see below).
+
+**How do I start over?**
+Go to **Settings → Reset progress**. This erases your banked ore, everything
+bought in the workshop, the rocks and hazard levels you've opened, contracts
+and any run in progress, and it can't be undone. Your settings and the full
+game stay.
+
+**The game says my save file was changed outside the game.**
+DrillBot checks that its save file hasn't been edited. If it finds one that
+has, it sets it aside and starts fresh. If you didn't edit it, please email
+us with your device model and iOS version.
+
+**What data does DrillBot collect?**
+None. DrillBot has no ads, analytics or tracking, and it doesn't send
+anything to us. See our [Privacy Policy]({{PRIVACY_POLICY_URL}}).
+
+## Purchases and refunds
+
+DrillBot is free to download. The full game is one optional purchase: hazard
+levels 3 to 5, the Hollow rock at once, the Lava, Tide and Hive rocks and the
+Mole, Bastion and Ghost rigs to earn with ore, and the daily rock. There are
+no ads, timers or other purchases.
+
+**I bought the full game but it isn't unlocked.**
+Go to **Settings → Restore purchases**, signed in with the Apple Account you
+bought it with. This also brings the full game to a new device or after
+reinstalling, at no charge.
+
+**I bought the full game. Why are some rocks still locked?**
+The full game gives you the Hollow rock right away. The Lava, Tide and Hive
+rocks and the other rigs are then bought in the workshop with ore you dig,
+and hazard levels open as you clear cores. The full-game card in the app
+lists what is yours at once and what is earned.
+
+Purchases are handled by Apple. To request a refund, visit
+[reportaproblem.apple.com](https://reportaproblem.apple.com) or see Apple's
+guide, [Request a refund for apps or content that you bought from Apple](https://support.apple.com/118223).
+We can't issue refunds ourselves.
+
+## Legal
+
+- [Terms of Service]({{TERMS_URL}})
+- [Privacy Policy]({{PRIVACY_POLICY_URL}})
+
+© {{YEAR}} {{DEVELOPER_LEGAL_NAME}}. All rights reserved.
