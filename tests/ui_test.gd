@@ -556,16 +556,19 @@ func _run() -> void:
 	ok(Progress.full_game(_game.meta) and Progress.read(Storage.read_save().get("meta")).full,
 		"buying it (a stand-in store here) unlocks the full game and saves it")
 	ok(_find_meta(_game._card, "buy_full", true) == null and _game._overlay_kind == "unlock", "the card then shows it owned")
+	_game.meta.ore = int(_game.meta.ore) + Progress.asteroid_price("lava")
 	await _press(_find(_game._card, "Back"))
 	ok(_game._overlay_kind == "workshop" and _find_meta(_game._card, "unlock", "asteroid/hollow") == null,
 		"Back returns to the workshop, the lock gone")
-	var hollow := _find_meta(_game._card, "buy", "asteroid/hollow")
-	ok(hollow != null and not hollow.disabled, "the Hollow rock is for sale under Rocks")
-	if hollow != null:
+	ok(_game.meta.asteroids.has("hollow") and _game.drop_types().has("hollow") and _find_meta(_game._card, "buy", "asteroid/hollow") == null,
+		"the full game brought Hollow rocks in range, with nothing to pay")
+	var lava := _find_meta(_game._card, "buy", "asteroid/lava")
+	ok(lava != null and not lava.disabled, "the Lava rock is for sale under Rocks")
+	if lava != null:
 		_game._shop_scroll.scroll_vertical = 100
 		await _frames(2)
-		await _press(hollow)
-	ok(_game.meta.asteroids.has("hollow") and _game.drop_types().has("hollow"), "buying it brings Hollow rocks in range")
+		await _press(lava)
+	ok(_game.meta.asteroids.has("lava") and _game.drop_types().has("lava"), "buying it brings Lava rocks in range")
 	await _frames(3)
 	ok(_game._shop_scroll.scroll_vertical > 0, "after a purchase the list stays where it was (%d px)" % _game._shop_scroll.scroll_vertical)
 	var mole := _find_meta(_game._card, "buy", "rig/mole")
@@ -753,6 +756,17 @@ func _run() -> void:
 		if b2.text == "Back":
 			back_btn = b2
 	ok(on_screen and back_btn != null and screen.encloses(back_btn.get_global_rect()), "all %d rocks can be scrolled to on the drop card, with the pickers and Back on screen" % _game.DROP_TYPES.size())
+	# A thumb drag on a rock scrolls the list and drops on nothing.
+	if rock_list != null and not all_picks.is_empty():
+		rock_list.scroll_vertical = 0
+		await _frames(2)
+		var bar2 := rock_list.get_v_scroll_bar()
+		var room2 := int(bar2.max_value - bar2.page)
+		var from2 := all_picks[1].get_global_rect().get_center()
+		await _drag([from2, from2 + Vector2(0, -60), from2 + Vector2(0, -120)])
+		await _frames(2)
+		ok(room2 > 0 and rock_list.scroll_vertical >= mini(80, room2 - 2) and _game._overlay_kind == "drop" and _game.screen != "play",
+			"dragging on a rock scrolls the list (%d px of %d) and drops on nothing" % [rock_list.scroll_vertical, room2])
 	# At hazard 5, with two modifiers a rock, no words are cut short.
 	_game.meta.level = 5
 	_game.meta.hazard = 5

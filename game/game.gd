@@ -369,6 +369,7 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		sound.cue("beep")
 		_show_home())
 	_card.add_child(back)
+	_drag_scroll(scroll, list)
 	_fit_scroll(scroll)
 
 
@@ -414,6 +415,8 @@ func _rock_row(offer: Dictionary, terms: Dictionary, on_press: Callable = Callab
 	b.set_meta("terms", terms)
 	_style_button(b, PANEL_2, TEXT, 3, 16)
 	b.pressed.connect(func() -> void:
+		if _dragged:
+			return  # The finger was scrolling the list.
 		sound.cue("beep")
 		if on_press.is_valid():
 			on_press.call()
@@ -597,6 +600,10 @@ func _save() -> void:
 # ----------------------------------------------------------------------- loop
 
 func _input(event: InputEvent) -> void:
+	# A fresh touch is a tap until a list says it became a drag.
+	var press := event as InputEventMouseButton
+	if press != null and press.pressed and press.button_index == MOUSE_BUTTON_LEFT:
+		_dragged = false
 	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton \
 			or event is InputEventMouseMotion and event.button_mask != 0:
 		_touched = _now
@@ -1813,11 +1820,15 @@ func _show_settings() -> void:
 	if not Progress.full_game(meta):
 		var full := _option("Full game  ·  %s" % store.price, true)
 		full.pressed.connect(func() -> void:
+			if _dragged:
+				return
 			sound.cue("beep")
 			_show_unlock(_show_settings))
 		buys.add_child(full)
 	var restore := _option("Restore purchases", false, not store.busy)
 	restore.pressed.connect(func() -> void:
+		if _dragged:
+			return
 		sound.cue("beep")
 		_store_note = ""
 		store.restore()
@@ -1831,6 +1842,8 @@ func _show_settings() -> void:
 		var every := _option("Test: %s" % ("lock again" if all_open else "unlock everything"), all_open)
 		every.set_meta("test_all", true)
 		every.pressed.connect(func() -> void:
+			if _dragged:
+				return
 			sound.cue("beep")
 			if Progress.test_unlocked(meta):
 				Progress.test_lock(meta)
@@ -1842,8 +1855,13 @@ func _show_settings() -> void:
 		var flip := _option("Test: %s the full game" % ("lock" if Progress.full_game(meta) else "own"), false)
 		flip.set_meta("test_full", true)
 		flip.pressed.connect(func() -> void:
+			if _dragged:
+				return
 			sound.cue("beep")
-			meta.full = not bool(meta.get("full", false))
+			if Progress.full_game(meta):
+				Progress.disown_full_game(meta)
+			else:
+				Progress.own_full_game(meta)
 			_save()
 			_redraw_settings())
 		_card.add_child(flip)
@@ -1852,6 +1870,8 @@ func _show_settings() -> void:
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
 		reset.add_theme_color_override(state, RED)
 	reset.pressed.connect(func() -> void:
+		if _dragged:
+			return
 		sound.cue("beep")
 		_confirm_reset())
 	_card.add_child(reset)
@@ -1887,6 +1907,7 @@ func _scroll_middle() -> ScrollContainer:
 		list.add_child(kids[i])
 	_card.add_child(scroll)
 	_card.move_child(scroll, 1)
+	_drag_scroll(scroll, list)
 	return scroll
 
 
@@ -2203,6 +2224,8 @@ func _settings(redraw: Callable, keys: Array = SETTING_NAMES.keys()) -> void:
 		name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.add_child(name)
 		b.pressed.connect(func() -> void:
+			if _dragged:
+				return
 			sound.cue("beep")
 			settings[key] = not settings[key]
 			_apply_settings()
@@ -2481,33 +2504,55 @@ func _show_unlock(back: Callable) -> void:
 		_card.add_child(_centered("You own the full game. Thank you!", 15, CYAN))
 	else:
 		_card.add_child(_centered("One purchase. No ads, no timers, nothing else to buy.", 13, DIM))
-	var list := _stack(6)
-	_card.add_child(list)
-	var lines := [
-		["hazard", "Hazards 3 to 5, with rock modifiers"],
-		["rocks", "Hollow, Lava, Tide and Hive rocks"],
-		["rigs", "Mole, Bastion and Ghost rigs"],
+	# What opens at once, then what the purchase lets the player earn, so
+	# nobody pays expecting everything on the spot.
+	var gift := Progress.full_game_rocks()
+	var gift_names: Array[String] = []
+	for id in gift:
+		gift_names.append(Content.rock(id, []).name)
+	var earned: Array[String] = []
+	for id: String in Progress.data().get("asteroids", {}):
+		if not gift.has(id):
+			earned.append(Content.rock(id, []).name)
+	var now_lines := [
+		["rock", "The %s rock, ready to fly" % " and ".join(gift_names)],
 		["daily", "The daily rock, with a streak"],
+		["hazard", "Hazards 3 to 5 and rock modifiers, as you clear cores"],
 	]
-	for line: Array in lines:
-		var row := _row(10)
-		var mark: Control
-		match String(line[0]):
-			"rigs":
-				mark = Widgets.RigIcon.new("ghost", 26.0)
-			"rocks":
-				mark = Widgets.Icon.new("nest", 22.0)
-			"daily":
-				mark = Widgets.Icon.new("ore", 22.0)
-			_:
-				mark = Widgets.Icon.new("hull", 22.0)
-		var hold := CenterContainer.new()
-		hold.custom_minimum_size.x = 30
-		hold.add_child(mark)
-		row.add_child(hold)
-		row.add_child(_label(String(line[1]), 15, TEXT))
-		list.add_child(row)
-	_card.add_child(_centered("Rocks and rigs are then bought in the workshop with ore you dig.", 12, DIM))
+	var earn_lines := [
+		["rocks", "%s rocks" % _and_list(earned)],
+		["rigs", "Mole, Bastion and Ghost rigs, each after its feat"],
+	]
+	for part: Array in [["Yours" if owned else "Yours at once", now_lines], ["In the workshop, for ore" if owned else "Then bought with ore you dig", earn_lines]]:
+		_card.add_child(_label(String(part[0]), 13, DIM))
+		var list := _stack(6)
+		_card.add_child(list)
+		for line: Array in part[1]:
+			var row := _row(10)
+			var mark: Control
+			match String(line[0]):
+				"rock":
+					var def := Content.rock(gift[0], [])
+					var rock := Gen.generate(7, def)
+					mark = Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 26.0)
+				"rigs":
+					mark = Widgets.RigIcon.new("ghost", 26.0)
+				"rocks":
+					mark = Widgets.Icon.new("nest", 22.0)
+				"daily":
+					mark = Widgets.Icon.new("ore", 22.0)
+				_:
+					mark = Widgets.Icon.new("hull", 22.0)
+			var hold := CenterContainer.new()
+			hold.custom_minimum_size.x = 30
+			hold.add_child(mark)
+			row.add_child(hold)
+			var words := _label(String(line[1]), 15, TEXT)
+			words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			words.custom_minimum_size.x = 60
+			row.add_child(words)
+			list.add_child(row)
 	if not owned:
 		var buy := _big_button("Waiting for the App Store…" if store.busy else "Unlock for %s" % store.price)
 		buy.set_meta("buy_full", true)
@@ -2516,6 +2561,8 @@ func _show_unlock(back: Callable) -> void:
 			buy.disabled = true
 			buy.modulate.a = 0.6
 		buy.pressed.connect(func() -> void:
+			if _dragged:
+				return
 			sound.cue("beep")
 			_store_note = ""
 			store.buy()
@@ -2524,6 +2571,8 @@ func _show_unlock(back: Callable) -> void:
 		var restore := _big_button("Restore purchases", true)
 		restore.disabled = store.busy
 		restore.pressed.connect(func() -> void:
+			if _dragged:
+				return
 			sound.cue("beep")
 			_store_note = ""
 			store.restore()
@@ -2539,6 +2588,7 @@ func _show_unlock(back: Callable) -> void:
 		_store_note = ""
 		_leave_unlock())
 	_card.add_child(leave)
+	_fit_scroll(_scroll_middle())
 
 
 func _leave_unlock() -> void:
@@ -2546,6 +2596,13 @@ func _leave_unlock() -> void:
 		_unlock_back.call()
 	else:
 		_show_home()
+
+
+## "A, B and C".
+static func _and_list(names: Array[String]) -> String:
+	if names.size() < 2:
+		return "".join(names)
+	return "%s and %s" % [", ".join(names.slice(0, -1)), names[-1]]
 
 
 ## Redraws the unlock card when the store has news, if it is showing.
@@ -2557,7 +2614,7 @@ func _refresh_store_card() -> void:
 func _on_unlocked() -> void:
 	if bool(meta.get("full", false)):
 		return
-	meta.full = true
+	Progress.own_full_game(meta)
 	_save()
 	sound.cue("ding")
 	haptics.pulse(60, 0.8)

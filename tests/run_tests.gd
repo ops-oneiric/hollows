@@ -1340,28 +1340,33 @@ func test_a_bore_worm_loops_through_the_rock_then_comes_for_the_rig() -> void:
 	ok(after >= open + 40, "it leaves new tunnels behind (%d tiles dug)" % (after - open))
 
 
-func test_the_hollow_rock_is_bought_with_ore() -> void:
+func test_hollow_comes_with_the_full_game_and_the_other_rocks_cost_ore() -> void:
 	var m := Progress.fresh()
 	ok(not m.asteroids.has("hollow"), "not in range to start")
-	eq(Progress.price(m, "asteroid/hollow"), 0, "not for sale without the full game")
+	eq(Progress.price(m, "asteroid/lava"), 0, "rocks are not for sale without the full game")
 	m.ore = 5000
-	ok(not Progress.buy(m, "asteroid/hollow"), "and ore alone does not buy it")
+	ok(not Progress.buy(m, "asteroid/lava"), "and ore alone does not buy one")
 	m.ore = 0
-	m.full = true
-	eq(Progress.price(m, "asteroid/hollow"), Progress.asteroid_price("hollow"), "for sale with the full game")
-	ok(Progress.asteroid_price("hollow") > 0, "for ore")
-	m.ore = Progress.asteroid_price("hollow") - 1
-	ok(not Progress.buy(m, "asteroid/hollow"), "not affordable one ore short")
+	eq(Progress.own_full_game(m), ["hollow"] as Array[String], "the full game gives the Hollow rock")
+	ok(Progress.full_game(m) and m.asteroids.has("hollow"), "ready to fly")
+	ok(Progress.own_full_game(m).is_empty(), "once")
+	eq(Progress.price(m, "asteroid/hollow"), 0, "so it is never sold")
+	eq(Progress.price(m, "asteroid/lava"), Progress.asteroid_price("lava"), "the Lava rock is for sale with the full game")
+	ok(Progress.asteroid_price("lava") > 0, "for ore")
+	m.ore = Progress.asteroid_price("lava") - 1
+	ok(not Progress.buy(m, "asteroid/lava"), "not affordable one ore short")
 	m.ore = int(m.ore) + 1
-	ok(Progress.buy(m, "asteroid/hollow") and m.asteroids.has("hollow"), "bought")
+	ok(Progress.buy(m, "asteroid/lava") and m.asteroids.has("lava"), "bought")
 	eq(int(m.ore), 0, "at its price")
-	ok(not Progress.buy(m, "asteroid/hollow"), "only once")
-	m.ore = Progress.asteroid_price("lava")
-	ok(Progress.buy(m, "asteroid/lava") and m.asteroids.has("lava"), "the Lava rock is bought with ore too")
+	ok(not Progress.buy(m, "asteroid/lava"), "only once")
 	m.ore = Progress.asteroid_price("hive")
-	ok(Progress.asteroid_price("hive") > Progress.asteroid_price("hollow"), "the Hive costs more")
+	ok(Progress.asteroid_price("hive") > Progress.asteroid_price("lava"), "the Hive costs more")
 	ok(Progress.buy(m, "asteroid/hive") and m.asteroids.has("hive"), "and is bought the same way")
-	eq(Progress.read(JSON.parse_string(JSON.stringify(m))).asteroids.has("hollow"), true, "and it is saved")
+	eq(Progress.read(JSON.parse_string(JSON.stringify(m))).asteroids.has("lava"), true, "and it is saved")
+	var old := Progress.read({"full": true, "asteroids": ["iron", "ice"]})
+	ok(old.asteroids.has("hollow"), "a save that owned the full game before it came with a rock gets the rock")
+	Progress.disown_full_game(old)
+	ok(not Progress.full_game(old) and not old.asteroids.has("hollow"), "the test switch takes both back")
 
 
 func test_rigs_open_with_a_feat_then_ore() -> void:

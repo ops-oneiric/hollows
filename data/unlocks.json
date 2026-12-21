@@ -4,7 +4,7 @@
   "startUpgrades": ["tempered_bit", "quiet_bit", "armored_drill", "deep_scan", "second_hauler", "big_hoppers",
     "fast_treads", "overcharge", "long_barrels", "capacitors", "reinforced_doors", "plating", "field_repairs"],
   "devices": { "coil": 150, "foam": 250, "decoy": 400, "repair": 550, "flame": 700 },
-  "asteroids": { "hollow": 900, "lava": 1100, "tide": 1200, "hive": 1400 },
+  "asteroids": { "hollow": 0, "lava": 1100, "tide": 1200, "hive": 1400 },
   "rigs": {
     "mole": { "price": 700, "feat": { "text": "Dig 250 tiles in one run, then lift off", "min": { "dug": 250 } } },
     "bastion": { "price": 900, "feat": { "text": "Clear 3 nests in one run, then lift off", "min": { "waves": 3 } } },

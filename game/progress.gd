@@ -96,6 +96,8 @@ static func read(raw: Variant) -> Dictionary:
 		for item: Dictionary in data().workshop:
 			m.workshop[item.id] = clampi(int(raw.workshop.get(item.id, 0)), 0, item.tiers.size())
 	m.full = bool(raw.get("full", false))
+	if m.full:
+		own_full_game(m)  # Saves from before the full game came with a rock.
 	if raw.get("test_backup") is Dictionary and not raw.test_backup.has("test_backup"):
 		var b := read(raw.test_backup)
 		m.test_backup = {}
@@ -344,8 +346,38 @@ static func asteroid_price(id: String) -> int:
 	return int(data().get("asteroids", {}).get(id, 0))
 
 
+## Rocks that come with the full game, ready to fly: those priced 0 in
+## unlocks.json. The others are then bought with ore.
+static func full_game_rocks() -> Array[String]:
+	var out: Array[String] = []
+	for id: String in data().get("asteroids", {}):
+		if asteroid_price(id) == 0:
+			out.append(id)
+	return out
+
+
+## Marks the full game owned and hands over its rocks. Returns the rocks
+## that are new to the player.
+static func own_full_game(m: Dictionary) -> Array[String]:
+	m.full = true
+	var given: Array[String] = []
+	for id in full_game_rocks():
+		if not m.asteroids.has(id):
+			m.asteroids.append(id)
+			given.append(id)
+	return given
+
+
+## Debug builds only: takes the full game back, with the rocks it gave.
+static func disown_full_game(m: Dictionary) -> void:
+	m.full = false
+	for id in full_game_rocks():
+		m.asteroids.erase(id)
+
+
 ## Price of a purchase key: "device/<id>", "workshop/<id>" or "asteroid/<id>".
-## 0 if not for sale. Rocks bought with ore are part of the full game.
+## 0 if not for sale. Rocks bought with ore are part of the full game; a rock
+## priced 0 comes with it.
 static func price(m: Dictionary, key: String) -> int:
 	var parts := key.split("/")
 	if parts.size() != 2:
@@ -434,8 +466,9 @@ static func test_lock(m: Dictionary) -> void:
 		m.rig = "prospector"
 
 
-## Whether the player owns the full game: hazards 3 to 5, the Hollow, Lava,
-## Tide and Hive rocks, the Mole, Bastion and Ghost rigs, and the daily rock.
+## Whether the player owns the full game: hazards 3 to 5, the Hollow rock at
+## once, the Lava, Tide and Hive rocks and the Mole, Bastion and Ghost rigs to
+## buy with ore, and the daily rock.
 static func full_game(m: Dictionary) -> bool:
 	return bool(m.get("full", false))
 
