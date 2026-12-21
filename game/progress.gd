@@ -110,9 +110,9 @@ static func read(raw: Variant) -> Dictionary:
 # ---------------------------------------------------------------- daily rock
 
 ## The daily rock is the same for everyone on a calendar date: the rock type
-## turns over each day through all five, and the rig, the seed and one
+## turns over each day through all six, and the rig, the seed and one
 ## modifier follow from the date. Everyone flies it with the same kit.
-const DAILY_TYPES: Array[String] = ["iron", "ice", "lava", "hollow", "hive"]
+const DAILY_TYPES: Array[String] = ["iron", "ice", "lava", "hollow", "hive", "tide"]
 const DAILY_HAZARD := 2
 const DAILY_RESULTS: Array[String] = ["flying", "lifted", "ejected", "stranded", "abandoned"]
 
@@ -379,8 +379,8 @@ static func buy(m: Dictionary, key: String) -> bool:
 	return true
 
 
-## Whether the player owns the full game: hazards 3 to 5, the Hollow, Lava and
-## Hive rocks, the Mole, Bastion and Ghost rigs, and the daily rock.
+## Whether the player owns the full game: hazards 3 to 5, the Hollow, Lava,
+## Tide and Hive rocks, the Mole, Bastion and Ghost rigs, and the daily rock.
 static func full_game(m: Dictionary) -> bool:
 	return bool(m.get("full", false))
 

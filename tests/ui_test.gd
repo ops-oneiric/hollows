@@ -727,6 +727,28 @@ func _run() -> void:
 		await _press(h3)
 		await _frames(3)
 	ok(int(_game.meta.level) == 3, "picking hazard 3 remembers it")
+	# Every rock and rig open: six rows, the pickers and Back, all on screen.
+	var had_rocks: Array = _game.meta.asteroids.duplicate()
+	var had_rigs: Array = _game.meta.rigs.duplicate()
+	_game.meta.asteroids = _game.DROP_TYPES.duplicate()
+	_game.meta.rigs = ["prospector", "mole", "bastion", "ghost"]
+	_game._show_drop()
+	await _frames(3)
+	var all_picks: Array[Button] = []
+	_offers(_game._card, all_picks)
+	var screen := _game.get_viewport().get_visible_rect()
+	var on_screen: bool = all_picks.size() == _game.DROP_TYPES.size()
+	for pb in all_picks:
+		on_screen = on_screen and screen.encloses(pb.get_global_rect())
+	var back_btn: Button = null
+	for b2 in _game._card.find_children("*", "Button", true, false):
+		if b2.text == "Back":
+			back_btn = b2
+	ok(on_screen and back_btn != null and screen.encloses(back_btn.get_global_rect()), "all %d rocks fit on the drop card with the pickers and Back" % _game.DROP_TYPES.size())
+	_game.meta.asteroids = had_rocks
+	_game.meta.rigs = had_rigs
+	_game._show_drop()
+	await _frames(3)
 	var picks: Array[Button] = []
 	_offers(_game._card, picks)
 	var terms: Dictionary = picks[0].get_meta("terms") if not picks.is_empty() else {}

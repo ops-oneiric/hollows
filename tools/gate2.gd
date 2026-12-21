@@ -21,8 +21,9 @@ extends SceneTree
 ##   Different: each rock's twist shows in play (its own measure below), and
 ##              at hazard 3 every two rocks differ by 20% or more on at least
 ##              two of tiles dug, waves per 100 tiles, ore per tile, run
-##              length, hull left, nests that wake, tiles frozen and lava
-##              pockets burst, or a different best layout counts as one.
+##              length, hull left, nests that wake, tiles frozen, lava
+##              pockets burst and rows the tide rose, or a different best
+##              layout counts as one.
 ##
 ## Rigs: every rig on every rock at hazard 2, the layouts taken in turn.
 ##   Fair:      each rig lifts off within 10 points of the Prospector, with
@@ -42,7 +43,8 @@ extends SceneTree
 ##   Different: each boss does its own thing in most trials: the Matriarch
 ##              sends a brood of 20 or more, the bore worm digs 40 tiles or
 ##              more of its own, the rime queen freezes 10 tiles or more, the
-##              cinder mother bursts a lava pocket. A rock that borrows another
+##              cinder mother bursts a lava pocket, the undertow swims 5 tiles
+##              or more through the tide. A rock that borrows another
 ##              rock's boss is named.
 
 const Content = preload("res://sim/content.gd")
@@ -50,7 +52,7 @@ const Bots = preload("res://sim/bots.gd")
 const C = preload("res://sim/consts.gd")
 const Balance = preload("res://tools/balance.gd")
 
-const ROCKS: Array[String] = ["iron", "ice", "hollow", "hive", "lava"]
+const ROCKS: Array[String] = ["iron", "ice", "hollow", "hive", "lava", "tide"]
 const RIGS: Array[String] = ["prospector", "mole", "bastion", "ghost"]
 
 var _fails: Array[String] = []
@@ -193,6 +195,7 @@ static func _fingerprint(rows: Array) -> Dictionary:
 		"nests": _mean(rows, "nests"),
 		"frozen": _mean(rows, "frozen"),
 		"lava": _mean(rows, "erupted"),
+		"tide": _mean(rows, "risen"),
 		"rate": dug * 60.0 / maxf(1.0, _mean(rows, "seconds")),
 	}
 
@@ -276,6 +279,10 @@ func _rocks(rows: Array) -> void:
 	var erupted := _pct(lava, func(r: Dictionary) -> bool: return int(r.erupted) > 0)
 	var mean_erupt := _mean(lava, "erupted")
 	_check(erupted >= 50.0, "lava: a pocket floods the tunnels in %.0f%% of runs (half or more; %.1f a run)" % [erupted, mean_erupt])
+	var tide: Array = _pick(rows, {"kind": "rock", "rock": "tide", "hazard": 1})
+	var risen := _pct(tide, func(r: Dictionary) -> bool: return int(r.risen) >= 10)
+	var took := _pct(tide, func(r: Dictionary) -> bool: return int(r.drowned) > 0)
+	_check(risen >= 50.0, "tide: the water rises 10 rows or more in %.0f%% of runs (half or more; it takes a bot or device in %.0f%%)" % [risen, took])
 	var hollow_w: float = h1.hollow.woken / maxf(0.01, h1.iron.woken)
 	_check(hollow_w >= 1.3, "hollow: nests wake %.1f times as often per tile dug as on Iron (1.3 or more)" % hollow_w)
 	var richest := ""
@@ -290,7 +297,7 @@ func _rocks(rows: Array) -> void:
 	print("  Iron is the baseline the others are measured against.")
 
 	print("\n  Every two rocks at hazard 3, measures 20% or more apart (two needed):")
-	var keys := ["dug", "woken", "ore/tile", "secs", "hull left", "nests", "frozen", "lava"]
+	var keys := ["dug", "woken", "ore/tile", "secs", "hull left", "nests", "frozen", "lava", "tide"]
 	for i in ROCKS.size():
 		for j in range(i + 1, ROCKS.size()):
 			var a: Dictionary = prints[ROCKS[i]]
@@ -333,7 +340,7 @@ func _rigs(rows: Array) -> void:
 
 func _bosses(rows: Array) -> void:
 	print("\nBOSSES (trials at hazard 2; moving defense / still defense)\n")
-	print("%-8s%-14s%7s%9s%9s%9s%9s%8s%7s%6s%7s%7s" % ["rock", "boss", "trials", "beat", "held", "fled", "lost", "first", "brood", "dug", "froze", "lava"])
+	print("%-8s%-14s%7s%9s%9s%9s%9s%8s%7s%6s%7s%7s%7s" % ["rock", "boss", "trials", "beat", "held", "fled", "lost", "first", "brood", "dug", "froze", "lava", "swum"])
 	var seen_boss := {}
 	for rock in ROCKS:
 		var def := Content.asteroid(rock)
@@ -348,13 +355,13 @@ func _bosses(rows: Array) -> void:
 			if int(r.first_hit) >= 0:
 				hits.append(int(r.first_hit))
 		var first := _median(hits)
-		print("%-8s%-14s%7d%4.0f/%-4.0f%4.0f/%-4.0f%4.0f/%-4.0f%4.0f/%-4.0f%7.0fs%7.0f%6.0f%7.0f%7.1f" % [
+		print("%-8s%-14s%7d%4.0f/%-4.0f%4.0f/%-4.0f%4.0f/%-4.0f%4.0f/%-4.0f%7.0fs%7.0f%6.0f%7.0f%7.1f%7.0f" % [
 			rock, boss, played.size(),
 			share.call(played, "beat"), share.call(played_still, "beat"),
 			share.call(played, "held"), share.call(played_still, "held"),
 			share.call(played, "fled"), share.call(played_still, "fled"),
 			share.call(played, "lost"), share.call(played_still, "lost"),
-			first, _mean(played, "spawned"), _mean(played, "opened"), _mean(played, "frozen"), _mean(played, "erupted")])
+			first, _mean(played, "spawned"), _mean(played, "opened"), _mean(played, "frozen"), _mean(played, "erupted"), _mean(played, "swum")])
 		var won: float = share.call(played, "beat") + share.call(played, "held")
 		_check(played.size() >= 10, "%s: %d trials reached the boss (10 or more)" % [rock, played.size()])
 		_check(won >= 30.0, "%s: moving defense beats or holds the %s in %.0f%% of trials (30%% or more)" % [rock, boss, won])
@@ -385,6 +392,9 @@ func _bosses(rows: Array) -> void:
 			"cinder_mother":
 				own = _pct(played, func(r: Dictionary) -> bool: return int(r.get("erupted", 0)) >= 1)
 				_check(own >= 50.0, "%s: the cinder mother bursts a lava pocket in %.0f%% of trials" % [rock, own])
+			"undertow":
+				own = _pct(played, func(r: Dictionary) -> bool: return int(r.get("swum", 0)) >= 5)
+				_check(own >= 50.0, "%s: the undertow swims 5 tiles or more through the tide in %.0f%% of trials" % [rock, own])
 		if seen_boss.has(boss) and def.stages <= 1:
 			_check(false, "%s: borrows %s's boss (the %s)" % [rock, seen_boss[boss], boss])
 		elif not seen_boss.has(boss):

@@ -32,6 +32,11 @@ func play(ev: Dictionary) -> void:
 				_tap(8, 0.15)
 		"wake", "roused", "lava":
 			_tap(60, 1.0)
+		"tide":
+			if ev.surge:
+				_tap(45, 0.7)
+		"drown":
+			_tap(25, 0.5)
 		"hull":
 			_tap(30, 0.8)
 		"buy":

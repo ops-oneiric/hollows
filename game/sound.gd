@@ -10,7 +10,7 @@ const VOICES := 10
 ## Overall loudness of the placeholder cues.
 const GAIN := 3.0
 ## Least time between two plays of the same cue, in milliseconds.
-const GAPS := {"spark": 150, "tick": 35, "dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 500}
+const GAPS := {"spark": 150, "tick": 35, "dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 500, "tide": 400, "drown": 300}
 
 ## The rig's calls when ore comes in: seconds long, and how many times its
 ## beak opens. They play in turn, from a shuffled bag.
@@ -56,6 +56,11 @@ func _ready() -> void:
 	_cue("boom", [[80, 0.5, "sawtooth", 0.12, 30]])
 	_cue("lava", [[55, 1.1, "sawtooth", 0.1, 35], [300, 0.9, "noise", 0.05, 120, 0.05, "swell"]])
 	_cue("lost", [[300, 0.3, "square", 0.06, 60]])
+	# The tide: a low swell for a row, a bigger one and a slosh for a surge,
+	# and a gurgle as something goes under.
+	_cue("tide", [[70, 0.9, "noise", 0.04, 140, 0.0, "swell"]])
+	_cue("surge", [[48, 1.4, "noise", 0.09, 160, 0.0, "swell"], [65, 1.2, "sine", 0.08, 40, 0.1, "swell"]])
+	_cue("drown", [[420, 0.12, "sine", 0.05, 220], [360, 0.12, "sine", 0.045, 180, 0.12], [300, 0.18, "sine", 0.04, 120, 0.24]])
 	_cue("scan", [[500, 0.4, "sine", 0.05, 1500]])
 	_cue("upgrade", [[660, 0.1, "triangle", 0.06], [990, 0.2, "triangle", 0.06, 0, 0.09]])
 	_cue("liftoff", [[60, 1.5, "sawtooth", 0.08, 200]])
@@ -260,6 +265,10 @@ func play(ev: Dictionary) -> void:
 			cue("boom")
 		"lava":
 			cue("lava")
+		"tide":
+			cue("surge" if ev.surge else "tide", "tide")
+		"drown":
+			cue("drown", "drown")
 		"devlost", "botlost":
 			cue("lost")
 		"scan":

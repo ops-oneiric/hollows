@@ -64,6 +64,9 @@ const LAVA_BURN := 70
 const LAVA_DEVICE := 50
 const LAVA_BURST: Array[int] = [0, 1, 2, 3]
 const LAVA_RUN: Array[int] = [2, 1, 3]
+## Sleepers wade through the tide at this percent of their speed, unless
+## they swim.
+const WADE_PCT := 50
 ## Cosine and sine for 32 steps round a circle, times 1000. Integers, so the
 ## same on every device.
 const COS32: Array[int] = [1000, 981, 924, 831, 707, 556, 383, 195, 0, -195, -383, -556, -707, -831, -924, -981, -1000, -981, -924, -831, -707, -556, -383, -195, 0, 195, 383, 556, 707, 831, 924, 981]
@@ -334,6 +337,22 @@ var flows: Array[Flow] = []
 var hot: Array[int] = []
 var hot_left: PackedInt32Array
 var lava_bursts: int = 0
+## A Tide rock's water line: every row from this one down is under water.
+## H when nothing is, as on every other rock. `tide_cd` counts down to the
+## next row, `tide_cap` is the highest row it reaches, and `drowned` counts
+## the bots and devices it has taken.
+var tide_row: int = H
+var tide_cd: int = 0
+var tide_cap: int = 0
+var drowned: int = 0
+## Health the undertow has won back from the water.
+var tide_healed: int = 0
+## Tiles the undertow has swum, for the tools.
+var tide_swum: int = 0
+## Open tiles above the water, and distances to the rig across them: bots
+## keep to these on a Tide rock.
+var pass_dry: PackedByteArray
+var dry_all: PackedInt32Array
 ## The rime queen's trail: pairs of (tile she left, tick it freezes), and how
 ## many tiles it has frozen shut so far.
 var rime: Array[int] = []
@@ -454,6 +473,12 @@ func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector
 		bots.append(_make_bot(true))
 	for i in rig.haulers:
 		bots.append(_make_bot(false))
+	if asteroid.tide_ticks > 0:
+		tide_row = bottom + 1
+		tide_cd = asteroid.tide_start
+		tide_cap = entrance / W + asteroid.tide_dry
+		pass_dry = _bytes()
+		dry_all = _ints(0)
 	_reveal(entrance, 6)
 	if asteroid.reveal_caverns:
 		# A Hollow rock's caverns show from the start, so the player can plan
@@ -585,6 +610,38 @@ func is_connected_tile(tile: int) -> bool:
 
 
 ## Position of a mover in sub-tile units.
+## How many rows a Tide rock's water has risen, 0 elsewhere.
+func tide_risen() -> int:
+	return bottom + 1 - tide_row if asteroid.tide_ticks > 0 else 0
+
+
+## Whether a tile is under a Tide rock's water.
+func under_water(tile: int) -> bool:
+	return tile >= tide_row * W
+
+
+## Where bots may go, and their way home: above the water on a Tide rock,
+## anywhere open elsewhere.
+func _bot_pass() -> PackedByteArray:
+	return pass_dry if asteroid.tide_ticks > 0 else pass_all
+
+
+func _bot_home() -> PackedInt32Array:
+	return dry_all if asteroid.tide_ticks > 0 else rig_all
+
+
+## Loose ore the haulers can still fetch: all of it, except what lies under
+## a Tide rock's water or is cut off from the rig above it.
+func loose_in_reach() -> int:
+	if asteroid.tide_ticks <= 0 or loose_count <= 0:
+		return loose_count
+	var n := 0
+	for i in N:
+		if loose[i] != 0 and dry_all[i] < INF:
+			n += 1
+	return n
+
+
 func pos_x(m: Mover) -> int:
 	var x := (m.tile % W) * UNIT
 	if m.next >= 0:
@@ -610,6 +667,8 @@ func place_error(tile: int, dev_id: String) -> String:
 		return "Needs an open tunnel"
 	if not is_connected_tile(tile):
 		return "Not connected to the rig"
+	if under_water(tile):
+		return "Under water"
 	if device_at[tile] >= 0:
 		return "Tile already has a device"
 	if nest_at[tile] >= 0:
@@ -632,6 +691,8 @@ func fill_error(tile: int) -> String:
 		return "Not connected to the rig"
 	if C.manhattan(tile, entrance) < 2:
 		return "Too close to the rig"
+	if under_water(tile):
+		return "Under water"
 	if nest_at[tile] >= 0:
 		return "Not inside a nest"
 	if device_at[tile] >= 0:
@@ -678,7 +739,7 @@ func _exec(c: Dictionary) -> void:
 				var tile := int(raw)
 				if tile < 0 or tile >= N:
 					continue
-				if planned[tile] != 0 or not C.is_solid_diggable(tiles[tile]):
+				if planned[tile] != 0 or not C.is_solid_diggable(tiles[tile]) or under_water(tile):
 					continue
 				planned[tile] = stroke_seq
 				plan.append(tile)
@@ -804,6 +865,8 @@ func tick_once() -> void:
 		_update_lava()
 	if not rime.is_empty():
 		_update_rime()
+	if asteroid.tide_ticks > 0:
+		_update_tide()
 	_sweep_dead()
 	if tick % TPS == 0:
 		if asteroid.refreeze_ticks > 0:
@@ -889,6 +952,11 @@ func _rebuild() -> void:
 			pass_e[i] = 1 if open == 1 and not _door_blocks(i) else 0
 		_bfs(rig_dist, pass_e, [entrance])
 		_bfs(rig_all, pass_all, [entrance])
+		if asteroid.tide_ticks > 0:
+			var wet := tide_row * W
+			for i in N:
+				pass_dry[i] = pass_all[i] if i < wet else 0
+			_bfs(dry_all, pass_dry, [entrance])
 		# Anything joined to the network is visible, such as a cavern just reached.
 		for i in N:
 			if rig_all[i] < INF and revealed[i] == 0:
@@ -1269,6 +1337,8 @@ func _check_thresholds() -> void:
 	var marks := asteroid.thresholds
 	while threshold_idx < marks.size() and tremor >= marks[threshold_idx] * 100:
 		threshold_idx += 1
+		if asteroid.tide_surge > 0:
+			_raise_tide(asteroid.tide_surge, true)
 		if lull > 0:
 			lull -= 1
 			if emit:
@@ -1541,6 +1611,53 @@ func _update_breaches() -> void:
 ## On Ice, a connected tunnel nobody has used for a while freezes shut, for
 ## both sides. Anything standing on a tile keeps it open, as do a device, loose
 ## ore, a nest chamber and the rig's own entrance.
+## The tide: a row every `tide_ticks` once it starts, up to `tide_cap`.
+func _update_tide() -> void:
+	tide_cd -= 1
+	if tide_cd > 0:
+		return
+	tide_cd = asteroid.tide_ticks
+	_raise_tide(1, false)
+
+
+## Raises the water `rows` rows. Bots and devices it reaches are lost, and
+## planned digs and fills under it are dropped. A surge is the jump at a
+## tremor mark.
+func _raise_tide(rows: int, surge: bool) -> void:
+	var to := maxi(tide_cap, tide_row - rows)
+	if to >= tide_row:
+		return
+	tide_row = to
+	dirty_tiles = true
+	for b in bots:
+		if b.alive and (under_water(b.tile) or (b.next >= 0 and under_water(b.next))):
+			drowned += 1
+			if emit:
+				events.append({"e": "drown", "tile": b.tile})
+			_lose_bot(b)
+	for d in devices:
+		if d.hp > 0 and under_water(d.tile):
+			d.hp = 0
+			drowned += 1
+			if emit:
+				events.append({"e": "drown", "tile": d.tile})
+	var p := 0
+	while p < plan.size():
+		if under_water(plan[p]):
+			planned[plan[p]] = 0
+			plan.remove_at(p)
+		else:
+			p += 1
+	p = 0
+	while p < fills.size():
+		if under_water(fills[p]):
+			fills.remove_at(p)
+		else:
+			p += 1
+	if emit:
+		events.append({"e": "tide", "row": tide_row, "surge": surge})
+
+
 func _refreeze() -> void:
 	for b in bots:
 		if b.alive:
@@ -1704,7 +1821,7 @@ func _update_bot(b: Bot) -> void:
 		_lose_bot(b)
 		return
 	# Cut off from the rig by a collapse: written off and replaced.
-	if not dirty_tiles and b.next < 0 and rig_all[b.tile] >= INF:
+	if not dirty_tiles and b.next < 0 and _bot_home()[b.tile] >= INF:
 		_lose_bot(b)
 		return
 	if b.wait > 0:
@@ -1722,7 +1839,7 @@ func _update_drill(b: Bot) -> void:
 	var speed := rig.drill_speed_u
 	if recalled:
 		if b.next < 0 and b.tile != entrance:
-			var n := _downhill(rig_all, b.tile, 0)
+			var n := _downhill(_bot_home(), b.tile, 0)
 			if n >= 0:
 				_set_next(b, n)
 		if b.next < 0:
@@ -1773,7 +1890,7 @@ func _update_drill(b: Bot) -> void:
 ## heading for, and the tiles touching it, so they work two plans at once
 ## instead of queueing at one rock face.
 func _assign_dig(b: Bot) -> void:
-	_bfs(_tmp_dist, pass_all, [b.tile])
+	_bfs(_tmp_dist, _bot_pass(), [b.tile])
 	var taken: Array[int] = []
 	for o in bots:
 		if o != b and o.drill and o.alive and o.aim >= 0:
@@ -1783,8 +1900,8 @@ func _assign_dig(b: Bot) -> void:
 	while p < plan.size():
 		var tile := plan[p]
 		var t := tiles[tile]
-		if not C.is_solid_diggable(t):
-			# Opened by something else, or no longer diggable.
+		if not C.is_solid_diggable(t) or under_water(tile):
+			# Opened by something else, under water, or no longer diggable.
 			planned[tile] = 0
 			plan.remove_at(p)
 			continue
@@ -1934,7 +2051,7 @@ func _update_hauler(b: Bot) -> void:
 			b.home = false
 			b.prog = 0
 			return
-		var n := _downhill(rig_all, b.tile, 0)
+		var n := _downhill(_bot_home(), b.tile, 0)
 		if n >= 0:
 			_set_next(b, n)
 			return
@@ -1966,7 +2083,7 @@ func _bank(kind: int) -> void:
 func _find_ore(b: Bot) -> Array[int]:
 	if loose_count <= 0:
 		return []
-	_bfs(_tmp_dist, pass_all, [b.tile])
+	_bfs(_tmp_dist, _bot_pass(), [b.tile])
 	var best := -1
 	for i in N:
 		if loose[i] == 0 or _tmp_dist[i] >= INF:
@@ -2164,6 +2281,12 @@ func _update_enemy(e: Enemy) -> void:
 			break
 	if e.run >= STRAIGHT_RUN:
 		speed = (speed * (100 + STRAIGHT_BONUS)) / 100
+	if under_water(e.tile):
+		# Most sleepers wade; the undertow swims, and the water mends it.
+		speed = (speed * (def.swim_pct if def.swim_pct > 0 else WADE_PCT)) / 100
+		if def.swim_heal > 0 and tick % TPS == 0 and e.hp < e.hp_max:
+			tide_healed += mini(def.swim_heal, e.hp_max - e.hp)
+			e.hp = mini(e.hp_max, e.hp + def.swim_heal)
 	if def.bore_ticks > 0:
 		_bore(e, speed)
 		return
@@ -2177,6 +2300,8 @@ func _update_enemy(e: Enemy) -> void:
 			e.prog = 0
 		elif not _step(e, speed):
 			return
+		elif def.swim_pct > 0 and under_water(e.tile):
+			tide_swum += 1
 
 	# Standing on a tile: act on the target if it is in reach, else move on.
 	var t := e.tile
@@ -2945,6 +3070,10 @@ func state_hash() -> int:
 		_mix(free_charges)
 		_mix(1 if shock_ready else 0)
 		_mix(lull)
+	if asteroid.tide_ticks > 0:
+		_mix(tide_row)
+		_mix(tide_cd)
+		_mix(drowned)
 	if lava_bursts > 0:
 		_mix(lava_bursts)
 		_mix(hot.size())

@@ -36,5 +36,13 @@
     "veins": { "iron": 10, "cobalt": 6, "lumen": 4 },
     "caverns": 3, "gasPockets": 5, "hardBias": 4, "lavaPockets": 16, "boss": "cinder_mother",
     "oreValueRange": [200, 560], "oreHint": [295, 320],
-    "palette": { "rock": "#2e1d1c", "rockAlt": "#36221f", "hard": "#1f1414", "regolith": "#5c3a2c", "rim": "#ff8a4a", "tunnel": "#7c3a24", "glow": "#ffb070", "lava": "#ff6a1a" } }
+    "palette": { "rock": "#2e1d1c", "rockAlt": "#36221f", "hard": "#1f1414", "regolith": "#5c3a2c", "rim": "#ff8a4a", "tunnel": "#7c3a24", "glow": "#ffb070", "lava": "#ff6a1a" } },
+  { "id": "tide", "name": "Tide", "nests": 4,
+    "twist": "Water rises from below and surges at every mark. What it covers is lost.",
+    "thresholds": [50, 125, 210, 310, 430],
+    "veins": { "iron": 14, "cobalt": 9, "lumen": 6 },
+    "caverns": 3, "gasPockets": 4, "hardBias": 0, "boss": "undertow",
+    "tide": { "startSeconds": 60, "riseSeconds": 20, "surgeRows": 2, "dryRows": 12 },
+    "oreValueRange": [260, 640], "oreHint": [416, 447],
+    "palette": { "rock": "#263034", "rockAlt": "#2c373b", "hard": "#1a2225", "regolith": "#56676a", "rim": "#8fb8b0", "tunnel": "#46595a", "glow": "#d2efe8", "water": "#1e63c8", "foam": "#a9d4ff" } }
 ]

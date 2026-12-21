@@ -520,9 +520,23 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 	# Tail to head, so the head draws on top.
 	var count := pts.size()
 	var worm := id == "bore_worm"
+	var eel := id == "undertow"
 	for j in range(count - 1, 0, -1):
 		var s := pts[j]
 		var wob := sin(t * 9.0 + j * 1.3) * r * 0.12
+		if eel:
+			# No legs: a long body that whips side to side and tapers to a
+			# finned tail, with a pale fin down its back.
+			var u := float(j) / count
+			var c := s + perp * (sin(t * 7.0 - j * 0.9) * r * (0.12 + u * 0.35))
+			var sr := r * (0.85 - u * 0.6)
+			if j == count - 1:
+				var back := (s - pts[j - 1]).normalized() if pts[j - 1] != s else -dir
+				var side := Vector2(-back.y, back.x)
+				p.shape(PackedVector2Array([c, c + back * (r * 1.1) + side * (r * 0.55), c + back * (r * 0.7), c + back * (r * 1.1) - side * (r * 0.55)]), accent, LW * 0.7)
+			p.blob(c.x, c.y, sr, body)
+			p.circle(c.x, c.y, sr * 0.35, Color(accent, 0.5))
+			continue
 		if worm:
 			# No legs: a fat ringed body that tapers late, pulsing as it goes.
 			var sr := r * (0.9 - float(j) / count * 0.3) * (1.0 + sin(t * 6.0 - j * 0.9) * 0.06)
@@ -598,6 +612,17 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 			for j in 3:
 				var g := h + dir * (r * 1.5) + Vector2.from_angle(t * 10.0 + j * TAU / 3.0) * r * 0.45
 				p.circle(g.x, g.y, r * 0.1, Color(accent, 0.8))
+	if eel:
+		# Swept-back fins behind the head, and barbels trailing off the chin.
+		for s: float in [-1.0, 1.0]:
+			var root := h - dir * (r * 0.2) + perp * (r * 0.75 * s)
+			var flap := sin(t * 6.0 + s) * 0.25
+			var tip := root - dir * (r * 1.1) + perp * (r * (0.7 + flap) * s)
+			p.shape(PackedVector2Array([root + dir * (r * 0.35), tip, root - dir * (r * 0.35)]), accent, LW * 0.7)
+			var chin := h + dir * (r * 0.75) + perp * (r * 0.3 * s)
+			var end := chin + dir * (r * 0.5) + perp * (r * (0.6 + 0.15 * sin(t * 4.0 + s)) * s)
+			p.line(chin.x, chin.y, end.x, end.y, OUTLINE, LW * 0.9)
+			p.line(chin.x, chin.y, end.x, end.y, accent, LW * 0.45, false)
 	if id == "brood_guard":
 		# Heavy mandibles.
 		for s: float in [-1.0, 1.0]:
@@ -668,7 +693,7 @@ static func enemy(p: Pen, def: Content.EnemyDef, pts: PackedVector2Array, dir: V
 	# Face.
 	var er := r * (0.5 if id == "swarmling" else 0.36)
 	var f := h + dir * (r * 0.3)
-	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" or id == "rime_queen" or id == "cinder_mother" or id == "brood_guard" or worm else 0.0
+	var lid := 0.7 if attack > 0.0 or id == "stalker" or id == "matriarch" or id == "rime_queen" or id == "cinder_mother" or id == "undertow" or id == "brood_guard" or worm else 0.0
 	if asleep:
 		# Shut eyes: a dark lid with a pale crease, no pupil.
 		var side := perp * (r * 0.42)

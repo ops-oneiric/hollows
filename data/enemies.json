@@ -46,5 +46,8 @@
     "look": { "body": "#8af7ea", "accent": "#ffffff", "segments": 8, "size": 1.5 } },
   { "id": "cinder_mother", "name": "Cinder mother", "health": 650, "speed": 0.45, "damage": 28, "attackSeconds": 1.5,
     "target": "rig", "magma": { "reach": 4, "everySeconds": 3 }, "boss": true, "firstDepth": 9, "cost": 0, "group": 1,
-    "look": { "body": "#ff7a3a", "accent": "#ffe08a", "segments": 7, "size": 1.5 } }
+    "look": { "body": "#ff7a3a", "accent": "#ffe08a", "segments": 7, "size": 1.5 } },
+  { "id": "undertow", "name": "Undertow", "health": 620, "speed": 0.4, "damage": 26, "attackSeconds": 1.5,
+    "target": "rig", "swim": { "speedPercent": 250, "healPerSecond": 8 }, "boss": true, "firstDepth": 9, "cost": 0, "group": 1,
+    "look": { "body": "#4fc8ff", "accent": "#e6f8ff", "segments": 9, "size": 1.4 } }
 ]

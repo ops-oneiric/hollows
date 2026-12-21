@@ -232,7 +232,7 @@ func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary 
 
 
 ## Asteroid types that exist in this build, in drop order.
-const DROP_TYPES: Array[String] = ["iron", "ice", "lava", "hollow", "hive"]
+const DROP_TYPES: Array[String] = ["iron", "ice", "lava", "hollow", "tide", "hive"]
 
 
 ## Types the player has unlocked.
@@ -266,6 +266,7 @@ const ROCK_TAGS := {
 	"hollow": "Caverns link every nest.",
 	"hive": "One giant nest, five stages.",
 	"lava": "Pockets flood the tunnels below.",
+	"tide": "Water rises. Mine deep first.",
 }
 
 
@@ -360,8 +361,9 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 
 
 ## One rock on the drop card: its outline, name, nests and richness on one
-## line, a few words (and any hazard modifiers) under it. The row grows to
-## fit what it holds, and long words end in an ellipsis rather than spill.
+## line, a few words and any hazard modifiers under it, on one line too so
+## six rocks fit with the pickers. The modifiers keep their room; the words
+## end in an ellipsis rather than spill.
 func _rock_row(offer: Dictionary, terms: Dictionary, on_press: Callable = Callable()) -> Control:
 	var def := Content.rock(offer.asteroid, terms.mods)
 	var rock := Gen.generate(int(offer.seed), def)
@@ -382,13 +384,13 @@ func _rock_row(offer: Dictionary, terms: Dictionary, on_press: Callable = Callab
 	var pad := MarginContainer.new()
 	for side: String in ["left", "right"]:
 		pad.add_theme_constant_override("margin_" + side, 12)
-	pad.add_theme_constant_override("margin_top", 8)
-	pad.add_theme_constant_override("margin_bottom", 11)
+	pad.add_theme_constant_override("margin_top", 5)
+	pad.add_theme_constant_override("margin_bottom", 7)
 	row.add_child(pad)
 	var inside := _row(12)
 	pad.add_child(inside)
-	inside.add_child(Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 38.0))
-	var words := _stack(1)
+	inside.add_child(Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 32.0))
+	var words := _stack(0)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	inside.add_child(words)
@@ -412,18 +414,20 @@ func _rock_row(offer: Dictionary, terms: Dictionary, on_press: Callable = Callab
 		gem.modulate = Color.WHITE if g < gems else Color(1, 1, 1, 0.2)
 		gem_row.add_child(gem)
 	head.add_child(gem_row)
+	var under := _row(6)
+	words.add_child(under)
 	var tag := _label(String(ROCK_TAGS.get(def.id, "")), 13, TEXT)
 	tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	tag.custom_minimum_size.x = 40
-	words.add_child(tag)
+	tag.custom_minimum_size.x = 30
+	tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	under.add_child(tag)
 	if not terms.mods.is_empty():
 		var names: Array[String] = []
 		for m: String in terms.mods:
 			names.append(String(Content.modifier(m).name))
 		var mods := _label("+ " + " + ".join(names), 13, ORANGE)
-		mods.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		mods.custom_minimum_size.x = 40
-		words.add_child(mods)
+		mods.set_meta("mods", true)
+		under.add_child(mods)
 	_ignore_mouse(pad)
 	return row
 
@@ -1864,6 +1868,8 @@ func _show_help() -> void:
 			"On an [color=#cfe4ff]Ice[/color] rock it is the [color=#8af7ea]rime queen[/color]: every tunnel she walks freezes shut behind her. Bots cut off from the rig are lost, so give your far tunnels a second way back.",
 			"On a [color=#ff8a4a]Lava[/color] rock it is the [color=#ff7a3a]cinder mother[/color]: every few seconds she bursts a lava pocket beside a tunnel near her, and the tunnels below it flood. Lava does not burn her. Scan, keep bots and devices out from under pockets on her way, or open those pockets yourself before she comes.",
 			"On a [color=#ff8a4a]Lava[/color] rock, scan before you dig. Opening a lava pocket floods a few tiles of tunnel below it: loose ore there is lost, a bot there is lost, sleepers there burn. The lava cools after 12 seconds.",
+			"On a [color=#a9d4ff]Tide[/color] rock, water rises from the bottom a row at a time and surges at every tremor mark. Bots and devices it reaches are lost, and rock under it cannot be dug, so mine deep first and climb. Sleepers wade through it at half speed.",
+			"Its core holds the [color=#4fc8ff]undertow[/color]: slow on rock, fast in water, and the water heals it. Meet it high, on dry rock.",
 			"A [color=#ffd27a]Hive[/color] rock has one giant nest. It wakes a stage at every tremor mark and goes back to sleep when that brood is dead; its boss comes out in the last stage.",
 		]],
 		["Devices", [
@@ -2396,7 +2402,7 @@ func _show_unlock(back: Callable) -> void:
 	_card.add_child(list)
 	var lines := [
 		["hazard", "Hazards 3 to 5, with rock modifiers"],
-		["rocks", "Hollow, Lava and Hive rocks"],
+		["rocks", "Hollow, Lava, Tide and Hive rocks"],
 		["rigs", "Mole, Bastion and Ghost rigs"],
 		["daily", "The daily rock, with a streak"],
 	]

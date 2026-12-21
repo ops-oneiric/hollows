@@ -61,6 +61,11 @@ class EnemyDef:
 	## burn her. 0 for everyone else.
 	var magma_ticks: int
 	var magma_reach: int
+	## The undertow: its speed under the tide, as a percent of its own (0 for
+	## everyone else, who wade at half speed), and the health it regains
+	## each second it spends there.
+	var swim_pct: int
+	var swim_heal: int
 	## At most this many in one wave; 0 for no limit.
 	var max_per_wave: int
 	var first_depth: int
@@ -141,6 +146,13 @@ class AsteroidDef:
 	var core_size: int = 1
 	## Lava rocks: how many lava pockets are buried in the rock.
 	var lava_pockets: int = 0
+	## Tide rocks: ticks before the water starts to rise, ticks per row it
+	## rises, rows it surges at every tremor mark, and rows below the rig's
+	## that it never reaches. 0 ticks per row for no tide.
+	var tide_start: int = 0
+	var tide_ticks: int = 0
+	var tide_surge: int = 0
+	var tide_dry: int = 0
 	var core_ore: int = 16
 	var stages: int = 1
 	## Color name to Color.
@@ -221,6 +233,9 @@ static func ensure() -> void:
 		if e.has("magma"):
 			d.magma_ticks = C.secs(e.magma.everySeconds)
 			d.magma_reach = int(e.magma.reach)
+		if e.has("swim"):
+			d.swim_pct = int(e.swim.speedPercent)
+			d.swim_heal = int(e.swim.healPerSecond)
 		d.max_per_wave = int(e.get("maxPerWave", 0))
 		d.first_depth = int(e.firstDepth)
 		d.cost = int(e.cost)
@@ -290,6 +305,11 @@ static func ensure() -> void:
 		d.boss = String(e.get("boss", "matriarch"))
 		d.core_size = int(e.get("coreSize", 1))
 		d.lava_pockets = int(e.get("lavaPockets", 0))
+		if e.has("tide"):
+			d.tide_start = C.secs(e.tide.startSeconds)
+			d.tide_ticks = C.secs(e.tide.riseSeconds)
+			d.tide_surge = int(e.tide.surgeRows)
+			d.tide_dry = int(e.tide.dryRows)
 		d.core_ore = int(e.get("coreOre", 16))
 		d.stages = int(e.get("stages", 1))
 		for k: String in e.palette:
@@ -377,7 +397,8 @@ static func rock(id: String, mod_ids: Array) -> AsteroidDef:
 		return base
 	var d := AsteroidDef.new()
 	for prop in ["id", "name", "nests", "caverns", "dig_pct", "refreeze_ticks", "twist", "palette",
-			"cavern_cut", "link_nests", "reveal_caverns", "boss", "core_size", "core_ore", "stages", "lava_pockets"]:
+			"cavern_cut", "link_nests", "reveal_caverns", "boss", "core_size", "core_ore", "stages", "lava_pockets",
+			"tide_start", "tide_ticks", "tide_surge", "tide_dry"]:
 		d.set(prop, base.get(prop))
 	d.hard_bias = base.hard_bias + hard
 	d.gas_pockets = (base.gas_pockets * gas_pct) / 100

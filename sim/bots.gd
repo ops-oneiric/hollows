@@ -16,6 +16,9 @@ const POLICIES: Array[String] = ["shaft", "comb", "spiral", "loop", "hybrid"]
 
 const GOAL_KNOWN_ORE := 0
 const GOAL_UNSCANNED := 1
+## Known ore no higher than this many rows above a Tide rock's water line:
+## the bots mine that first, before the water takes it.
+const DEEP_ROWS := 12
 ## Walking costs 1 a tile, digging 3.
 const DIG_COST := 3
 
@@ -108,7 +111,7 @@ static func keep_out(w: World) -> PackedByteArray:
 ## After the base layout is dug, every bot mines the same way: a tunnel to the
 ## nearest ore it has scanned, or toward unscanned rock when it knows of none.
 ## The layouts differ; the appetite does not.
-static func dig_toward(w: World, goal: int, skip: PackedByteArray = PackedByteArray()) -> Array[int]:
+static func dig_toward(w: World, goal: int, skip: PackedByteArray = PackedByteArray(), min_row: int = 0) -> Array[int]:
 	var avoid := keep_out(w)
 	var tiles := w.tiles
 	var revealed := w.revealed
@@ -125,7 +128,7 @@ static func dig_toward(w: World, goal: int, skip: PackedByteArray = PackedByteAr
 		q += 1
 		for d in 4:
 			var n := C.nb(t, d)
-			if n >= 0 and walk[n] < 0 and tiles[n] == C.OPEN:
+			if n >= 0 and walk[n] < 0 and tiles[n] == C.OPEN and not w.under_water(n):
 				walk[n] = walk[t] + 1
 				open.append(n)
 	# Cheapest route by bucketed Dijkstra.
@@ -154,7 +157,7 @@ static func dig_toward(w: World, goal: int, skip: PackedByteArray = PackedByteAr
 			if parent[t] >= 0:
 				var hit := false
 				if goal == GOAL_KNOWN_ORE:
-					hit = revealed[t] != 0 and C.ore_of_tile(tiles[t]) > 0
+					hit = revealed[t] != 0 and C.ore_of_tile(tiles[t]) > 0 and t / W >= min_row
 				else:
 					hit = revealed[t] == 0
 				if hit:
@@ -167,7 +170,7 @@ static func dig_toward(w: World, goal: int, skip: PackedByteArray = PackedByteAr
 					return path
 			for d in 4:
 				var n := C.nb(t, d)
-				if n < 0 or avoid[n] != 0 or dist[n] <= c + DIG_COST or (not skip.is_empty() and skip[n] != 0):
+				if n < 0 or avoid[n] != 0 or dist[n] <= c + DIG_COST or (not skip.is_empty() and skip[n] != 0) or w.under_water(n):
 					continue
 				var type := tiles[n]
 				if type == C.VOID or type == C.NEST or type == C.OPEN:
@@ -188,7 +191,9 @@ static func dig_toward(w: World, goal: int, skip: PackedByteArray = PackedByteAr
 ## of the first, so neither drill waits on the other. Empty when there is
 ## nothing left worth digging.
 static func next_dig(w: World) -> Array[int]:
-	var path := dig_toward(w, GOAL_KNOWN_ORE)
+	var path := _deep_first(w)
+	if path.is_empty():
+		path = dig_toward(w, GOAL_KNOWN_ORE)
 	if path.is_empty():
 		path = dig_toward(w, GOAL_UNSCANNED).slice(0, 8)
 	if path.is_empty() or _drills(w) < 2:
@@ -234,6 +239,13 @@ static func top_up_dig(w: World) -> void:
 		path = dig_toward(w, GOAL_UNSCANNED, skip).slice(0, 8)
 	if not path.is_empty():
 		w.apply({"k": "plan", "tiles": path})
+
+
+## On a Tide rock, a tunnel to known ore near the water line, or nothing.
+static func _deep_first(w: World, skip: PackedByteArray = PackedByteArray()) -> Array[int]:
+	if w.asteroid.tide_ticks <= 0 or w.tide_row >= H:
+		return []
+	return dig_toward(w, GOAL_KNOWN_ORE, skip, w.tide_row - DEEP_ROWS)
 
 
 static func _drills(w: World) -> int:
@@ -540,7 +552,7 @@ static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, m
 					elif scans > 0:
 						dry += scans
 						scans = 0
-				var idle := dry >= 2 and w.plan.is_empty() and not w.wave_active() and w.loose_count == 0
+				var idle := dry >= 2 and w.plan.is_empty() and not w.wave_active() and w.loose_in_reach() == 0
 				if idle or w.hull * 100 <= w.hull_max * bail_hull_pct or w.window_left <= 45 * C.TPS:
 					w.apply({"k": "liftoff"})
 		w.tick_once()
@@ -563,6 +575,8 @@ static func run_bot(seed_value: int, policy: String, asteroid: String = "iron", 
 		"frozen": w.rime_frozen + w.refrozen,
 		"burned": w.ore_burned,
 		"erupted": w.lava_bursts,
+		"risen": w.tide_risen(),
+		"drowned": w.drowned,
 		"devlost": w.devices_lost,
 		"botslost": w.drills_lost + w.haulers_lost,
 		"woken": w.waves_woken,
@@ -677,6 +691,8 @@ static func run_trial(seed_value: int, asteroid: String, react: bool, terms: Dic
 	var open0 := _open_count(w)
 	var frozen0 := w.rime_frozen
 	var bursts0 := w.lava_bursts
+	var healed0 := w.tide_healed
+	var swum0 := w.tide_swum
 	var dev0 := w.devices_lost
 	var bots0 := w.drills_lost + w.haulers_lost
 	var seen := {}
@@ -722,6 +738,8 @@ static func run_trial(seed_value: int, asteroid: String, react: bool, terms: Dic
 	out.opened = maxi(0, _open_count(w) - open0 - (w.stat_dug - dug0))
 	out.frozen = w.rime_frozen - frozen0
 	out.erupted = w.lava_bursts - bursts0
+	out.healed = w.tide_healed - healed0
+	out.swum = w.tide_swum - swum0
 	out.devlost = w.devices_lost - dev0
 	out.botslost = w.drills_lost + w.haulers_lost - bots0
 	out.boss = boss_seen

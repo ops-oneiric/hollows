@@ -28,13 +28,16 @@ var _full := false
 
 
 func _init() -> void:
-	_full = OS.get_cmdline_user_args().has("--full")
+	var args := OS.get_cmdline_user_args()
+	_full = args.has("--full")
+	# `--only tide` runs just the tests with "tide" in their names.
+	var only := args[args.find("--only") + 1] if args.find("--only") >= 0 and args.find("--only") + 1 < args.size() else ""
 	Content.ensure()
 	var failed := 0
 	var count := 0
 	for method in get_method_list():
 		var name: String = method.name
-		if not name.begins_with("test_"):
+		if not name.begins_with("test_") or (only != "" and not name.contains(only)):
 			continue
 		count += 1
 		_failures.clear()
@@ -606,7 +609,7 @@ func test_the_daily_rock_is_the_same_all_day_and_turns_over_daily() -> void:
 		var w := World.new(int(d.seed), String(d.asteroid), String(d.rig), Progress.daily_loadout(), {"hazard": d.hazard, "mods": d.mods})
 		ok(w.modifiers == d.mods and w.rig_id == d.rig and w.can_use("coil"), "a world builds from it, with every device")
 		day = Time.get_date_string_from_unix_time((Progress.day_number(day) + 1) * 86400)
-	eq(types.size(), 5, "twenty days visit every rock")
+	eq(types.size(), Progress.DAILY_TYPES.size(), "twenty days visit every rock")
 	eq(rigs.size(), Content.rigs.size(), "and every rig")
 	eq(seeds.size(), 20, "and no seed repeats")
 	eq(Progress.day_before("2027-01-01"), "2026-12-31", "the day before New Year")
@@ -1449,6 +1452,118 @@ func test_a_hive_core_wakes_in_stages_and_brings_its_boss_last() -> void:
 	_finish_stage(w2, c2)
 	eq(c2.stage, 2, "the mark is not lost")
 	ok(c2.state == World.STIRRING or c2.state == World.AWAKE, "the next stage is already stirring")
+
+
+func test_every_rock_is_on_every_list() -> void:
+	var game := preload("res://game/game.gd")
+	var prices: Dictionary = Progress.data().asteroids
+	var starts: Array = Progress.data().startAsteroids
+	for def in Content.asteroids:
+		ok(game.DROP_TYPES.has(def.id), "%s: on the drop card" % def.id)
+		ok(game.ROCK_TAGS.has(def.id), "%s: has a few words for its row" % def.id)
+		ok(Progress.DAILY_TYPES.has(def.id), "%s: comes round as the daily rock" % def.id)
+		ok(prices.has(def.id) or starts.has(def.id) or def.id == "ice", "%s: is open from the start or has a price" % def.id)
+	eq(game.DROP_TYPES.size(), Content.asteroids.size(), "the drop card lists no rock that does not exist")
+	eq(Progress.DAILY_TYPES.size(), Content.asteroids.size(), "nor does the daily")
+
+
+## A Tide rock with its water line set by hand and held there, and a shaft
+## from the rig straight down through it.
+func _tide_shaft(seed_value: int, row: int) -> World:
+	var w := World.new(seed_value, "tide")
+	var ex := w.entrance % W
+	for y in range(w.entrance / W + 1, w.bottom - 2):
+		w.tiles[y * W + ex] = C.OPEN
+	w.tide_row = row
+	w.tide_cd = 1 << 20
+	w.dirty_tiles = true
+	return w
+
+
+func test_the_tide_rises_surges_at_marks_and_stops_below_the_rig() -> void:
+	var iron := World.new(4)
+	eq(iron.tide_row, World.H, "no water on Iron")
+	ok(not iron.under_water(World.N - 1), "nothing under it")
+	var w := World.new(4, "tide")
+	eq(w.tide_row, w.bottom + 1, "the water starts below the rock")
+	for i in w.asteroid.tide_start - 1:
+		w.tick_once()
+	eq(w.tide_risen(), 0, "and waits before it starts")
+	w.tick_once()
+	eq(w.tide_risen(), 1, "then rises a row")
+	for i in w.asteroid.tide_ticks - 1:
+		w.tick_once()
+	eq(w.tide_risen(), 1, "and waits again")
+	w.tick_once()
+	eq(w.tide_risen(), 2, "for the next")
+	w.tremor = w.asteroid.thresholds[0] * 100
+	w.tick_once()
+	eq(w.tide_risen(), 2 + w.asteroid.tide_surge, "a tremor mark surges it")
+	for i in 3000:
+		w._raise_tide(1, false)
+	eq(w.tide_row, w.entrance / W + w.asteroid.tide_dry, "it never comes within %d rows of the rig" % w.asteroid.tide_dry)
+
+
+func test_the_tide_takes_bots_and_devices_and_nothing_is_dug_or_built_under_it() -> void:
+	var w := _tide_shaft(6, World.H)
+	w.tick_once()
+	var ex := w.entrance % W
+	var low := (w.entrance / W + 14) * W + ex
+	eq(w.place_error(low, "sentry"), "", "a sentry goes on the shaft while it is dry")
+	w.apply({"k": "place", "tile": low, "dev": "sentry"})
+	var hauler: World.Bot = null
+	for b in w.bots:
+		if not b.drill:
+			hauler = b
+	hauler.tile = low + W
+	var beside := low + W + 1
+	w.tiles[beside] = C.ROCK
+	w.apply({"k": "plan", "tiles": [beside]})
+	eq(w.plan.size(), 1, "rock beside the shaft can be planned")
+	w.emit = true
+	w._raise_tide(World.H - low / W, false)
+	w.tick_once()
+	ok(w.under_water(low) and w.devices.is_empty(), "the water took the sentry")
+	ok(not hauler.alive, "and the hauler")
+	eq(w.drowned, 2, "both counted")
+	ok(w.plan.is_empty(), "the plan under it is dropped")
+	w.apply({"k": "plan", "tiles": [beside]})
+	ok(w.plan.is_empty(), "and rock under it cannot be planned")
+	eq(w.place_error(low, "sentry"), "Under water", "nor a device placed")
+	ok(w.dry_all[low] >= C.INF and w.rig_all[low] < C.INF, "bots keep above it; sleepers still pass")
+	var drown := w.events.filter(func(e: Dictionary) -> bool: return e.e == "drown")
+	eq(drown.size(), 2, "a drown event for each")
+
+
+func test_sleepers_wade_through_the_tide_and_the_undertow_swims_and_heals() -> void:
+	var w := _tide_shaft(8, 0)
+	var ex := w.entrance % W
+	var line := w.entrance / W + 14
+	w.tide_row = line
+	w.dirty_tiles = true
+	var crawler := Content.enemy("crawler")
+	w._spawn(crawler, (line + 12) * W + ex, -1)
+	w._spawn(crawler, (line - 3) * W + ex, -1)
+	var wet := w.enemies[0]
+	var dry := w.enemies[1]
+	var wet0 := wet.tile
+	var dry0 := dry.tile
+	for i in 150:
+		w.tick_once()
+	var wet_moved := (wet0 - wet.tile) / W
+	var dry_moved := (dry0 - dry.tile) / W
+	ok(dry_moved >= 2 and wet_moved * 2 <= dry_moved + 1, "a crawler wades at half speed (%d rows against %d)" % [wet_moved, dry_moved])
+	w.enemies.clear()
+	w._spawn(Content.enemy("undertow"), (line + 12) * W + ex, -1)
+	var eel := w.enemies[0]
+	eel.hp -= 100
+	var hp0 := eel.hp
+	var eel0 := eel.tile
+	for i in 150:
+		w.tick_once()
+	ok(eel.hp > hp0 and w.tide_healed > 0, "the undertow heals in the water (%d to %d)" % [hp0, eel.hp])
+	var swum := (eel0 - eel.tile) / W
+	ok(swum > wet_moved, "and swims faster than a crawler wades (%d rows against %d)" % [swum, wet_moved])
 
 
 func test_lava_pockets_are_hidden_and_only_on_lava_rocks() -> void:

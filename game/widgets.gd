@@ -245,6 +245,13 @@ class AsteroidThumb extends Control:
 				continue
 			var color: Color = palette.regolith if t == C.REGOLITH else palette.rock
 			draw_rect(Rect2(ox + (i % C.W) * k, oy + (i / C.W - top) * k, k + 0.5, k + 0.5), color)
+		if palette.has("water"):
+			# A Tide rock shows its water creeping up the lowest quarter.
+			var line := bottom - rows / 4
+			var water: Color = palette.water
+			for i in range(line * C.W, C.N):
+				if tiles[i] != C.VOID:
+					draw_rect(Rect2(ox + (i % C.W) * k, oy + (i / C.W - top) * k, k + 0.5, k + 0.5), Color(water, 0.75))
 
 
 ## An on/off switch: a pill with a knob that sits right and shows a tick when

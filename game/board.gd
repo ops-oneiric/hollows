@@ -88,6 +88,10 @@ var calm := false
 ## High contrast: plain dark rock, hatched hard rock, bright tunnels, bigger
 ## ore, and a pale halo under every sleeper.
 var contrast := false
+## Each row's first and last tile inside the rock, for a Tide rock's water,
+## worked out once per rock.
+var _spans := PackedInt32Array()
+var _spans_for: World
 
 
 func set_contrast(on: bool) -> void:
@@ -667,6 +671,21 @@ func handle(ev: Dictionary) -> void:
 			fx.ring(cx, cy, 0.4, 2.6, S.GAS, 0.5, 0.25)
 			fx.burst(cx, cy, 22, S.GAS, 5.0, 0.18, 0.7)
 			fx.label(cx, cy - 1.2, "GAS!", Color("#d8c2ff"), 1.1)
+		"tide":
+			var row: int = ev.row
+			var mid := (_spans[row * 2] + _spans[row * 2 + 1] + 1) * 0.5 if _spans.size() > row * 2 + 1 else W * 0.5
+			var foam: Color = pal.get("foam", Color("#a9d4ff"))
+			if ev.surge:
+				fx.shake = maxf(fx.shake, 0.35)
+				fx.label(mid, row - 1.2, "SURGE!", foam, 1.2, 1.4)
+				fx.burst(mid, row + 0.2, 18, foam, 4.0, 0.14, 0.7)
+			else:
+				fx.burst(mid, row + 0.2, 6, foam, 2.0, 0.1, 0.5)
+		"drown":
+			var foam: Color = pal.get("foam", Color("#a9d4ff"))
+			fx.ring(cx, cy, 0.2, 1.4, foam, 0.5, 0.12)
+			fx.burst(cx, cy, 8, foam, 2.0, 0.1, 0.6)
+			fx.label(cx, cy - 0.9, "LOST", foam, 0.9, 1.0)
 		"lava":
 			fx.shake = maxf(fx.shake, 0.9)
 			fx.ring(cx, cy, 0.4, 2.8, S.LAVA, 0.5, 0.25)
@@ -848,6 +867,52 @@ static func _runs(tiles: Array[int]) -> Array[PackedVector2Array]:
 	return out
 
 
+## A Tide rock's water: a blue wash over every row under the line, a
+## rippling surface with foam, and a faint dashed line on the next row up
+## that firms as the water gets ready to rise.
+func _paint_tide(p: Pen, t: float) -> void:
+	var w := world
+	if _spans_for != w:
+		_spans_for = w
+		_spans.resize(H * 2)
+		for y in H:
+			var lo := W
+			var hi := -1
+			for x in W:
+				if w.tiles[y * W + x] != C.VOID:
+					lo = mini(lo, x)
+					hi = maxi(hi, x)
+			_spans[y * 2] = lo
+			_spans[y * 2 + 1] = hi
+	var water: Color = w.asteroid.palette.get("water", Color("#1e63c8"))
+	var foam: Color = w.asteroid.palette.get("foam", Color("#a9d4ff"))
+	for y in range(w.tide_row, H):
+		var lo := _spans[y * 2]
+		var hi := _spans[y * 2 + 1]
+		if hi >= lo:
+			p.cell(lo, y, hi - lo + 1, 1, Color(water, 0.42 if y > w.tide_row else 0.3))
+	var sy := w.tide_row
+	if sy >= H or _spans[sy * 2 + 1] < _spans[sy * 2]:
+		return
+	var surface := PackedVector2Array()
+	var x0 := float(_spans[sy * 2])
+	var x1 := float(_spans[sy * 2 + 1] + 1)
+	var x := x0
+	while x <= x1 + 0.001:
+		surface.append(Vector2(x, sy + 0.1 + 0.07 * sin(t * 2.4 + x * 1.4)))
+		x += 0.25
+	p.path(surface, Color(foam, 0.85), 0.12)
+	for i in 5:
+		var f := fmod(t * 0.35 + i * 0.2, 1.0)
+		var bx := x0 + fmod(i * 7.3 + floor(t * 0.35 + i * 0.2) * 3.1, maxf(1.0, x1 - x0))
+		p.circle(bx, sy + 0.5 - f * 0.4, 0.05 + f * 0.06, Color(foam, 0.7 * (1.0 - f)))
+	var up := sy - 1
+	if up >= w.tide_cap and _spans[up * 2 + 1] >= _spans[up * 2]:
+		var ready := 1.0 - float(w.tide_cd) / maxf(1.0, float(w.asteroid.tide_ticks))
+		var line := PackedVector2Array([Vector2(_spans[up * 2], up + 0.5), Vector2(_spans[up * 2 + 1] + 1, up + 0.5)])
+		p.dashes(line, 0.35, 0.35, -t * 0.6, Color(foam, 0.15 + 0.35 * ready), 0.08)
+
+
 func _paint_actors_layer() -> void:
 	if world == null:
 		return
@@ -858,6 +923,8 @@ func _paint_actors_layer() -> void:
 func _paint_actors(p: Pen, with_labels: bool) -> void:
 	var w := world
 	var t := time
+	if w.tide_row < H:
+		_paint_tide(p, t)
 
 	# Molten tunnel: a slow glow, bubbles, and a crust forming as it cools.
 	for i in w.hot:

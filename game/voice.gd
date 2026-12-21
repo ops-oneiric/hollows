@@ -22,6 +22,10 @@ const LINES := {
 	"rig_mole": "Mole rig. Two drills, one thin hull. Every tile still shakes the rock, and now twice as often.",
 	"rig_bastion": "Bastion rig. Thick hull, big gun, and a slow drill that shakes the rock like a dropped toolbox.",
 	"rig_ghost": "Ghost rig. Quiet digging, a thin skin, and no gun. If anything reaches us, it is just us and our feelings.",
+	"start_tide": "Tide rock. Water comes up from below, a row at a time, and jumps at every mark. Dig the deep ore first, then climb.",
+	"surge": "The tide jumped. Anything we left down there is swimming now.",
+	"drown": "The water took one of ours. Keep everything above the line.",
+	"undertow": "Undertow. Slow on rock, fast in water, and the water heals it. Meet it high, on dry rock.",
 	"start_lava": "Lava rock. Scan before you dig. The orange seams are lava, and lava does not care whose tunnel it is.",
 	"drill": "Drill bot is gone. A new one in ten seconds. Be nicer to it.",
 	"hauler": "We lost a hauler. And whatever it was carrying.",
@@ -127,6 +131,11 @@ func on_event(ev: Dictionary, w: World) -> void:
 			_say("gas")
 		"lava":
 			_say("lava")
+		"tide":
+			if ev.surge:
+				_say("surge")
+		"drown":
+			_say("drown")
 		"botlost":
 			_say("drill" if ev.drill else "hauler", true)
 		"liftoff":
@@ -152,6 +161,8 @@ func on_event(ev: Dictionary, w: World) -> void:
 				_say("queen")
 			elif ev.def == "cinder_mother":
 				_say("mother")
+			elif ev.def == "undertow":
+				_say("undertow")
 		"roused":
 			_say("roused", true)
 
