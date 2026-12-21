@@ -618,6 +618,33 @@ func _run() -> void:
 	_game.new_run(77, "iron")
 	ok(_game.world.amber == waiting and int(_game.meta.amber_next) == 0, "and arrives with it (%d amber)" % waiting)
 
+	print("daily")
+	_game._quit_to_home()
+	await _frames(3)
+	var daily_b := _find_meta(_game._home, "daily", true)
+	ok(daily_b != null, "the home screen offers the daily rock")
+	if daily_b != null:
+		await _press(daily_b)
+	ok(_game._overlay_kind == "daily", "which opens today's daily")
+	var today := Progress.today()
+	var dd := Progress.daily_for(today)
+	var drop_daily := _find(_game._card, "Drop on it")
+	ok(drop_daily != null and _find_richness(_game._card) != null, "it shows the rock and a Drop button")
+	if drop_daily != null:
+		await _press(drop_daily)
+	var dw = _game.world
+	ok(_game.screen == "play" and dw.asteroid_id == dd.asteroid and dw.rig_id == dd.rig and dw.modifiers == dd.mods
+		and _game.contracts.is_empty(), "it drops on today's %s with the %s and its twist, no contracts" % [dd.asteroid, dd.rig])
+	ok(not Progress.daily_open(_game.meta, today) and int(_game.meta.daily.streak) == 1, "and takes the day's one try")
+	await _press(_game._pause_button)
+	await _press(_find(_game._card, "Quit to home"))
+	daily_b = _find_meta(_game._home, "daily", true)
+	ok(daily_b != null and daily_b.text.contains("done"), "the home button shows today's try as done")
+	if daily_b != null:
+		await _press(daily_b)
+	ok(_find(_game._card, "Drop on it") == null, "and the card offers no second try")
+	await _press(_find(_game._card, "Back"))
+
 	print("hazard")
 	_game.meta.hazard = 3
 	_game._show_drop()
@@ -650,6 +677,7 @@ func _run() -> void:
 	ok(_game.screen == "play" and hw.hazard == 3 and hw.modifiers == terms.mods, "the run starts with those terms")
 	ok(hw.window_left <= 540 * 30, "with at most nine minutes")
 	ok(hw.config().terms.hazard == 3, "and saves them with the run")
+	ok(String(_game.meta.daily.result) == "abandoned", "giving up the daily left on the home screen counts its try")
 
 	print("reset")
 	_game._quit_to_home()

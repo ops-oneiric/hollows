@@ -51,7 +51,12 @@ static func fresh() -> Dictionary:
 		"upgrades": _strings(data().startUpgrades),
 		"amber_next": 0,
 		"rigs": ["prospector"], "feats": [], "rig": "prospector",
+		"daily": fresh_daily(),
 	}
+
+
+static func fresh_daily() -> Dictionary:
+	return {"day": "", "banked": 0, "result": "", "streak": 0, "best_streak": 0}
 
 
 ## Reads saved meta, filling in what an older save did not have.
@@ -93,7 +98,117 @@ static func read(raw: Variant) -> Dictionary:
 	if raw.get("workshop") is Dictionary:
 		for item: Dictionary in data().workshop:
 			m.workshop[item.id] = clampi(int(raw.workshop.get(item.id, 0)), 0, item.tiers.size())
+	var d: Variant = raw.get("daily")
+	if d is Dictionary and _is_day(String(d.get("day", ""))):
+		m.daily.day = String(d.day)
+		m.daily.banked = maxi(0, int(d.get("banked", 0)))
+		var res := String(d.get("result", ""))
+		m.daily.result = res if res in DAILY_RESULTS else "flying"
+		m.daily.streak = clampi(int(d.get("streak", 0)), 0, 100000)
+		m.daily.best_streak = clampi(int(d.get("best_streak", 0)), m.daily.streak, 100000)
 	return m
+
+
+# ---------------------------------------------------------------- daily rock
+
+## The daily rock is the same for everyone on a calendar date: the rock type
+## turns over each day through all five, and the rig, the seed and one
+## modifier follow from the date. Everyone flies it with the same kit.
+const DAILY_TYPES: Array[String] = ["iron", "ice", "lava", "hollow", "hive"]
+const DAILY_HAZARD := 2
+const DAILY_RESULTS: Array[String] = ["flying", "lifted", "ejected", "stranded", "abandoned"]
+
+
+static func _is_day(day: String) -> bool:
+	var re := RegEx.new()
+	re.compile("^\\d{4}-\\d{2}-\\d{2}$")
+	return re.search(day) != null
+
+
+## Today's date on this phone, as YYYY-MM-DD.
+static func today() -> String:
+	return Time.get_date_string_from_system(false)
+
+
+## Days since 1970-01-01 for a YYYY-MM-DD date.
+static func day_number(day: String) -> int:
+	return int(Time.get_unix_time_from_datetime_string(day)) / 86400
+
+
+static func day_before(day: String) -> String:
+	return Time.get_date_string_from_unix_time((day_number(day) - 1) * 86400)
+
+
+## A well-stirred number from an integer, the same on every device.
+static func _mix(x: int) -> int:
+	x = (x ^ (x >> 30)) * -4658895280553007687
+	x = (x ^ (x >> 27)) * -7723592293110705685
+	x = x ^ (x >> 31)
+	return x & 0x7fffffffffffffff
+
+
+## The daily rock for a date: {day, asteroid, seed, rig, hazard, mods}.
+static func daily_for(day: String) -> Dictionary:
+	Content.ensure()
+	var n := day_number(day)
+	var rigs: Array[String] = []
+	for r in Content.rigs:
+		rigs.append(r.id)
+	var mods: Array[String] = []
+	for m: Dictionary in Content.modifiers:
+		mods.append(String(m.id))
+	return {
+		"day": day,
+		"asteroid": DAILY_TYPES[posmod(n, DAILY_TYPES.size())],
+		"seed": _mix(n * 7919 + 17) % 2147483647,
+		# Steps one along each day, and skips one each lap of the rocks, so
+		# a rock does not keep meeting the same rig.
+		"rig": rigs[posmod(n + n / DAILY_TYPES.size(), rigs.size())],
+		"hazard": DAILY_HAZARD,
+		"mods": [mods[_mix(n * 31 + 5) % mods.size()]],
+	}
+
+
+## The kit everyone flies the daily with: every device, the starting upgrade
+## pool, no workshop tiers and no contract amber.
+static func daily_loadout() -> Dictionary:
+	Content.ensure()
+	var devices: Array[String] = []
+	for d in Content.devices:
+		devices.append(d.id)
+	return {"devices": devices, "upgrades": _strings(data().startUpgrades)}
+
+
+## True while today's daily has not been tried.
+static func daily_open(m: Dictionary, day: String) -> bool:
+	return String(m.daily.day) != day
+
+
+## The streak as it stands today: days in a row ending today or yesterday.
+static func daily_streak(m: Dictionary, day: String) -> int:
+	var last := String(m.daily.day)
+	if last == day or last == day_before(day):
+		return int(m.daily.streak)
+	return 0
+
+
+## Takes today's one try. The streak grows if yesterday's was taken too.
+static func daily_begin(m: Dictionary, day: String) -> void:
+	if not daily_open(m, day):
+		return
+	var streak := int(m.daily.streak) + 1 if String(m.daily.day) == day_before(day) else 1
+	m.daily = {
+		"day": day, "banked": 0, "result": "flying", "streak": streak,
+		"best_streak": maxi(int(m.daily.best_streak), streak),
+	}
+
+
+## Records how today's try ended.
+static func daily_end(m: Dictionary, day: String, banked: int, result: String) -> void:
+	if String(m.daily.day) != day:
+		return
+	m.daily.banked = banked
+	m.daily.result = result if result in DAILY_RESULTS else "flying"
 
 
 ## What the next run starts with, for World.new.

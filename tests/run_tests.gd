@@ -590,6 +590,50 @@ func test_a_loadout_limits_devices_and_adds_the_workshop_bonuses() -> void:
 			ok(id != "wide_arc" and id != "sticky_foam", "no coil or foam upgrade offered (%s)" % id)
 
 
+func test_the_daily_rock_is_the_same_all_day_and_turns_over_daily() -> void:
+	var a := Progress.daily_for("2026-12-21")
+	eq(a, Progress.daily_for("2026-12-21"), "the same date gives the same daily")
+	var types := {}
+	var rigs := {}
+	var seeds := {}
+	var day := "2026-12-21"
+	for i in 20:
+		var d := Progress.daily_for(day)
+		types[d.asteroid] = true
+		rigs[d.rig] = true
+		seeds[d.seed] = true
+		ok(d.mods.size() == 1 and int(d.hazard) == Progress.DAILY_HAZARD, "one modifier at the daily hazard")
+		var w := World.new(int(d.seed), String(d.asteroid), String(d.rig), Progress.daily_loadout(), {"hazard": d.hazard, "mods": d.mods})
+		ok(w.modifiers == d.mods and w.rig_id == d.rig and w.can_use("coil"), "a world builds from it, with every device")
+		day = Time.get_date_string_from_unix_time((Progress.day_number(day) + 1) * 86400)
+	eq(types.size(), 5, "twenty days visit every rock")
+	eq(rigs.size(), Content.rigs.size(), "and every rig")
+	eq(seeds.size(), 20, "and no seed repeats")
+	eq(Progress.day_before("2027-01-01"), "2026-12-31", "the day before New Year")
+
+
+func test_the_daily_takes_one_try_and_counts_a_streak() -> void:
+	var m := Progress.fresh()
+	ok(Progress.daily_open(m, "2026-12-20"), "a new player has the daily open")
+	Progress.daily_begin(m, "2026-12-20")
+	ok(not Progress.daily_open(m, "2026-12-20"), "starting it takes the day's try")
+	eq(int(m.daily.streak), 1, "a first day is a streak of one")
+	Progress.daily_end(m, "2026-12-20", 120, "lifted")
+	eq([int(m.daily.banked), String(m.daily.result)], [120, "lifted"], "the try's end is recorded")
+	Progress.daily_begin(m, "2026-12-20")
+	eq(int(m.daily.banked), 120, "starting again the same day changes nothing")
+	Progress.daily_begin(m, "2026-12-21")
+	eq(int(m.daily.streak), 2, "the next day grows the streak")
+	eq(Progress.daily_streak(m, "2026-12-22"), 2, "and it still stands the day after")
+	eq(Progress.daily_streak(m, "2026-12-23"), 0, "but not once a day is missed")
+	Progress.daily_begin(m, "2026-12-23")
+	eq([int(m.daily.streak), int(m.daily.best_streak)], [1, 2], "a missed day starts again at one; the best is kept")
+	var back := Progress.read(JSON.parse_string(JSON.stringify(m)))
+	eq(back.daily, m.daily, "the daily survives a save")
+	var bad := Progress.read({"daily": {"day": "yesterday", "streak": 99}})
+	eq(bad.daily, Progress.fresh_daily(), "a daily with a broken date is dropped")
+
+
 func test_banked_ore_buys_unlocks_and_workshop_tiers() -> void:
 	var m := Progress.fresh()
 	eq(m.devices, ["sentry", "door", "charge"], "starts with the three devices")

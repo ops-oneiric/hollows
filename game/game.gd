@@ -53,6 +53,8 @@ var settings := {"sound": true, "haptics": true, "loupe": true, "sticky": false,
 var hints := {}
 ## Set from Help: the next drop is the guided one again.
 var _guide_again := false
+## The date of the daily rock this run is, or "" for an ordinary drop.
+var _daily := ""
 
 ## "home", "play" or "over".
 var screen := "home"
@@ -199,6 +201,7 @@ func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary 
 	# The guided drop flies the Prospector, whose sentry the steps name.
 	var guided := int(meta.runs) == 0 or _guide_again
 	_guide_again = false
+	_daily = ""
 	var rig := String(meta.rig) if meta.rigs.has(meta.rig) and not guided else "prospector"
 	world = World.new(randi() if seed_value < 0 else seed_value, asteroid, rig, Progress.loadout(meta), terms)
 	# Contract amber is spent by loading it into this run.
@@ -333,7 +336,7 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 ## One rock on the drop card: its outline, name, nests and richness on one
 ## line, a few words (and any hazard modifiers) under it. The row grows to
 ## fit what it holds, and long words end in an ellipsis rather than spill.
-func _rock_row(offer: Dictionary, terms: Dictionary) -> Control:
+func _rock_row(offer: Dictionary, terms: Dictionary, on_press: Callable = Callable()) -> Control:
 	var def := Content.rock(offer.asteroid, terms.mods)
 	var rock := Gen.generate(int(offer.seed), def)
 	var row := PanelContainer.new()
@@ -345,7 +348,10 @@ func _rock_row(offer: Dictionary, terms: Dictionary) -> Control:
 	_style_button(b, PANEL_2, TEXT, 3, 16)
 	b.pressed.connect(func() -> void:
 		sound.cue("beep")
-		_start_drop(int(offer.seed), String(offer.asteroid), terms))
+		if on_press.is_valid():
+			on_press.call()
+		else:
+			_start_drop(int(offer.seed), String(offer.asteroid), terms))
 	row.add_child(b)
 	var pad := MarginContainer.new()
 	for side: String in ["left", "right"]:
@@ -406,14 +412,44 @@ static func _ignore_mouse(node: Control) -> void:
 
 ## Starts the chosen drop. A run left on the home screen is given up only now.
 func _start_drop(seed_value: int, asteroid: String, terms: Dictionary = {}) -> void:
-	if _saved_run != null and not _fresh:
-		RunLog.save(RunLog.abandoned(_saved_run))
-	_saved_run = null
+	_give_up_saved()
 	new_run(seed_value, asteroid, terms)
+
+
+## Gives up the run left on the home screen, if any. A daily left that way
+## counts as tried.
+func _give_up_saved() -> void:
+	if _saved_run == null:
+		return
+	if not _fresh:
+		RunLog.save(RunLog.abandoned(_saved_run))
+	var day := String(_saved_run.get("daily", ""))
+	if day != "":
+		Progress.daily_end(meta, day, 0, "abandoned")
+	_saved_run = null
+
+
+## Drops on today's daily rock: its one try is taken the moment it starts.
+func _start_daily() -> void:
+	var day := Progress.today()
+	if not Progress.daily_open(meta, day):
+		return
+	_give_up_saved()
+	var d := Progress.daily_for(day)
+	Progress.daily_begin(meta, day)
+	world = World.new(int(d.seed), String(d.asteroid), String(d.rig), Progress.daily_loadout(),
+		{"hazard": int(d.hazard), "mods": d.mods})
+	_amber_brought = 0
+	contracts.clear()
+	_contracts_met = {}
+	_daily = day
+	_begin(false)
+	_save()
 
 
 func _resume(saved: Dictionary) -> void:
 	world = World.replay(saved.cfg, saved.log, int(saved.tick))
+	_daily = String(saved.get("daily", ""))
 	contracts = []
 	for id: Variant in saved.get("contracts", []):
 		if not Contracts.find(String(id)).is_empty():
@@ -453,7 +489,7 @@ func current_run() -> Variant:
 	if screen != "play" or world.phase == "over":
 		return null
 	return {"cfg": world.config(), "log": world.history, "tick": world.tick,
-		"contracts": contracts, "met": _contracts_met.keys()}
+		"contracts": contracts, "met": _contracts_met.keys(), "daily": _daily}
 
 
 func _cmd(c: Dictionary) -> void:
@@ -593,6 +629,8 @@ func _finish() -> void:
 	voice.stop()
 	_news = Progress.bank_run(meta, w.banked, w.result, w.hazard, w.core_cleared(),
 		{"dug": w.stat_dug, "waves": w.stat_waves, "woken": w.waves_woken})
+	if _daily != "":
+		Progress.daily_end(meta, _daily, w.banked, w.result)
 	_check_contracts(false)
 	_paid = Progress.pay_contracts(meta, contracts.filter(func(id: String) -> bool: return _contracts_met.has(id)))
 	_saved_run = null
@@ -1641,6 +1679,13 @@ func _show_home() -> void:
 		buttons.add_child(start)
 	if int(meta.runs) > 0:
 		buttons.add_child(_workshop_button())
+		var today := Progress.today()
+		var daily := _big_button("Daily rock" if Progress.daily_open(meta, today) else "Daily rock  ·  done", true)
+		daily.set_meta("daily", true)
+		daily.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_show_daily())
+		buttons.add_child(daily)
 	var runs := int(meta.runs)
 	_home_art.kind = String(meta.rig)
 	var fine := "Prototype build. %s rig." % Content.rig(String(meta.rig)).name
@@ -1734,6 +1779,9 @@ func _show_help() -> void:
 	var sections := [
 		["The job", [
 			"Dig ore out of the asteroid and [color=#ffd23f]lift off[/color] with it before the window closes. Ore counts once a hauler carries it into the rig's hold.",
+		]],
+		["The daily rock", [
+			"Each day brings one rock, rig and twist, the same for everyone, flown with every device and no workshop parts. You get one try; the ore banks as usual. Fly it on days in a row to build a streak.",
 		]],
 		["Digging", [
 			"[color=#ffd23f]Drag[/color] from the shaft or any tunnel to plan a tunnel. The drill bot digs it, and the hauler fetches the ore behind it.",
@@ -2142,6 +2190,9 @@ func _show_results() -> void:
 	_card.add_child(score)
 	_tally(score, w.banked, clampf(0.6 + w.banked / 150.0, 0.6, 1.8), "ding")
 	_card.add_child(_icons("{ore} banked", 14, DIM))
+	if _daily != "":
+		var streak := Progress.daily_streak(meta, Progress.today())
+		_card.add_child(_centered("Daily rock done  ·  %d-day streak" % streak if streak > 1 else "Daily rock done", 14, CYAN))
 	if not contracts.is_empty():
 		_card.add_child(_label("Contracts", 13, DIM))
 		for id in contracts:
@@ -2202,6 +2253,55 @@ func _show_results() -> void:
 
 
 # ------------------------------------------------------------------- workshop
+
+## Today's daily rock: the same rock, rig and twist for everyone, one try,
+## and a streak for days in a row.
+func _show_daily() -> void:
+	var day := Progress.today()
+	var d := Progress.daily_for(day)
+	var open := Progress.daily_open(meta, day)
+	_open_overlay("daily")
+	_card.add_child(_centered("Daily rock", 28, YELLOW))
+	_card.add_child(_centered("The same for everyone today. One try.", 13, DIM))
+	var terms := {"hazard": int(d.hazard), "mods": d.mods}
+	_card.add_child(_rock_row({"asteroid": d.asteroid, "seed": d.seed, "pool": d.mods}, terms, _start_daily if open else _show_daily))
+	var rig := Content.rig(String(d.rig))
+	var rig_row := _row(8)
+	rig_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	rig_row.add_child(Widgets.RigIcon.new(rig.id, 30.0))
+	rig_row.add_child(_label("%s rig" % rig.name, 16, TEXT))
+	_card.add_child(rig_row)
+	var kit := _centered("Hazard %d. Every device, no workshop parts. %s." % [int(d.hazard), rig.strength], 12, DIM)
+	_card.add_child(kit)
+	var streak := Progress.daily_streak(meta, day)
+	var best := int(meta.daily.best_streak)
+	_card.add_child(_centered("Streak: %d %s  ·  best %d" % [streak, "day" if streak == 1 else "days", best], 14, CYAN))
+	if open:
+		var go := _big_button("Drop on it")
+		go.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_start_daily())
+		_card.add_child(go)
+		if _saved_run != null:
+			_card.add_child(_centered("Dropping gives up the run you left.", 13, RED))
+	else:
+		var how := {"lifted": "Lifted off with", "ejected": "Ejected with", "stranded": "Window closed with",
+			"abandoned": "Given up with", "flying": "Still on the rock with"}
+		_card.add_child(_icons("%s {ore}%d" % [how.get(String(meta.daily.result), "Done with"), int(meta.daily.banked)], 16, TEXT))
+		var left := _until_tomorrow()
+		_card.add_child(_centered("A new rock in %d h %02d min." % [left / 3600, (left % 3600) / 60], 13, DIM))
+	var back := _big_button("Back", true)
+	back.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_home())
+	_card.add_child(back)
+
+
+## Seconds to local midnight.
+static func _until_tomorrow() -> int:
+	var t := Time.get_time_dict_from_system()
+	return 86400 - (int(t.hour) * 3600 + int(t.minute) * 60 + int(t.second))
+
 
 func _workshop_button() -> Button:
 	var sale := Progress.for_sale(meta)
