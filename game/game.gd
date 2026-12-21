@@ -219,20 +219,27 @@ func drop_types() -> Array[String]:
 	return out
 
 
-## Three rocks in range, each a type, a seed and two modifiers it would carry
-## at a hazard level that has them. Not all of one type once there is more
-## than one type to pick from.
+## One rock of each type the player has opened, each with its own seed and
+## two modifiers it would carry at a hazard level that has them. Fresh every
+## time the drop opens; switching hazard or rig keeps them.
 func drop_offers() -> Array[Dictionary]:
-	var types := drop_types()
 	var out: Array[Dictionary] = []
-	for i in 3:
+	for type in drop_types():
 		var pool: Array = Content.modifiers.map(func(m: Dictionary) -> String: return String(m.id))
 		var a: String = pool.pop_at(randi() % pool.size())
 		var b: String = pool.pop_at(randi() % pool.size())
-		out.append({"asteroid": types[randi() % types.size()], "seed": randi(), "pool": [a, b]})
-	if types.size() > 1 and out[0].asteroid == out[1].asteroid and out[1].asteroid == out[2].asteroid:
-		out[randi() % 3].asteroid = types[(types.find(out[0].asteroid) + 1) % types.size()]
+		out.append({"asteroid": type, "seed": randi(), "pool": [a, b]})
 	return out
+
+
+## A few words for each rock on the drop card.
+const ROCK_TAGS := {
+	"iron": "Balanced. Learn here.",
+	"ice": "Fast digging. Idle tunnels refreeze.",
+	"hollow": "Caverns link every nest.",
+	"hive": "One giant nest, five stages.",
+	"lava": "Pockets flood the tunnels below.",
+}
 
 
 ## The terms an offer would be dropped on at a hazard level.
@@ -253,8 +260,6 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 	var level := int(meta.level)
 	_open_overlay("drop")
 	_card.add_child(_centered("Pick a rock", 28, YELLOW))
-	var window := int(Content.hazard(level).get("windowSeconds", 600)) / 60
-	_card.add_child(_centered("Three in range. Each one stays for %s minutes." % ("ten" if window == 10 else str(window)), 13, DIM))
 	# The hazard picker. Levels not yet open show what opens them.
 	var levels := _row(6)
 	levels.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -303,71 +308,89 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		lines.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_card.add_child(lines)
 	for offer in offers:
-		var terms := offer_terms(offer, level)
-		var def := Content.rock(offer.asteroid, terms.mods)
-		var rock := Gen.generate(int(offer.seed), def)
-		var b := Button.new()
-		b.custom_minimum_size.y = 104 if terms.mods.is_empty() else 122
-		b.set_meta("offer", offer)
-		b.set_meta("terms", terms)
-		_style_button(b, PANEL_2, TEXT, 3, 16)
-		var inside := _row(12)
-		inside.set_anchors_preset(Control.PRESET_FULL_RECT)
-		inside.offset_left = 12
-		inside.offset_right = -12
-		inside.offset_top = 8
-		inside.offset_bottom = -12
-		inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(inside)
-		inside.add_child(Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 60.0))
-		var words := _stack(2)
-		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		words.alignment = BoxContainer.ALIGNMENT_CENTER
-		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inside.add_child(words)
-		words.add_child(_label(def.name, 19, YELLOW))
-		var twist := _label(def.twist, 13, TEXT)
-		twist.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		twist.custom_minimum_size.x = 160
-		words.add_child(twist)
-		var nests := "One giant nest, %d stages" % def.stages if def.stages > 1 else "%d nests and a core" % def.nests
-		words.add_child(_label(nests, 13, CYAN))
-		if not terms.mods.is_empty():
-			var names: Array[String] = []
-			for m: String in terms.mods:
-				names.append(String(Content.modifier(m).name))
-			words.add_child(_label(" + ".join(names), 13, ORANGE))
-		# How rich it is, as one to three gems with the word under them, so
-		# three of the same rock still read apart at a glance.
-		var gems := 1 if rock.ore_value < def.ore_hint[0] else (3 if rock.ore_value >= def.ore_hint[1] else 2)
-		var richness := _stack(2)
-		richness.alignment = BoxContainer.ALIGNMENT_CENTER
-		richness.custom_minimum_size.x = 68
-		var gem_row := _row(1)
-		gem_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		for g in 3:
-			var gem := Widgets.Icon.new("ore", 22.0)
-			gem.modulate = Color.WHITE if g < gems else Color(1, 1, 1, 0.22)
-			gem_row.add_child(gem)
-		richness.add_child(gem_row)
-		var rich_word := _label(["Lean", "Fair", "Rich"][gems - 1], 13, TEXT if gems > 1 else DIM)
-		rich_word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		richness.add_child(rich_word)
-		richness.set_meta("richness", gems)
-		inside.add_child(richness)
-		for child in [inside, words, richness]:
-			for c in child.get_children():
-				if c is Control:
-					c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.pressed.connect(func() -> void:
-			sound.cue("beep")
-			_start_drop(int(offer.seed), String(offer.asteroid), terms))
-		_card.add_child(b)
+		_card.add_child(_rock_row(offer, offer_terms(offer, level)))
+	var closed := DROP_TYPES.size() - offers.size()
+	if closed > 0:
+		_card.add_child(_centered("%d more %s in the workshop." % [closed, "rock" if closed == 1 else "rocks"], 13, DIM))
 	var back := _big_button("Back", true)
 	back.pressed.connect(func() -> void:
 		sound.cue("beep")
 		_show_home())
 	_card.add_child(back)
+
+
+## One rock on the drop card: its outline, name, nests and richness on one
+## line, a few words (and any hazard modifiers) under it. The row grows to
+## fit what it holds, and long words end in an ellipsis rather than spill.
+func _rock_row(offer: Dictionary, terms: Dictionary) -> Control:
+	var def := Content.rock(offer.asteroid, terms.mods)
+	var rock := Gen.generate(int(offer.seed), def)
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var b := Button.new()
+	b.set_meta("offer", offer)
+	b.set_meta("terms", terms)
+	_style_button(b, PANEL_2, TEXT, 3, 16)
+	b.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_start_drop(int(offer.seed), String(offer.asteroid), terms))
+	row.add_child(b)
+	var pad := MarginContainer.new()
+	for side: String in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, 12)
+	pad.add_theme_constant_override("margin_top", 8)
+	pad.add_theme_constant_override("margin_bottom", 11)
+	row.add_child(pad)
+	var inside := _row(12)
+	pad.add_child(inside)
+	inside.add_child(Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 38.0))
+	var words := _stack(1)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	inside.add_child(words)
+	# Name, nests, then richness at the right as one to three gems.
+	var head := _row(8)
+	words.add_child(head)
+	head.add_child(_label(def.name, 18, YELLOW))
+	var nests := _row(2)
+	nests.add_child(Widgets.Icon.new("nest", 18.0))
+	nests.add_child(_label("%d" % (1 if def.stages > 1 else def.nests), 15, CYAN))
+	head.add_child(nests)
+	var space := Control.new()
+	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(space)
+	var gems := 1 if rock.ore_value < def.ore_hint[0] else (3 if rock.ore_value >= def.ore_hint[1] else 2)
+	var gem_row := _row(0)
+	gem_row.set_meta("richness", gems)
+	gem_row.tooltip_text = ["Lean", "Fair", "Rich"][gems - 1]
+	for g in 3:
+		var gem := Widgets.Icon.new("ore", 18.0)
+		gem.modulate = Color.WHITE if g < gems else Color(1, 1, 1, 0.2)
+		gem_row.add_child(gem)
+	head.add_child(gem_row)
+	var tag := _label(String(ROCK_TAGS.get(def.id, "")), 13, TEXT)
+	tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tag.custom_minimum_size.x = 40
+	words.add_child(tag)
+	if not terms.mods.is_empty():
+		var names: Array[String] = []
+		for m: String in terms.mods:
+			names.append(String(Content.modifier(m).name))
+		var mods := _label("+ " + " + ".join(names), 13, ORANGE)
+		mods.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		mods.custom_minimum_size.x = 40
+		words.add_child(mods)
+	_ignore_mouse(pad)
+	return row
+
+
+## Lets touches through a node and everything in it, to a button beneath.
+static func _ignore_mouse(node: Control) -> void:
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children():
+		if child is Control:
+			_ignore_mouse(child)
 
 
 ## Starts the chosen drop. A run left on the home screen is given up only now.

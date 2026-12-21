@@ -111,6 +111,16 @@ func _tile(tile: int) -> Vector2:
 	return b.global_position + px / b.dpr
 
 
+func _find_label_in(node: Node, start: String) -> Label:
+	for child in node.get_children():
+		if child is Label and String(child.text).contains(start):
+			return child
+		var deeper := _find_label_in(child, start)
+		if deeper != null:
+			return deeper
+	return null
+
+
 func _find_richness(node: Node) -> Node:
 	for child in node.get_children():
 		if child.has_meta("richness"):
@@ -528,7 +538,8 @@ func _run() -> void:
 		var kinds := {}
 		for ob in offers:
 			kinds[ob.get_meta("offer").asteroid] = true
-		ok(offers.size() == 3 and kinds.size() >= 2, "Drop again offers three rocks, not all one type")
+		ok(offers.size() == _game.drop_types().size() and kinds.size() == offers.size() and offers.size() >= 2,
+			"Drop again offers each open rock once (%d)" % offers.size())
 		var other: Button = null
 		for ob in offers:
 			if ob.get_meta("offer").asteroid != "iron" and other == null:
@@ -600,14 +611,18 @@ func _run() -> void:
 	var picks: Array[Button] = []
 	_offers(_game._card, picks)
 	var terms: Dictionary = picks[0].get_meta("terms") if not picks.is_empty() else {}
-	ok(picks.size() == 3 and int(terms.get("hazard", 0)) == 3 and terms.mods.size() == 1, "each rock at hazard 3 carries one modifier")
+	ok(picks.size() >= 1 and int(terms.get("hazard", 0)) == 3 and terms.mods.size() == 1, "each rock at hazard 3 carries one modifier")
 	var mod_name := String(Content.modifier(terms.mods[0]).name) if not terms.is_empty() else "?"
-	ok(_find_label(picks[0], mod_name) != null, "and its card names it (%s)" % mod_name)
+	ok(not picks.is_empty() and _find_label_in(picks[0].get_parent(), mod_name) != null, "and its card names it (%s)" % mod_name)
 	var gems_ok := not picks.is_empty()
+	var fits := not picks.is_empty()
 	for pb in picks:
-		var holder := _find_richness(pb)
+		var holder := _find_richness(pb.get_parent())
+		var row: Control = pb.get_parent()
+		fits = fits and holder != null and row.get_global_rect().grow(0.5).encloses(holder.get_global_rect()) and _game._card_panel.get_global_rect().grow(0.5).encloses(row.get_global_rect())
 		gems_ok = gems_ok and holder != null and int(holder.get_meta("richness")) in [1, 2, 3]
 	ok(gems_ok, "every rock card shows its richness as one to three gems")
+	ok(fits, "and everything on it sits inside it, and inside the card")
 	if not picks.is_empty():
 		await _press(picks[0])
 	var hw = _game.world

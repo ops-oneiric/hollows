@@ -95,7 +95,7 @@ static func icon_texture(kind: String) -> Texture2D:
 
 
 ## A flat icon with the house outline: "hull", "ore", "amber", "power", "pause",
-## "gear", "help" or "dot".
+## "gear", "help", "nest" or "dot".
 class Icon extends Control:
 	var kind := "ore"
 
@@ -152,6 +152,16 @@ class Icon extends Control:
 				var px := int(size.y * 0.72)
 				var w := font.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 				draw_string(font, Vector2(c.x - w / 2.0, c.y + px * 0.36), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, px, INK)
+				return
+			"nest":
+				# A sleeping pod: a dark shell ringed with eggs, a pale heart.
+				var c := size / 2.0
+				draw_circle(c, size.x * 0.46, Color("#12332f"), true, -1.0, true)
+				draw_circle(c, size.x * 0.46, INK, false, maxf(1.5, 1.6 * k), true)
+				for j in 5:
+					var a := float(j) / 5.0 * TAU - PI / 2.0
+					draw_circle(c + Vector2(cos(a), sin(a)) * size.x * 0.27, size.x * 0.1, Color("#5ff0c0"), true, -1.0, true)
+				draw_circle(c, size.x * 0.13, Color("#b4ffe6"), true, -1.0, true)
 				return
 			"dot":
 				draw_circle(size / 2.0, size.x * 0.32, Color("#ff9a3c"))
