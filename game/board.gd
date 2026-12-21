@@ -85,6 +85,12 @@ var _gfx_seen := -1
 var _shake := Vector2.ZERO
 ## Less motion: the rock never shakes.
 var calm := false
+## A hold on a device that will remove it: {"tile", "frac"} while the finger
+## stays down, drawn as a ring filling round the device. Empty when none.
+var hold_ring := {}
+## A path, in tile centers, that a ghost finger traces over and over to show
+## how to draw a tunnel. Empty when there is nothing to show.
+var demo := PackedVector2Array()
 var _trails: Dictionary = {}
 var _poses: Array[Dictionary] = []
 var _route_until: Dictionary = {}
@@ -174,6 +180,8 @@ func reset() -> void:
 	cam = 0.0
 	_plan = {}
 	clip_contents = true
+	hold_ring = {}
+	demo = PackedVector2Array()
 
 
 func _process(dt: float) -> void:
@@ -1022,8 +1030,71 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 		var g := 0.08 + sin(t * 6.0) * 0.04
 		p.path(Pen.rrect(selected % W - g, selected / W - g, 1 + g * 2, 1 + g * 2, 0.25), Color.WHITE, 0.1, true)
 
+	# A hold that will remove a device: a red ring filling clockwise round it.
+	if not hold_ring.is_empty():
+		var hx := int(hold_ring.tile) % W + 0.5
+		var hy := int(hold_ring.tile) / W + 0.5
+		var frac := clampf(float(hold_ring.frac), 0.0, 1.0)
+		# Sized in screen points, so it reads on a zoomed-out rock too.
+		var pt := dpr / tile_px
+		var rr := maxf(0.95, 22.0 * pt)
+		p.alpha = 0.5
+		p.ring(hx, hy, rr, Color("#170d12"), 7.0 * pt)
+		p.alpha = 1.0
+		var arc := PackedVector2Array()
+		var steps := maxi(2, ceili(frac * 32.0))
+		for i in steps + 1:
+			var a := -PI / 2.0 + TAU * frac * i / steps
+			arc.append(Vector2(hx + cos(a) * rr, hy + sin(a) * rr))
+		p.path(arc, Color("#ff5a4d"), 5.0 * pt)
+
+	# The ghost finger: presses at the start, draws the path, lifts, rests.
+	if demo.size() >= 2:
+		var cycle := fmod(t, 2.6)
+		var length := 0.0
+		for i in demo.size() - 1:
+			length += demo[i].distance_to(demo[i + 1])
+		var go := clampf((cycle - 0.35) / 1.5, 0.0, 1.0)
+		go = go * go * (3.0 - 2.0 * go)
+		var fade := clampf((2.4 - cycle) / 0.4, 0.0, 1.0) * clampf(cycle / 0.25, 0.0, 1.0)
+		var walked := PackedVector2Array([demo[0]])
+		var left := go * length
+		var tip := demo[0]
+		for i in demo.size() - 1:
+			var step := demo[i].distance_to(demo[i + 1])
+			if left >= step:
+				left -= step
+				tip = demo[i + 1]
+				walked.append(tip)
+				continue
+			tip = demo[i].lerp(demo[i + 1], left / step)
+			walked.append(tip)
+			break
+		# Sized in screen points: the guided rock is shown whole, small.
+		var pt := dpr / tile_px
+		p.alpha = 0.8 * fade
+		if walked.size() >= 2:
+			p.segments(_pairs(walked), Color("#fff3ae"), 5.0 * pt)
+			for q in walked:
+				p.circle(q.x, q.y, 2.5 * pt, Color("#fff3ae"))
+		if cycle < 0.45:
+			p.alpha = (1.0 - cycle / 0.45) * fade
+			p.ring(demo[0].x, demo[0].y, (10.0 + cycle * 40.0) * pt, Color.WHITE, 3.0 * pt)
+		p.alpha = 0.9 * fade
+		p.blob(tip.x + 4.0 * pt, tip.y + 5.0 * pt, 13.0 * pt, Color("#f4efff"), 3.0 * pt)
+		p.alpha = 1.0
+
 	if with_labels:
 		fx.draw_labels(p, 11.0 * dpr)
+
+
+## A polyline as the start and end of each of its segments.
+static func _pairs(line: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in line.size() - 1:
+		out.append(line[i])
+		out.append(line[i + 1])
+	return out
 
 
 static func _dots(p: Pen, run: PackedVector2Array, gap: float, phase: float, r: float, color: Color) -> void:

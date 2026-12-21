@@ -220,6 +220,7 @@ func _run() -> void:
 		"it has settings and help buttons")
 	await _press(_find_meta(_game._home, "icon", "help"))
 	ok(_game._overlay_kind == "help" and _find_label(_game._card, "How to play") != null, "help opens the instructions")
+	ok(_find(_game._card, "Play the guided drop") != null, "and offers the guided drop again")
 	await _press(_find(_game._card, "Back"))
 	ok(_game._overlay_kind == "" and _game._home.visible, "Back returns home")
 	await _press(_find_meta(_game._home, "icon", "gear"))
@@ -250,6 +251,8 @@ func _run() -> void:
 		and not _game._device_buttons.coil.visible, "a new player's tray has the three starting devices")
 	var e: int = w.entrance
 	await _frames(3)
+	ok(_game.board.demo.size() >= 4 and _game.board.demo[0] == Vector2(e % C.W + 0.5, e / C.W + 0.5),
+		"the guided drop shows a ghost finger drawing from the shaft")
 
 	print("drawing")
 	var before := _planned()
@@ -257,6 +260,9 @@ func _run() -> void:
 	await _drag(line)
 	ok(_planned() >= before + 5, "dragging down from the shaft plans a tunnel (%d tiles)" % (_planned() - before))
 	ok(w.history.size() == 1 and w.history[0].c.k == "plan", "one stroke is one logged command")
+	await _frames(2)
+	ok(_game.board.demo.is_empty(), "and the ghost finger goes once a tunnel is planned")
+	ok(_game.hints.has("plan") and _game._toast_label.text.contains("Tap a dotted tile"), "the first plan brings a one-time tip on calling it off")
 
 	# Ore coming into the hold: the rig calls out, beak open, but a second
 	# load straight after does not set it off again.
@@ -332,10 +338,16 @@ func _run() -> void:
 
 	var used: int = w.power_used()
 	_button(_tile(b), true)
-	await _wait(0.7)
+	await _wait(0.4)
+	ok(not _game.board.hold_ring.is_empty() and w.device_at[b] >= 0, "holding a device fills a ring round it first")
 	_button(_tile(b), false)
 	await _frames()
-	ok(w.device_at[b] < 0 and w.power_used() < used, "a long press removes a device and refunds its power")
+	ok(w.device_at[b] >= 0 and _game.board.hold_ring.is_empty(), "letting go early keeps it")
+	_button(_tile(b), true)
+	await _wait(1.0)
+	_button(_tile(b), false)
+	await _frames()
+	ok(w.device_at[b] < 0 and w.power_used() < used, "a full hold removes a device and refunds its power")
 
 	# Backfill: a long press on a bare tunnel queues a fill; a tap calls it off.
 	_button(_tile(b), true)

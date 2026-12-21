@@ -37,6 +37,10 @@ const FAMILY_COLORS := {
 const MAX_WIDTH := 640.0
 const LIFT_HOLD := 0.65
 const LONG_PRESS := 0.45
+## A device comes off only after a deliberate hold: a ring fills round it
+## from HOLD_SHOW on, and it goes at REMOVE_HOLD.
+const HOLD_SHOW := 0.15
+const REMOVE_HOLD := 0.8
 
 var world: World
 var board: Board
@@ -45,6 +49,10 @@ var voice := Voice.new()
 var haptics := Haptics.new()
 var meta := Progress.fresh()
 var settings := {"sound": true, "haptics": true, "loupe": true, "sticky": false, "calm": false}
+## One-time tips already shown, by key, so each appears once per save.
+var hints := {}
+## Set from Help: the next drop is the guided one again.
+var _guide_again := false
 
 ## "home", "play" or "over".
 var screen := "home"
@@ -188,17 +196,20 @@ func _notification(what: int) -> void:
 # ------------------------------------------------------------------ run state
 
 func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary = {}) -> void:
-	var rig := String(meta.rig) if meta.rigs.has(meta.rig) else "prospector"
+	# The guided drop flies the Prospector, whose sentry the steps name.
+	var guided := int(meta.runs) == 0 or _guide_again
+	_guide_again = false
+	var rig := String(meta.rig) if meta.rigs.has(meta.rig) and not guided else "prospector"
 	world = World.new(randi() if seed_value < 0 else seed_value, asteroid, rig, Progress.loadout(meta), terms)
 	# Contract amber is spent by loading it into this run.
 	_amber_brought = int(meta.amber_next)
 	meta.amber_next = 0
 	# The guided first drop has no contracts.
 	contracts.clear()
-	if int(meta.runs) > 0:
+	if not guided:
 		contracts = Progress.pick_contracts(meta, asteroid)
 	_contracts_met = {}
-	_begin(int(meta.runs) == 0)
+	_begin(guided)
 	_save()
 	if not contracts.is_empty():
 		_show_contracts()
@@ -460,6 +471,11 @@ func _load() -> void:
 	meta = Progress.read(data.get("meta"))
 	for k: String in settings:
 		settings[k] = bool(data.get("settings", {}).get(k, settings[k]))
+	var seen: Variant = data.get("hints")
+	if seen is Array:
+		for key: Variant in seen:
+			if key is String:
+				hints[key] = true
 	var run: Variant = data.get("run")
 	if run is Dictionary and run.has("cfg") and run.has("log") and run.has("tick"):
 		_saved_run = run
@@ -469,7 +485,7 @@ func _save() -> void:
 	if _fresh:
 		return
 	# If it cannot be written, play on without saving.
-	Storage.write_save({"meta": meta, "settings": settings, "run": current_run()})
+	Storage.write_save({"meta": meta, "settings": settings, "run": current_run(), "hints": hints.keys()})
 
 
 # ----------------------------------------------------------------------- loop
@@ -516,8 +532,15 @@ func _process(dt: float) -> void:
 		if _now > _contract_check_at and w.phase == "play":
 			_contract_check_at = _now + 0.5
 			_check_contracts(true)
-		if _ptr != null and not _ptr.moved and not _ptr.fired and _now - float(_ptr.since) >= LONG_PRESS:
-			_long_press()
+		if _ptr != null and not _ptr.moved and not _ptr.fired:
+			_hold(_now - float(_ptr.since))
+		# The guided drop's first step: a ghost finger draws from the shaft
+		# until the player's own finger touches down or a tunnel is planned.
+		var show_demo := voice.step == 0 and _ptr == null and w.plan.is_empty() and _overlay_kind == ""
+		if show_demo and board.demo.is_empty():
+			board.demo = _demo_path(w)
+		elif not show_demo and not board.demo.is_empty():
+			board.demo = PackedVector2Array()
 	elif screen == "over":
 		if _results_due and board.flight_done():
 			_results_due = false
@@ -771,10 +794,18 @@ func _set_action(id: String, text: String, fill: float, lit: bool = false, alpha
 		label.add_theme_color_override("font_color", INK if lit else TEXT)
 
 
-func _toast_say(text: String) -> void:
+func _toast_say(text: String, secs: float = 1.4) -> void:
 	_toast_label.text = text
 	_toast.reset_size()
-	_toast_until = _now + 1.4
+	_toast_until = _now + secs
+
+
+## A tip shown once per save, the first time it is useful.
+func _hint(key: String, text: String) -> void:
+	if hints.has(key):
+		return
+	hints[key] = true
+	_toast_say(text, 3.5)
 
 
 # ---------------------------------------------------------------- building ui
@@ -1308,6 +1339,7 @@ func _pointer_move(at: Vector2) -> void:
 	var ptr: Dictionary = _ptr
 	if not ptr.moved and at.distance_to(ptr.at) > 7.0:
 		ptr.moved = true
+		board.hold_ring = {}
 		if not ptr.fired:
 			_start_stroke(ptr)
 	if ptr.moved and not ptr.dead and not ptr.fired:
@@ -1327,6 +1359,7 @@ func _pointer_up(cancelled: bool) -> void:
 	var drawn := board.stroke
 	board.stroke = []
 	board.loupe = null
+	board.hold_ring = {}
 	if cancelled or ptr.fired:
 		return
 	if ptr.moved:
@@ -1334,6 +1367,8 @@ func _pointer_up(cancelled: bool) -> void:
 			_cmd({"k": "plan", "tiles": drawn})
 			board.selected = -1
 			board.armed = ""
+			if not world.plan.is_empty():
+				_hint("plan", "Tap a dotted tile to call it off")
 	else:
 		_tap(ptr.at)
 
@@ -1410,6 +1445,8 @@ func _tap(at: Vector2) -> void:
 			_cmd({"k": "place", "tile": tile, "dev": dev})
 			board.armed = ""
 			board.selected = -1
+			if world.device_at[tile] >= 0:
+				_hint("device", "Hold a device to take it back, power and all")
 		else:
 			var p := board.to_tile(at)
 			var why := "Needs an open tunnel"
@@ -1430,15 +1467,41 @@ func _tap(at: Vector2) -> void:
 	board.selected = open if open >= 0 and open != board.selected else -1
 
 
-func _long_press() -> void:
+## The ghost finger's path: down from the shaft through rock, then aside.
+static func _demo_path(w: World) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var at := w.entrance
+	out.append(Vector2(at % C.W + 0.5, at / C.W + 0.5))
+	for d: int in [2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1]:
+		var next := C.nb(at, d)
+		if next < 0 or w.tiles[next] == C.VOID:
+			break
+		at = next
+		out.append(Vector2(at % C.W + 0.5, at / C.W + 0.5))
+	return out
+
+
+## A finger held still. On a device, a ring fills round it and the device
+## comes off once it is full; let go early and nothing happens. Elsewhere, a
+## long press asks the drill to backfill the tunnel.
+func _hold(held: float) -> void:
 	var w := world
 	var device := _snap(_ptr.at, 1.1, func(t: int) -> bool: return w.device_at[t] >= 0)
 	if device < 0:
-		_long_press_fill()
+		board.hold_ring = {}
+		if held >= LONG_PRESS:
+			_long_press_fill()
+		return
+	if held < HOLD_SHOW:
+		return
+	if held < REMOVE_HOLD:
+		board.hold_ring = {"tile": device, "frac": (held - HOLD_SHOW) / (REMOVE_HOLD - HOLD_SHOW)}
 		return
 	_ptr.fired = true
+	board.hold_ring = {}
 	_cmd({"k": "remove", "tile": device})
 	board.selected = -1
+	haptics.pulse(30, 0.6)
 	_toast_say("Removed. Power refunded")
 
 
@@ -1720,6 +1783,12 @@ func _show_help() -> void:
 		row.add_child(about)
 		body.add_child(row)
 	_drag_scroll(scroll, body)
+	var guide := _big_button("Play the guided drop", true)
+	guide.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_guide_again = true
+		_start_drop(-1, "iron"))
+	_card.add_child(guide)
 	var back := _big_button("Back", true)
 	back.pressed.connect(func() -> void:
 		sound.cue("beep")

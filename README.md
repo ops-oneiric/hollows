@@ -88,7 +88,7 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Upgrades | All 40, four of them relics; a new player's pool holds 13, and contracts add the rest | Icons per upgrade (each card shows its family's color) |
 | Meta | Ore to spend, the device, asteroid, rig, hazard and upgrade-pool unlock tracks, rig feats, the workshop (hull, power, starting amber), hazard levels 1 to 5, contracts (28 templates from six clients), banked total and best haul | Daily asteroid, the $4.99 unlock and the looks store |
 | Audio and touch | A dozen synthesized cues, each with a visual twin, and the rig's calls as ore comes in; haptics for drilling, a nest waking, a device under attack, hull damage and the last minute | Real sound, music |
-| First run | The five guided prompts | |
+| First run | The five guided prompts, with a ghost finger drawing the first tunnel; one-time tips; the guided drop replayable from Help | |
 | Playtesting | Every run recorded for replay; the Gate 1 report | Sending runs from inside the game |
 | Platform | iPhone (checked on an iPhone 17 Pro Max), the iOS simulator and desktop; the layout keeps clear of notches, the Dynamic Island and the home indicator | iPad checked on a device, iPad landscape, Game Center, iCloud, the purchase |
 
@@ -113,6 +113,7 @@ These are decisions the document left open. Each is a starting point and easy to
 - **Sleepers cut off by a collapse dig back in.** A seismic charge buys time and moves the breach; it cannot seal a nest off for good.
 - **The core nest wakes last.** Thresholds wake the nearest sleeping nest to the drill; the core sleeps until the others have woken, or until the player digs into it.
 - **A seismic charge burns its power for good.** One power, single use, read literally. Otherwise charges are free and unlimited.
+- **Gestures taught in play.** On the guided drop a ghost finger presses on the shaft and draws a tunnel down and aside, over and over, until the player touches the board or plans a tunnel. The first plan ever drawn brings a tip that a tap on a dotted tile calls it off, and the first device placed one that holding a device takes it back. Each tip shows once per save. Removing a device by hold is deliberate: a red ring fills round it and it comes off only when the ring closes (0.8 s); letting go early keeps it. Help ends with **Play the guided drop**, which replays the guided Iron rock with the Prospector and no contracts. The finger and ring are sized in screen points, so they read on the guided drop's zoomed-out rock.
 - **Easy to read and to hit.** No text is smaller than 12 points, and secondary text is a lighter lilac for contrast. Every button is at least 44 points tall, the hazard picker included. Settings are switches whose knob and tick show the state, not just their colour, and each upgrade on the pick card names its family (DRILL, HAUL, DEFENSE, RIG, RELIC) beside its colour bar. Skip sits apart from Reroll and Take two, so a slip does not lose the pick.
 - **A magnifier, not an offset cursor.** While drawing by touch, a loupe above the finger shows the path tip. Taps stay where the finger is.
 - **Sprinters dodge 60% of sentry shots.** This is how "outruns a sentry lane" is implemented.
