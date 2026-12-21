@@ -169,7 +169,10 @@ static func _build_hull() -> void:
 ## (0..1, how far one leg is raised to scratch the hull), `leg` (-1 or 1,
 ## which one), `rub` (the scratching stroke, -1..1), `look` (pupil offset,
 ## -1..1 each way), `squint` (0..1) and `caw` (0..1, mid-squawk). `kind` is
-## the rig's id: each has its own paint and fittings.
+## the rig's id: each has its own paint and fittings. The app icon also uses
+## `smile` (0..1, a grin under the eye), `wave` (0..1, leg `leg` raised high
+## and waving), `wag` (-1..1, the waving stroke), `sparkle` (a glint in
+## the eye) and `pad` (a foot on the gun, so it stands like a third leg).
 static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	if _hull.is_empty():
 		_build_hull()
@@ -181,6 +184,8 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	var leg := int(pose.get("leg", 1))
 	var rub := float(pose.get("rub", 0.0))
 	var caw := float(pose.get("caw", 0.0))
+	var wave := float(pose.get("wave", 0.0))
+	var wag := float(pose.get("wag", 0.0))
 	var kind := String(pose.get("kind", "prospector"))
 	var paint: Array = RIG_PAINT.get(kind, RIG_PAINT.prospector)
 	p.push()
@@ -191,7 +196,7 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	var body := Transform2D(tilt, Vector2(0, -0.6)) * Transform2D(0.0, Vector2(0, 0.6 + drop))
 	# Legs and feet. A leg raised to scratch is drawn over the hull instead.
 	for s: float in [-1.0, 1.0]:
-		if scratch <= 0.0 or int(s) != leg:
+		if (scratch <= 0.0 and wave <= 0.0) or int(s) != leg:
 			_rig_leg(p, body, s, 0.0, 0.0)
 	p.push()
 	p.move(0, -0.6)
@@ -222,6 +227,9 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 			p.shape(Pen.rrect(-0.3, -0.05, 0.6, 0.3, 0.08), METAL)
 		else:
 			p.shape(Pen.rrect(-0.13, 0, 0.26, 0.85, 0.08), METAL_LIGHT)
+			if pose.get("pad", false):
+				# The icon stands it on a landing pad like the feet.
+				p.shape(Pen.rrect(-0.42, 0.85, 0.84, 0.22, 0.1), METAL)
 		if pose.gun_flash > 0.0:
 			p.circle(0, 1.05, 0.3 * pose.gun_flash, FLASH)
 		p.pop()
@@ -265,6 +273,16 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	p.blob(0, -2.45, 0.62, RED if alarm else Color("#2b2440"), 0.12)
 	p.fill(Pen.ellipse(0, -2.45, 0.4, 0.4 * (1.0 - blink)), Color("#ffe0dc") if alarm else Color("#ffe9a3"))
 	p.circle(look.x * 0.17, -2.36 + look.y * 0.12, 0.17 * (1.0 - blink), OUTLINE)
+	if pose.get("sparkle", false) and blink < 0.5:
+		p.circle(look.x * 0.17 + 0.07, -2.44 + look.y * 0.12, 0.06, WHITE)
+	var smile := float(pose.get("smile", 0.0))
+	if smile > 0.0 and caw <= 0.0:
+		# An open grin on the belly band, under the eye, with a tongue.
+		var r := 0.34 * smile
+		var grin := Pen.arc_points(0, -1.74, r, 0.0, PI, 14)
+		p.fill(grin, OUTLINE)
+		p.fill(Pen.ellipse(0, -1.74 + r * 0.78, r * 0.55, r * 0.26), Color("#ff7a7a"), false)
+		p.path(grin, OUTLINE, 0.08, true)
 	if caw > 0.0:
 		# A squawk: a beak under the eye, the lower half dropping open.
 		var gape := caw * 0.55
@@ -286,19 +304,26 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	p.pop()
 	if scratch > 0.0:
 		_rig_leg(p, body, float(leg), scratch, rub)
+	elif wave > 0.0:
+		_rig_leg(p, body, float(leg), 0.0, 0.0, wave, wag)
 	p.pop()
 
 
 ## One of the rig's legs, from its hip on the body to its foot. A bent leg
 ## kinks its knee outward to keep its length. A raised one reaches up and
 ## round to rub the hull's flank.
-static func _rig_leg(p: Pen, body: Transform2D, s: float, raised: float, rub: float) -> void:
+static func _rig_leg(p: Pen, body: Transform2D, s: float, raised: float, rub: float, wave: float = 0.0, wag: float = 0.0) -> void:
 	var reach := Vector2(1.0, 1.08).length()
 	var hip := body * Vector2(s * 1.1, -1.2)
 	var foot := Vector2(s * 2.1, -0.12)
 	if raised > 0.0:
 		var itch := body * Vector2(s * 1.45, -2.3 + rub * 0.3)
 		foot = foot.lerp(itch, raised)
+	if wave > 0.0:
+		# Up and out past the flank, the foot held up like a hand.
+		var high := body * Vector2(s * (2.5 + wag * 0.12), -3.1)
+		foot = foot.lerp(high, wave)
+		raised = wave * (0.85 + wag * 0.2)
 	var d := foot - hip
 	var bend := sqrt(maxf(0.0, reach * reach - d.length_squared())) * 0.5
 	var out := Vector2(-d.y, d.x).normalized() * (bend * -s if d.y > 0.0 else bend * s * 1.6)
