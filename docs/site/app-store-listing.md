@@ -27,7 +27,7 @@ Can be changed at any time without a new build.
 
 > Drill an asteroid for ore, then hold off what your tunnels wake. Six rocks,
 > four rigs and a daily rock, the same for everyone. Lift off before the
-> window closes. [167]
+> window closes. [161]
 
 ## Description (4000)
 
