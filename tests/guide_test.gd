@@ -1,0 +1,204 @@
+extends "res://tests/ui_test.gd"
+## The guided drop from the first tap to the first lift-off, and text that must
+## fit: the pills over the board, and a full results card.
+##
+##   godot --headless --path . --script res://tests/guide_test.gd -- --fresh [--shots <folder>]
+##
+## Exits with status 1 if any check fails.
+
+const Voice = preload("res://game/voice.gd")
+const Contracts = preload("res://sim/contracts.gd")
+
+## Screens to lay out, in points: the smallest and largest phones, and an iPad.
+const SIZES: Array[Vector2i] = [Vector2i(320, 568), Vector2i(375, 667), Vector2i(390, 844), Vector2i(440, 956), Vector2i(820, 1180)]
+
+var _shots := ""
+
+
+func _save_folder() -> String:
+	return "user://guide_test"
+
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.has("--shots"):
+		_shots = args[args.find("--shots") + 1]
+		DirAccess.make_dir_recursive_absolute(_shots)
+	await _frames(4)
+	await _guided_drop()
+	await _until_a_lift_off()
+	await _pills()
+	await _results()
+	print("\n%d checks, %d failed" % [_checks, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+func _shot(name: String) -> void:
+	if _shots != "":
+		await _frames(3)
+		root.get_texture().get_image().save_png("%s/%s.png" % [_shots, name])
+
+
+func _resize(size: Vector2i) -> void:
+	root.size = size
+	await _frames(4)
+
+
+## Ends the run in progress as if it had gone this way, and waits for its card.
+func _end(result: String) -> void:
+	var w = _game.world
+	w._end(result)
+	for i in 200:
+		await _wait(0.05)
+		if _game._overlay_kind == "over":
+			break
+		if _game.board.flight >= 0.0:
+			await _click(root.size / 2.0)
+
+
+func _guided_drop() -> void:
+	print("the guided drop")
+	await _press(_find(_game._home, "Start run"))
+	var w = _game.world
+	var e: int = w.entrance
+	ok(_game.voice.step == 0, "a new player's first drop is guided")
+	var plan: Array[int] = []
+	for i in range(1, 30):
+		plan.append(e + i * C.W)
+	w.apply({"k": "plan", "tiles": plan})
+	_advance(3000, func() -> bool: return w.hold_value() > 0 or w.stat_dug > 25)
+	w.hold_count[1] = maxi(1, w.hold_count[1])
+	await _frames(6)
+	ok(_game.voice.prompt.contains("Sentry") and w.threshold_idx == 0, "it asks for a sentry before the first tremor mark")
+	await _shot("sentry")
+	await _click(_tile(e + 3 * C.W))
+	await _press(_game._device_buttons.sentry)
+	await _frames(4)
+	ok(w.devices.size() == 1 and _game.voice.prompt.contains("tremor meter"), "then says what the marks do")
+	w.tremor = w.thresholds()[0] * 100
+	for i in 60:
+		await _frames(1)
+		if _game.paused:
+			break
+	await _frames(3)
+	ok(w.waves_woken == 1 and _game.paused and not w.breaches.is_empty(), "the first wake stops the clock, once its route shows")
+	ok(_game.voice.prompt == Voice.STEPS[Voice.WAKE], "and asks for a sentry on the route")
+	await _shot("wake")
+	var tick: int = w.tick
+	await _wait(0.3)
+	ok(w.tick == tick, "nothing moves while the player builds")
+	await _click(_tile(e + 6 * C.W))
+	await _press(_game._device_buttons.sentry)
+	await _frames(3)
+	ok(w.devices.size() == 2 and _game.voice.prompt == Voice.RESUME, "with it down, it points at Resume")
+	await _shot("built")
+	await _press(_game._actions.plan.button)
+	await _frames(3)
+	ok(not _game.paused and w.tick > tick and _game.voice.prompt == "", "which starts the clock again")
+	w.hull = w.hull_max * 4 / 10
+	await _frames(3)
+	ok(_game.voice.prompt.contains("LIFT OFF"), "a hull below half brings the lift-off prompt, wave or no wave")
+	w.hull = w.hull_max
+
+
+func _until_a_lift_off() -> void:
+	print("until a lift-off")
+	await _end("ejected")
+	ok(int(_game.meta.runs) == 1 and Progress.learning(_game.meta), "an ejection does not end the lessons")
+	await _press(_find(_game._card, "Drop again"))
+	ok(_game.screen == "play" and _game._overlay_kind == "" and _game.voice.step == 0,
+		"the next drop is guided again, with no one-rock list to choose from")
+	var saved: Variant = JSON.parse_string(JSON.stringify(_game.current_run()))
+	_game._resume(saved)
+	ok(_game.world.gentle and _game.voice.step >= 0, "and so is one resumed from a save")
+	_game.paused = false
+	# Something to choose from: the list comes back, the lessons stay on Iron.
+	_game.meta.asteroids.append("hollow")
+	_game._show_drop()
+	ok(_game._overlay_kind == "drop", "with a second rock open the player picks")
+	_game.new_run(5, "hollow")
+	ok(_game.voice.step < 0, "and other rocks are not guided")
+	_game.meta.asteroids.erase("hollow")
+	_game._show_drop()
+	await _end("lifted")
+	ok(not Progress.learning(_game.meta) and _game.meta.asteroids.has("ice"), "lifting off ends them and opens Ice")
+	await _press(_find(_game._card, "Drop again"))
+	ok(_game._overlay_kind == "drop", "so the next drop offers a choice")
+	_game.new_run(5, "iron")
+	ok(_game.voice.step < 0, "without prompts")
+	_game._hide_overlay()
+
+
+func _pills() -> void:
+	print("text over the board")
+	var lines: Array[String] = ["Scanner recharging", "Normal speed during a wave", "The drill will fill it with rubble",
+		"Hold a device to take it back, power and all"]
+	for c: Dictionary in Contracts.all():
+		lines.append("Contract done: %s" % Contracts.goal(c))
+	var prompts: Array[String] = Voice.STEPS.duplicate()
+	prompts.append(Voice.RESUME)
+	for big: bool in [false, true]:
+		_game.settings.big_text = big
+		_game._apply_settings()
+		for size in SIZES:
+			await _resize(size)
+			var bad: Array[String] = []
+			for text in lines:
+				_game._toast_say(text)
+				await process_frame
+				if not _centered_in_stage(_game._toast):
+					bad.append(text)
+			ok(bad.is_empty(), "every tip sits centered inside %dx%d%s %s" % [size.x, size.y, " with larger text" if big else "", bad])
+			if size.x == 390:
+				_game._toast_say(lines[lines.size() - 1], 5.0)
+				await _wait(0.4)
+				await _shot("toast-big" if big else "toast")
+			bad.clear()
+			for text in prompts:
+				_game.voice.step = 0
+				_game._fit_pill(_game._coach, _game._coach_label, text)
+				await process_frame
+				var need: Vector2 = _game._coach.size
+				if need.x > _game._stage.size.x - 16.0 or _game._coach_label.get_minimum_size().y > _game._coach_label.size.y + 0.5:
+					bad.append(text)
+			ok(bad.is_empty(), "and so does every prompt %s" % [bad])
+	_game.settings.big_text = false
+	_game._apply_settings()
+	await _resize(Vector2i(390, 844))
+
+
+func _centered_in_stage(pill: Control) -> bool:
+	var at := pill.get_global_rect()
+	var stage: Rect2 = _game._stage.get_global_rect()
+	return at.position.x >= stage.position.x + 8.0 and at.end.x <= stage.end.x - 8.0 \
+		and absf(at.get_center().x - stage.get_center().x) <= 1.5
+
+
+func _results() -> void:
+	print("a full results card")
+	# Three contracts, every news line: the tallest it gets.
+	_game.contracts.clear()
+	for id: String in ["light_touch", "haulers_home", "big_dig"]:
+		var offer: Dictionary = {"id": id, "cur": "ore", "stake": 50, "back": 125}
+		_game.contracts.append(offer)
+	await _end("lifted")
+	_game._news.assign(["hazard", "ice", "feat/mole", "feat/ghost"])
+	for big: bool in [false, true]:
+		_game.settings.big_text = big
+		_game._apply_settings()
+		for size in SIZES:
+			await _resize(size)
+			_game._show_results()
+			await _frames(4)
+			var again := _find(_game._card, "Drop again")
+			var home := _find(_game._card, "Home")
+			var bottom: float = _game.safe_area().end.y
+			ok(again.get_global_rect().end.y <= bottom and home.get_global_rect().end.y <= bottom
+				and _game._card_panel.get_global_rect().position.y >= -0.5 and _find_label(_game._card, "Lifted off").get_global_rect().position.y >= 0.0,
+				"the title and both button rows stay on %dx%d%s" % [size.x, size.y, " with larger text" if big else ""])
+			await _shot("results-%d%s" % [size.x, "-big" if big else ""])
+	await _resize(Vector2i(390, 844))
+	_game._show_results()
+	await _frames(4)
+	await _press(_find(_game._card, "Home"))
+	ok(_game.screen == "home", "and the buttons under the list still work")

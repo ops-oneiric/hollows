@@ -89,7 +89,7 @@ static func status(w: RefCounted, c: Dictionary) -> Dictionary:
 			broken = w.haulers_lost > 0
 		"hull":
 			have = maxi(0, (w.hull * 100) / w.hull_max)
-			met = have >= n
+			met = have >= n and w.stat_waves >= m
 		"core":
 			have = 1 if w.core_cleared() else 0
 			need = 1

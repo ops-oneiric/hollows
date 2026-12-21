@@ -52,20 +52,29 @@ const LINES := {
 	"mother": "Cinder mother. She bursts every lava pocket she walks past.",
 }
 
-## The five prompts of the guided first drop.
+## The prompts of the guided drop, which runs until the first lift-off. The
+## sentry comes before the first tremor mark, and the wake stops time.
 const STEPS: Array[String] = [
 	"Drag from the glowing shaft to draw a tunnel",
 	"Dig through ore. The hauler carries it home",
-	"Each mark on the tremor meter wakes a nest",
 	"Tap a tunnel tile, then tap Sentry to defend",
+	"Each mark on the tremor meter wakes a nest",
+	"Sleepers coming! Put a sentry on their route",
 	"Hold LIFT OFF to leave with your haul",
 ]
+## Shown in the wake's pause once the new sentry is down.
+const RESUME := "Tap Resume to start the clock again"
+## The steps the code names: the wake, and the way out.
+const WAKE := 4
+const LEAVE := 5
 
 ## Line to show, or "" to show nothing.
 var line := ""
 ## Prompt to show, or "".
 var prompt := ""
 var step := -1
+## Sentries and other devices standing when the first nest woke, or -1.
+var _had := -1
 var _said := {}
 var _hide_in := 0.0
 
@@ -88,11 +97,25 @@ func reset(guided: bool, w: World) -> void:
 			w.hazard, w.asteroid_id, (", " + " and ".join(names)) if not names.is_empty() else "", minutes]
 		_hide_in = 6.0
 	step = 0 if guided else -1
+	_had = -1
 
 
 func stop() -> void:
 	step = -1
 	prompt = ""
+
+
+## True once on a guided drop, when the first nest to wake has picked its way
+## out: the game should stop time there, with the route on show, while the
+## player builds. Not while lifting off.
+func stop_for_wake(w: World) -> bool:
+	if step < 0 or step >= LEAVE or _had >= 0 or w.waves_woken == 0 or w.liftoff >= 0:
+		return false
+	if w.breaches.is_empty() and not w.nests.any(func(n: World.Nest) -> bool: return n.state == World.AWAKE):
+		return false
+	step = WAKE
+	_had = w.devices.size()
+	return true
 
 
 func _say(key: String, repeat: bool = false) -> void:
@@ -167,7 +190,7 @@ func on_event(ev: Dictionary, w: World) -> void:
 			_say("roused", true)
 
 
-func update(w: World, dt: float) -> void:
+func update(w: World, dt: float, paused: bool = false) -> void:
 	if w.hull * 4 < w.hull_max:
 		_say("hull_low")
 	elif w.hull * 2 < w.hull_max:
@@ -185,13 +208,24 @@ func update(w: World, dt: float) -> void:
 	prompt = ""
 	if step < 0 or step >= STEPS.size():
 		return
+	# A hull below half is the time to go, whatever was being taught.
+	if step < LEAVE and w.hull * 2 < w.hull_max:
+		step = LEAVE
 	# The lift-off prompt waits until there is something worth leaving with.
-	if step == 4 and w.stat_waves < 1:
+	if step == LEAVE and w.stat_waves < 1 and w.hull * 2 >= w.hull_max:
+		return
+	if step == WAKE and paused and _built(w):
+		prompt = RESUME
 		return
 	if _step_done(w):
 		step += 1
 	if step < STEPS.size():
 		prompt = STEPS[step]
+
+
+## A device added since the wake, or no power left for one.
+func _built(w: World) -> bool:
+	return w.devices.size() > maxi(0, _had) or w.power_total() - w.power_used() < Content.device("sentry").power
 
 
 func _step_done(w: World) -> bool:
@@ -201,7 +235,9 @@ func _step_done(w: World) -> bool:
 		1:
 			return w.hold_value() > 0
 		2:
-			return w.threshold_idx > 0 or w.waves_woken > 0
+			return not w.devices.is_empty() or w.waves_woken > 0
 		3:
-			return not w.devices.is_empty() or w.stat_waves > 0
+			return w.waves_woken > 0
+		WAKE:
+			return _built(w) or w.stat_waves > 0
 	return w.liftoff >= 0

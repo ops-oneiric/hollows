@@ -35,6 +35,8 @@ const WAVE_BASE := 10
 const WAVE_PER_DEPTH := 8
 const WAVE_PER_WAVE := 5
 const WAVE_CORE_BONUS := 10
+## The guided drop's broods, as a share of the usual.
+const GENTLE_WAVE_PCT := 60
 
 const SCAN_RADIUS := 9
 ## A long straight tunnel is a fast road: after this many steps without a
@@ -245,6 +247,8 @@ var modifiers: Array[String] = []
 var ore_pct: int = 100
 ## Wave budget as a percentage.
 var wave_pct: int = 100
+## The guided drop's rock: smaller broods, so a first tunnel can hold.
+var gentle := false
 ## The first nest to wake draws sleepers from at least this depth.
 var first_nest_depth: int = 0
 ## The last ordinary nest wakes the core with it.
@@ -413,7 +417,8 @@ var most_devices: int = 0
 ## `p_loadout` is what the player brings from the workshop and unlocks:
 ## {devices = [ids], hull = percent, power = n, amber = n}. Empty means every
 ## device and no bonuses, as the bots and the golden runs use.
-## `p_terms` is the rock's difficulty: {hazard = 1-5, mods = [modifier ids]}.
+## `p_terms` is the rock's difficulty: {hazard = 1-5, mods = [modifier ids],
+## gentle = true on the guided drop}.
 ## Empty means hazard 1 with no modifiers.
 func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector", p_loadout: Dictionary = {}, p_terms: Dictionary = {}) -> void:
 	Content.ensure()
@@ -421,6 +426,7 @@ func _init(p_seed: int, p_asteroid: String = "iron", p_rig: String = "prospector
 	asteroid_id = p_asteroid
 	rig_id = p_rig
 	hazard = clampi(int(p_terms.get("hazard", 1)), 1, Content.hazards.size())
+	gentle = bool(p_terms.get("gentle", false))
 	for m: Variant in p_terms.get("mods", []):
 		modifiers.append(String(m))
 	loadout = p_loadout.duplicate(true)
@@ -509,6 +515,8 @@ func _apply_terms() -> void:
 			window = secs
 	var h := Content.hazard(hazard)
 	wave_pct = int(h.get("wavePct", 100))
+	if gentle:
+		wave_pct = (wave_pct * GENTLE_WAVE_PCT) / 100
 	first_nest_depth = int(h.get("firstNestDepth", 0))
 	last_two_together = bool(h.get("lastTwoTogether", false))
 	boss_hp_pct = int(h.get("bossHealthPct", 100))
@@ -556,7 +564,7 @@ func config() -> Dictionary:
 	var cfg := {"seed": seed_value, "asteroid": asteroid_id, "rig": rig_id}
 	if not loadout.is_empty():
 		cfg["loadout"] = loadout.duplicate(true)
-	if hazard > 1 or not modifiers.is_empty():
+	if hazard > 1 or gentle or not modifiers.is_empty():
 		cfg["terms"] = terms()
 	return cfg
 
@@ -571,7 +579,10 @@ func core_cleared() -> bool:
 
 ## The rock's difficulty, as given to _init.
 func terms() -> Dictionary:
-	return {"hazard": hazard, "mods": modifiers.duplicate()}
+	var out := {"hazard": hazard, "mods": modifiers.duplicate()}
+	if gentle:
+		out["gentle"] = true
+	return out
 
 
 ## Whether this run may place a device: the player has unlocked it.

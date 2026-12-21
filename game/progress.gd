@@ -538,6 +538,11 @@ static func level_lock(m: Dictionary, level: int) -> String:
 	return ""
 
 
+## True until the player's first lift-off, which opens Ice.
+static func learning(m: Dictionary) -> bool:
+	return not m.asteroids.has("ice")
+
+
 ## Banks a finished run. Returns what it opened up, for the results card:
 ## "ice" for the Ice asteroid, "hazard" for the next hazard level, and
 ## "feat/<rig>" for each rig feat the run did. `hazard` is the level played,

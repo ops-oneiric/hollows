@@ -67,8 +67,8 @@ usual, and flying on days in a row builds a streak. A new rock arrives at
 midnight, your local time. The daily rock is part of the full game.
 
 **Is there a guide in the game?**
-Yes: tap **?** on the home screen. You can replay the guided first drop from
-there too.
+Yes: tap **?** on the home screen. Your drops are guided until you first lift
+off, and you can replay the guided drop from there at any time.
 
 **Can I change how the game plays or looks?**
 Settings has switches for sound, haptics, the magnifier that shows the tiles

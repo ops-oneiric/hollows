@@ -707,6 +707,30 @@ func test_banked_ore_buys_unlocks_and_workshop_tiers() -> void:
 	eq(roundtrip, Progress.read(m), "meta survives the save file")
 
 
+func test_the_guided_rock_sends_smaller_broods_and_saves_as_such() -> void:
+	var plain := World.new(5, "iron")
+	var gentle := World.new(5, "iron", "prospector", {}, {"gentle": true})
+	eq(gentle.tiles, plain.tiles, "it is the same rock")
+	ok(not plain.config().has("terms"), "a plain run saves no terms")
+	var again := World.replay(JSON.parse_string(JSON.stringify(gentle.config())), [], 0)
+	ok(again.gentle and again.wave_pct == gentle.wave_pct, "a gentle one saves that it is")
+	var sent := [0, 0]
+	for s in 20:
+		for k in 2:
+			var w := World.new(s, "iron", "prospector", {}, {"gentle": true} if k == 1 else {})
+			sent[k] += w._compose_wave(w.nests[0]).size()
+	ok(sent[1] * 10 < sent[0] * 8, "broods are clearly smaller (%d sleepers against %d)" % [sent[1], sent[0]])
+
+
+func test_the_lessons_last_until_the_first_lift_off() -> void:
+	var m := Progress.fresh()
+	ok(Progress.learning(m), "a new player is learning")
+	Progress.bank_run(m, 3, "ejected")
+	ok(Progress.learning(m), "and still is after an ejection")
+	Progress.bank_run(m, 30, "lifted")
+	ok(not Progress.learning(m), "but not after a lift-off")
+
+
 func test_hazard_levels_set_the_terms_of_a_run() -> void:
 	var h1 := World.new(9)
 	var h3 := World.new(9, "iron", "prospector", {}, {"hazard": 3})
@@ -859,6 +883,18 @@ func test_contracts_track_the_run_and_pay_out() -> void:
 			ok(int(tiers[i][cur]) > int(tiers[i - 1][cur]) and int(tiers[i][cur + "Back"]) > int(tiers[i - 1][cur + "Back"]),
 				"tier %d stakes and pays more %s than tier %d" % [i + 1, cur, i])
 
+	var per_tier := [0, 0, 0, 0]
+	for c: Dictionary in Contracts.all():
+		per_tier[int(c.tier)] += 1
+	ok(per_tier[1] >= 4 and per_tier[2] >= 4 and per_tier[3] >= 4, "every tier has jobs to choose from %s" % [per_tier])
+
+	# A hull kept whole by leaving at once is not a job done.
+	var idle := World.new(11)
+	var c_hull := Contracts.find("hull_proud")
+	eq(Contracts.status(idle, c_hull).state, "open", "a full hull alone does not meet the hull contract")
+	idle.stat_waves = int(c_hull.m)
+	eq(Contracts.status(idle, c_hull).state, "ready", "with its nests cleared it does")
+
 	# Offers: only what the player can stake.
 	var m := Progress.fresh()
 	m.ore = 0
@@ -894,7 +930,7 @@ func test_contracts_track_the_run_and_pay_out() -> void:
 	m.ore = 100
 	var take: Array[Dictionary] = [
 		{"id": "big_dig", "cur": "ore", "stake": 25, "back": 50},
-		{"id": "core_job", "cur": "amber", "stake": 3, "back": 9},
+		{"id": "core_job", "cur": "amber", "stake": 3, "back": 12},
 		{"id": "big_bank", "cur": "ore", "stake": 90, "back": 270},
 	]
 	eq(Progress.take_contracts(m, take, 4), 3, "the amber stake is taken from the run")
@@ -909,8 +945,8 @@ func test_contracts_track_the_run_and_pay_out() -> void:
 	eq(int(m.ore), 125, "ore comes back with its winnings")
 	eq(int(paid[0].ore), 50, "and the results say how much")
 	ok(paid[1].has("upgrade") and m.upgrades.has(paid[1].upgrade) and m.upgrades.size() == start + 1, "an upgrade joins the pool")
-	eq(int(m.amber_next), 9, "amber waits for the next run")
-	eq(int(Progress.loadout(m).amber), 9, "and comes with its loadout")
+	eq(int(m.amber_next), 12, "amber waits for the next run")
+	eq(int(Progress.loadout(m).amber), 12, "and comes with its loadout")
 	Progress.pay_contracts(m, [take[1], take[1]])
 	ok(int(m.amber_next) <= Progress.AMBER_NEXT_CAP, "waiting amber is capped")
 

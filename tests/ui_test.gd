@@ -17,11 +17,16 @@ var _checks := 0
 var _failed := 0
 
 
+## Its own save folder, so tests that build on this one can run beside it.
+func _save_folder() -> String:
+	return "user://ui_test"
+
+
 func _initialize() -> void:
 	seed(20261)  # The Drop button rolls a random asteroid; pin it.
 	# A save folder of its own, emptied first, so a save left on this machine
 	# (a run in progress, totals) cannot change what the title card shows.
-	Storage._root = "user://ui_test"
+	Storage._root = _save_folder()
 	DirAccess.make_dir_recursive_absolute(Storage._root)
 	for name in DirAccess.get_files_at(Storage._root):
 		DirAccess.remove_absolute(Storage._root.path_join(name))
@@ -690,7 +695,7 @@ func _run() -> void:
 	ok(_game.current_run().contracts == _game.contracts, "the run in progress keeps its contracts")
 	# Meet one by hand, a dig count, and miss another.
 	_game.contracts.assign([{"id": "big_dig", "cur": "ore", "stake": 25, "back": 50},
-		{"id": "core_job", "cur": "ore", "stake": 90, "back": 270}])
+		{"id": "core_job", "cur": "ore", "stake": 90, "back": 360}])
 	cw.stat_dug = 500
 	await _wait(0.7)
 	ok(_game._contracts_met.has("big_dig"), "a met contract is noticed during the run")

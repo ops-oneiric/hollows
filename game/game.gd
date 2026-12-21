@@ -124,6 +124,8 @@ var _time_label: Label
 var _says: Label
 var _coach: PanelContainer
 var _coach_label: Label
+## Board width the prompt was last wrapped for.
+var _coach_for := 0.0
 var _toast: PanelContainer
 var _toast_label: Label
 var _pause_tag: PanelContainer
@@ -217,11 +219,14 @@ func _notification(what: int) -> void:
 # ------------------------------------------------------------------ run state
 
 func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary = {}) -> void:
-	# The guided drop flies the Prospector, whose sentry the steps name.
-	var guided := int(meta.runs) == 0 or _guide_again
+	# The guided drop flies the Prospector, whose sentry the steps name. It
+	# comes round again until the player has lifted off once.
+	var guided := _guide_again or _only_guided() or _still_learning(asteroid, int(terms.get("hazard", 1)))
 	_guide_again = false
 	_daily = ""
 	var rig := String(meta.rig) if meta.rigs.has(meta.rig) and not guided else "prospector"
+	if guided:
+		terms = {"gentle": true}
 	world = World.new(randi() if seed_value < 0 else seed_value, asteroid, rig, Progress.loadout(meta), terms)
 	# Contract amber is spent by loading it into this run.
 	_amber_brought = int(meta.amber_next)
@@ -286,10 +291,24 @@ static func offer_terms(offer: Dictionary, level: int) -> Dictionary:
 	return {"hazard": level, "mods": mods}
 
 
+## True while the next drop can only be the guided one: the very first, and
+## after that until the first lift-off, as long as there is nothing to choose.
+func _only_guided() -> bool:
+	return int(meta.runs) == 0 or (Progress.learning(meta) and drop_types().size() == 1
+		and meta.rigs.size() == 1 and int(meta.hazard) == 1)
+
+
+## True when a drop still gets the guided prompts: a plain Iron rock with the
+## Prospector, and no lift-off yet.
+func _still_learning(asteroid: String, hazard: int) -> bool:
+	return Progress.learning(meta) and asteroid == "iron" and hazard == 1 and String(meta.rig) == "prospector"
+
+
 ## The drop: pick a hazard level, a rig and one of the open rocks. A player's
-## very first drop skips the choice and goes to the guided Iron rock.
+## very first drop skips the choice and goes to the guided Iron rock, and so
+## does every one after it until a lift-off opens a second rock.
 func _show_drop(offers: Array[Dictionary] = []) -> void:
-	if int(meta.runs) == 0:
+	if _only_guided():
 		_start_drop(-1, "iron")
 		return
 	if offers.is_empty():
@@ -540,7 +559,7 @@ func _resume(saved: Dictionary) -> void:
 	_contracts_met = {}
 	for id: Variant in saved.get("met", []):
 		_contracts_met[String(id)] = true
-	_begin(false)
+	_begin(world.gentle)
 	paused = true
 
 
@@ -629,11 +648,15 @@ func _process(dt: float) -> void:
 			speed = 1
 		_acc += dt * C.TPS * speed * (SLOW_RATE if settings.slow else 1.0)
 		var n := 0
-		while _acc >= 1.0 and n < 6 and w.phase == "play":
+		while _acc >= 1.0 and n < 6 and w.phase == "play" and not paused:
 			w.tick_once()
 			_acc -= 1.0
 			n += 1
 			_drain()
+			if voice.stop_for_wake(w):
+				# The first wake of a guided drop stops time, so there is as
+				# long as it takes to build for it.
+				paused = true
 		if _acc > 3.0:
 			_acc = 0.0
 	_drain()
@@ -641,7 +664,7 @@ func _process(dt: float) -> void:
 
 	if screen == "play":
 		if _overlay_kind == "":
-			voice.update(w, dt)
+			voice.update(w, dt, paused)
 		if w.phase == "pick" and _overlay_kind != "pick":
 			_show_pick()
 		if w.phase == "over":
@@ -815,12 +838,15 @@ func _update_hud(dt: float) -> void:
 	_says.modulate.a = move_toward(_says.modulate.a, 1.0 if voice.line != "" and screen == "play" else 0.0, dt * 2.5)
 	_coach.visible = voice.prompt != "" and screen == "play"
 	if _coach.visible:
-		_coach_label.text = voice.prompt
+		if _coach_label.text != voice.prompt or _coach_for != _stage.size.x:
+			_coach_for = _stage.size.x
+			_fit_pill(_coach, _coach_label, voice.prompt)
 		var below := _says.size.y + 4.0 if _says.modulate.a > 0.05 and _says.text != "" else 0.0
 		var bob := 0.0 if settings.calm else 2.0 * sin(_now * 5.0)
 		_coach.position.y = _coach.get_parent_control().size.y - _coach.size.y - 8.0 - below - 2.0 - bob
 		_coach.position.x = (_coach.get_parent_control().size.x - _coach.size.x) / 2.0
 	_pause_tag.visible = paused and screen == "play"
+	_place_toast()
 	_toast.modulate.a = move_toward(_toast.modulate.a, 0.95 if _now < _toast_until else 0.0, dt * 4.0)
 
 
@@ -919,9 +945,31 @@ func _set_action(id: String, text: String, fill: float, lit: bool = false, alpha
 		label.add_theme_color_override("font_color", INK if lit else TEXT)
 
 
+## Puts text in a pill over the board: as wide as its words, wrapped once it
+## would come within 10 points of the board's sides.
+func _fit_pill(pill: PanelContainer, label: Label, text: String) -> void:
+	var font := label.get_theme_font("font")
+	var px := label.get_theme_font_size("font_size")
+	var pad := pill.get_theme_stylebox("panel").get_minimum_size().x
+	var room := maxf(120.0, _stage.size.x - 20.0 - pad)
+	var words := ceilf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 2.0
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if words > room else TextServer.AUTOWRAP_OFF
+	label.custom_minimum_size.x = minf(words, room)
+	# A wrapped label only knows its height once it has its width.
+	label.size.x = label.custom_minimum_size.x
+	pill.reset_size()
+
+
+## The tip sits in the middle of the board, two fifths of the way down.
+func _place_toast() -> void:
+	_toast.position = Vector2((_stage.size.x - _toast.size.x) / 2.0, _stage.size.y * 0.4)
+
+
 func _toast_say(text: String, secs: float = 1.4) -> void:
-	_toast_label.text = text
-	_toast.reset_size()
+	_fit_pill(_toast, _toast_label, text)
+	_place_toast()
 	_toast_until = _now + secs
 
 
@@ -1129,10 +1177,6 @@ func _build() -> void:
 	_toast_label.set_meta("px_kind", "toast")
 	_toast_label.add_theme_color_override("font_color", TEXT)
 	_toast.modulate.a = 0.0
-	_toast.set_anchors_preset(Control.PRESET_CENTER)
-	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_toast.anchor_top = 0.4
-	_toast.anchor_bottom = 0.4
 	stage.add_child(_toast)
 	_pause_tag = _tag("PLAN PAUSE  ·  draw and build freely", CYAN, 11)
 	_pause_tag.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -1903,20 +1947,20 @@ func _redraw_settings() -> void:
 
 ## Moves everything on the card between its title and its last button into a
 ## list that scrolls when the card is taller than the screen.
-func _scroll_middle() -> ScrollContainer:
+func _scroll_middle(top: int = 1, foot: int = 1) -> ScrollContainer:
 	var kids := _card.get_children()
-	if kids.size() < 3:
+	if kids.size() <= top + foot:
 		return null
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var list := _stack(8)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
-	for i in range(1, kids.size() - 1):
+	for i in range(top, kids.size() - foot):
 		_card.remove_child(kids[i])
 		list.add_child(kids[i])
 	_card.add_child(scroll)
-	_card.move_child(scroll, 1)
+	_card.move_child(scroll, top)
 	_drag_scroll(scroll, list)
 	return scroll
 
@@ -2261,6 +2305,7 @@ func _apply_settings() -> void:
 	board.calm = settings.calm
 	board.set_contrast(settings.contrast)
 	_mirror_controls(settings.lefty)
+	_coach_for = 0.0
 	if big_text != settings.big_text:
 		big_text = settings.big_text
 	for label: Label in [_says, _coach_label, _toast_label]:
@@ -2496,6 +2541,8 @@ func _show_results() -> void:
 		board.reset()
 		_show_home())
 	row.add_child(home)
+	# The title and score stay put above, and the buttons below.
+	_fit_scroll(_scroll_middle(4, 2))
 	_counted = true
 
 
