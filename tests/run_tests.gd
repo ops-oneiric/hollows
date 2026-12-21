@@ -18,6 +18,7 @@ const RunLog = preload("res://game/runlog.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
 const Contracts = preload("res://sim/contracts.gd")
+const Voice = preload("res://game/voice.gd")
 
 const W := C.W
 const TPS := C.TPS
@@ -720,6 +721,37 @@ func test_the_guided_rock_sends_smaller_broods_and_saves_as_such() -> void:
 			var w := World.new(s, "iron", "prospector", {}, {"gentle": true} if k == 1 else {})
 			sent[k] += w._compose_wave(w.nests[0]).size()
 	ok(sent[1] * 10 < sent[0] * 8, "broods are clearly smaller (%d sleepers against %d)" % [sent[1], sent[0]])
+
+
+## The nest wakes on one tick and picks its way out on a later one, and a phone
+## draws frames in between: the prompts must not run ahead of the stop.
+func test_the_guided_stop_comes_however_often_frames_are_drawn() -> void:
+	for frames in [0, 1, 4]:
+		var w := World.new(5, "iron", "prospector", {}, {"gentle": true})
+		var voice := Voice.new()
+		voice.reset(true, w)
+		w.apply({"k": "plan", "tiles": shaft(w, 12)})
+		run(w, 20 * TPS)
+		w.hold_centi = 500
+		w.apply({"k": "place", "tile": w.entrance + 3 * W, "dev": "sentry"})
+		for i in 5:
+			voice.update(w, 0.016)
+		eq(voice.step, 3, "the lesson has reached the tremor marks")
+		w.tremor = w.thresholds()[0] * 100
+		var stopped := false
+		for i in 60:
+			w.tick_once()
+			if voice.stop_for_wake(w):
+				stopped = true
+				break
+			for f: int in frames:
+				voice.update(w, 0.016)
+		ok(stopped and not w.breaches.is_empty(), "time stops with the route known, at %d frames a tick" % frames)
+		voice.update(w, 0.016, true)
+		eq(voice.prompt, Voice.STEPS[Voice.WAKE], "asking for a sentry")
+		var again := Voice.new()
+		again.reset(true, w)
+		ok(not again.stop_for_wake(w), "a run resumed after the wake does not stop twice")
 
 
 func test_the_lessons_last_until_the_first_lift_off() -> void:

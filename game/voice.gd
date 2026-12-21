@@ -97,7 +97,8 @@ func reset(guided: bool, w: World) -> void:
 			w.hazard, w.asteroid_id, (", " + " and ".join(names)) if not names.is_empty() else "", minutes]
 		_hide_in = 6.0
 	step = 0 if guided else -1
-	_had = -1
+	# A run resumed after its first wake has had its stop already.
+	_had = 0 if w.waves_woken > 0 else -1
 
 
 func stop() -> void:
@@ -208,6 +209,9 @@ func update(w: World, dt: float, paused: bool = false) -> void:
 	prompt = ""
 	if step < 0 or step >= STEPS.size():
 		return
+	if w.liftoff >= 0:
+		step = STEPS.size()  # On the way out; nothing left to teach.
+		return
 	# A hull below half is the time to go, whatever was being taught.
 	if step < LEAVE and w.hull * 2 < w.hull_max:
 		step = LEAVE
@@ -237,7 +241,9 @@ func _step_done(w: World) -> bool:
 		2:
 			return not w.devices.is_empty() or w.waves_woken > 0
 		3:
-			return w.waves_woken > 0
+			# Not on the wake itself: frames are drawn between it and the stop,
+			# which waits for the route.
+			return _had >= 0 or w.stat_waves > 0
 		WAKE:
 			return _built(w) or w.stat_waves > 0
 	return w.liftoff >= 0

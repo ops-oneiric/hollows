@@ -67,7 +67,7 @@ func _guided_drop() -> void:
 		plan.append(e + i * C.W)
 	w.apply({"k": "plan", "tiles": plan})
 	_advance(3000, func() -> bool: return w.hold_value() > 0 or w.stat_dug > 25)
-	w.hold_count[1] = maxi(1, w.hold_count[1])
+	w.hold_centi = maxi(100, w.hold_centi)
 	await _frames(6)
 	ok(_game.voice.prompt.contains("Sentry") and w.threshold_idx == 0, "it asks for a sentry before the first tremor mark")
 	await _shot("sentry")
@@ -76,8 +76,9 @@ func _guided_drop() -> void:
 	await _frames(4)
 	ok(w.devices.size() == 1 and _game.voice.prompt.contains("tremor meter"), "then says what the marks do")
 	w.tremor = w.thresholds()[0] * 100
-	for i in 60:
-		await _frames(1)
+	# By the clock, not by frames: a headless run draws hundreds between ticks.
+	for i in 40:
+		await _wait(0.05)
 		if _game.paused:
 			break
 	await _frames(3)
@@ -93,7 +94,7 @@ func _guided_drop() -> void:
 	ok(w.devices.size() == 2 and _game.voice.prompt == Voice.RESUME, "with it down, it points at Resume")
 	await _shot("built")
 	await _press(_game._actions.plan.button)
-	await _frames(3)
+	await _wait(0.3)
 	ok(not _game.paused and w.tick > tick and _game.voice.prompt == "", "which starts the clock again")
 	w.hull = w.hull_max * 4 / 10
 	await _frames(3)
