@@ -818,15 +818,15 @@ func _drain() -> void:
 	w.events.clear()
 
 
-## Ore in the hold: the rig squawks about it, somewhere off across the rock.
+## Ore in the hold: the rig caws about it, somewhere off across the rock.
 ## Never more than one call every few seconds, and not once lift-off starts.
 func _rig_call() -> void:
 	var now := board.time
 	if world.liftoff >= 0 or now - _called_at < CALL_GAP:
 		return
 	_called_at = now
-	var call := sound.rig_call()
-	board.rig_call(float(call[0]), int(call[1]))
+	sound.cue("call")
+	board.rig_call(float(Sound.CALL[0]), int(Sound.CALL[1]))
 
 
 func _finish() -> void:
@@ -868,7 +868,8 @@ func _update_hud(dt: float) -> void:
 	# which rescales and repaints the rock mid-flight.
 	var hud := 1.0 if screen == "play" else 0.0
 	for part: Control in [_strip_box, _tray]:
-		part.modulate.a = move_toward(part.modulate.a, hud, dt * 3.0)
+		# The home screen has nothing to fade from: they are gone at once.
+		part.modulate.a = 0.0 if screen == "home" else move_toward(part.modulate.a, hud, dt * 3.0)
 	if (hud > 0.0) != _hud_live:
 		_hud_live = hud > 0.0
 		for part: Control in [_strip_box, _tray]:

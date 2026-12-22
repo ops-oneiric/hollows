@@ -228,6 +228,7 @@ func _run() -> void:
 	_bank_before = int(_game.meta.bank)
 	print("home")
 	ok(_game.screen == "home" and _game._home.visible and not _game._overlay.visible, "the home screen is showing")
+	ok(_game._strip_box.modulate.a == 0.0 and _game._tray.modulate.a == 0.0, "from the first frame there is no trace of the status strip or tray")
 	ok(_find_meta(_game._home, "icon", "gear") != null and _find_meta(_game._home, "icon", "help") != null,
 		"it has settings and help buttons")
 	await _press(_find_meta(_game._home, "icon", "help"))
@@ -480,6 +481,7 @@ func _run() -> void:
 	await _press(_find(_game._card, "Quit to home"))
 	ok(_game.screen == "home" and _find(_game._home, "Resume run") != null and _find(_game._home, "New drop") != null,
 		"Quit to home offers to resume the run, or a new drop")
+	ok(_game._strip_box.modulate.a == 0.0 and _game._tray.modulate.a == 0.0, "with nothing of the run's strip or tray over it")
 	await _press(_find(_game._home, "Resume run"))
 	for i in 100:
 		if _game.screen == "play":

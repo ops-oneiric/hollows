@@ -375,344 +375,344 @@ How to read the text:
 
 | Line | Text |
 | --- | --- |
-| 924 | Remove %s  + |
-| 939 | Scan |
-| 940 | Resume |
-| 940 | Recall |
-| 942 | Resume |
-| 942 | Plan |
-| 945 | Lift %d |
-| 945 | Lift off |
+| 925 | Remove %s  + |
+| 940 | Scan |
+| 941 | Resume |
+| 941 | Recall |
+| 943 | Resume |
+| 943 | Plan |
+| 946 | Lift %d |
+| 946 | Lift off |
 
 ### `_build`
 
 | Line | Text |
 | --- | --- |
-| 1234 | Pause |
-| 1264 | TREMOR |
-| 1309 | PLAN PAUSE  ·  draw and build freely |
-| 1356 | Remove  + |
-| 1370 | Scanner recharging |
-| 1379 | Normal speed during a wave |
-| 1391 | Hold to lift off |
+| 1235 | Pause |
+| 1265 | TREMOR |
+| 1310 | PLAN PAUSE  ·  draw and build freely |
+| 1357 | Remove  + |
+| 1371 | Scanner recharging |
+| 1380 | Normal speed during a wave |
+| 1392 | Hold to lift off |
 
 ### `_device_button`
 
 | Line | Text |
 | --- | --- |
-| 1460 | Seismic  |
-| 1460 | Blast  |
-| 1460 | Arc  |
+| 1461 | Seismic  |
+| 1461 | Blast  |
+| 1461 | Arc  |
 
 ### `_pick_device` — Tap a tile then a device, or a device then a tile. Both orders work.
 
 | Line | Text |
 | --- | --- |
-| 1630 | %s: tap a tunnel tile |
+| 1631 | %s: tap a tunnel tile |
 
 ### `_pointer_up`
 
 | Line | Text |
 | --- | --- |
-| 1715 | Tap a dotted tile to call it off |
+| 1716 | Tap a dotted tile to call it off |
 
 ### `_start_stroke`
 
 | Line | Text |
 | --- | --- |
-| 1747 | Start from a tunnel |
+| 1748 | Start from a tunnel |
 
 ### `_tap`
 
 | Line | Text |
 | --- | --- |
-| 1793 | Hold a device to take it back, power and all |
-| 1796 | Needs an open tunnel |
-| 1799 | Needs an open tunnel |
+| 1794 | Hold a device to take it back, power and all |
+| 1797 | Needs an open tunnel |
+| 1800 | Needs an open tunnel |
 
 ### `_hold` — A finger held still. On a device, a ring fills round it and the device comes off once it is full; let go early and nothing happens. Elsewhere, a long press asks the drill to backfill the tunnel.
 
 | Line | Text |
 | --- | --- |
-| 1849 | Removed. Power refunded |
+| 1850 | Removed. Power refunded |
 
 ### `_long_press_fill` — Backfill: a long press on a tunnel has the drill fill it with rubble.
 
 | Line | Text |
 | --- | --- |
-| 1861 | Needs an open tunnel |
-| 1866 | Needs an open tunnel |
-| 1870 | The drill will fill it with rubble |
+| 1862 | Needs an open tunnel |
+| 1867 | Needs an open tunnel |
+| 1871 | The drill will fill it with rubble |
 
 ### `_show_home` — The home screen: the picture, the name, and what to do next.
 
 | Line | Text |
 | --- | --- |
-| 1931 | Settings |
-| 1940 | How to play |
-| 1946 | DRILLBOT |
-| 1967 | Resume run |
-| 1973 | New drop |
-| 1979 | Start run |
-| 1987 | Daily rock |
-| 1987 | Daily rock  ·  done |
-| 1989 | Daily rock  ·  full game |
-| 1998 | Dig for ore. Lift off before the rock wakes up. |
-| 2000 | {ore}%d banked over %d %s  ·  best haul {ore}%d |
-| 2002 | The save file was changed outside the game, so progress starts again. |
-| 2004 | This update changed the rocks, so your unfinished run was called off. Any stakes are back. |
+| 1932 | Settings |
+| 1941 | How to play |
+| 1947 | DRILLBOT |
+| 1968 | Resume run |
+| 1974 | New drop |
+| 1980 | Start run |
+| 1988 | Daily rock |
+| 1988 | Daily rock  ·  done |
+| 1990 | Daily rock  ·  full game |
+| 1999 | Dig for ore. Lift off before the rock wakes up. |
+| 2001 | {ore}%d banked over %d %s  ·  best haul {ore}%d |
+| 2003 | The save file was changed outside the game, so progress starts again. |
+| 2005 | This update changed the rocks, so your unfinished run was called off. Any stakes are back. |
 
 ### `_show_settings` — Settings: the switches, purchases, test switches in debug builds, and a fresh start.
 
 | Line | Text |
 | --- | --- |
-| 2024 | Settings |
-| 2028 | What each one does is under ? on the home screen. |
-| 2031 | Purchases |
-| 2035 | Full game  ·  %s |
-| 2042 | Restore purchases |
-| 2054 | Testing (not in the App Store build) |
-| 2056 | Test: %s |
-| 2056 | lock again |
-| 2056 | unlock everything |
-| 2069 | Test: %s the full game |
-| 2082 | Progress |
-| 2083 | Reset progress |
-| 2092 | Back |
+| 2025 | Settings |
+| 2029 | What each one does is under ? on the home screen. |
+| 2032 | Purchases |
+| 2036 | Full game  ·  %s |
+| 2043 | Restore purchases |
+| 2055 | Testing (not in the App Store build) |
+| 2057 | Test: %s |
+| 2057 | lock again |
+| 2057 | unlock everything |
+| 2070 | Test: %s the full game |
+| 2083 | Progress |
+| 2084 | Reset progress |
+| 2093 | Back |
 
 ### `_confirm_reset`
 
 | Line | Text |
 | --- | --- |
-| 2130 | Start over? |
-| 2132 | This erases your banked ore, everything bought in the workshop, unlocked rocks and hazard levels, contracts and any run in progress. Settings and the full game stay. It cannot be undone. |
-| 2134 | Erase all progress |
-| 2141 | Keep my progress |
+| 2131 | Start over? |
+| 2133 | This erases your banked ore, everything bought in the workshop, unlocked rocks and hazard levels, contracts and any run in progress. Settings and the full game stay. It cannot be undone. |
+| 2135 | Erase all progress |
+| 2142 | Keep my progress |
 
 ### `_show_help` — How to play, in short sections. Long enough to scroll on a phone.
 
 | Line | Text |
 | --- | --- |
-| 2165 | How to play |
-| 2175 | The job |
-| 2176 | Dig ore out of the asteroid and [color=#ffd23f]lift off[/color] with it before the window closes. Ore counts once a hauler carries it into the rig's hold. |
-| 2178 | The daily rock |
-| 2179 | Each day brings one rock, rig and twist, the same for everyone, flown with every device and no workshop parts. You get one try; the ore banks as usual. Fly it on days in a row to build a streak. |
-| 2181 | Digging |
-| 2182 | [color=#ffd23f]Drag[/color] from the shaft or any tunnel to plan a tunnel. The drill digs it, and the hauler fetches the ore behind it. |
-| 2183 | Drag back along a plan to erase it. Hard rock is slow. [color=#ffd23f]Scan[/color] shows the ore, gas and nests around your tunnels. |
-| 2185 | Tremor and nests |
-| 2186 | Every tile dug shakes the rock. At each mark on the [color=#5ff0c0]tremor[/color] meter the nest nearest your drill wakes, and its brood climbs your tunnels to the rig. |
-| 2187 | Sleepers walk only where you dug, so your tunnels are their roads. Make the roads long, and make them pass your devices. |
-| 2188 | Sleepers run 50% faster down long straight tunnels. A bend in the road slows them again. |
-| 2189 | Borers dig their own way in. A brood guard stays in its nest unless you go near it. |
-| 2190 | The broken ring marks the core, which holds the boss. It wakes last, or when you dig into it. On a Hollow rock it is a [color=#ff8cc6]bore worm[/color]: it digs wide loops before it comes up, and a pink line shows its way. Put devices on that line. |
-| 2191 | On an [color=#cfe4ff]Ice[/color] rock it is the [color=#8af7ea]rime queen[/color]: every tunnel she walks freezes shut behind her. Bots cut off from the rig are lost, so give your far tunnels a second way back. |
-| 2192 | On a [color=#ff8a4a]Lava[/color] rock it is the [color=#ff7a3a]cinder mother[/color]: every few seconds she bursts a lava pocket beside a tunnel near her, and the tunnels below it flood. Lava does not burn her. Scan, keep bots and devices out from under pockets on her way, or open those pockets yourself before she comes. |
-| 2193 | On a [color=#ff8a4a]Lava[/color] rock, scan before you dig. Opening a lava pocket floods a few tiles of tunnel below it: loose ore there is lost, a bot there is lost, sleepers there burn. The lava cools after 12 seconds. |
-| 2194 | On a [color=#a9d4ff]Tide[/color] rock, water rises from the bottom a row at a time and surges at every tremor mark. Bots and devices it reaches are lost, and rock under it cannot be dug, so mine deep first and climb. Sleepers wade through it at half speed. |
-| 2195 | Its core holds the [color=#4fc8ff]undertow[/color]: slow on rock, fast in water, and the water heals it. Meet it high, on dry rock. |
-| 2196 | A [color=#ffd27a]Hive[/color] rock has one giant nest. It wakes a stage at every tremor mark and goes back to sleep when that brood is dead; its boss comes out in the last stage. |
-| 2198 | Devices |
-| 2199 | [color=#ffd23f]Tap a tunnel tile, then a device.[/color] Each device costs power. Tap a placed device to remove it and get its power back. |
-| 2200 | Your own bots pass through a [color=#ffd23f]blast door[/color]; most sleepers have to chew through it. |
-| 2202 | Waves and upgrades |
-| 2203 | Clear a nest's wave to pick an upgrade. Amber from cleared nests rerolls the offer or takes two. |
-| 2204 | [color=#d59cff]Relics[/color] are rare and change a rule; at most one turns up in a hand. With [color=#ffd23f]Backfill[/color], long-press a tunnel and the drill fills it with rubble; tap the mark to call it off. |
-| 2206 | Leaving |
-| 2207 | [color=#ffd23f]Hold Lift off[/color]. The rig needs %d seconds to launch and must survive them. |
-| 2208 | If the hull breaks, the escape pod keeps a quarter of the hold. If the window closes, an emergency launch keeps the same. |
-| 2210 | Buttons |
-| 2211 | [color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build. |
-| 2213 | Between drops |
-| 2214 | Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level; hazard 2 also opens if you clear 3 nests and lift off. |
-| 2216 | Rigs |
-| 2217 | Settings |
-| 2218 | [color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left. |
-| 2219 | [color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger. |
-| 2226 | The devices |
-| 2233 |  [color=#a79fc9](in the workshop)[/color] |
-| 2237 | Play the guided drop |
-| 2243 | Back |
+| 2166 | How to play |
+| 2176 | The job |
+| 2177 | Dig ore out of the asteroid and [color=#ffd23f]lift off[/color] with it before the window closes. Ore counts once a hauler carries it into the rig's hold. |
+| 2179 | The daily rock |
+| 2180 | Each day brings one rock, rig and twist, the same for everyone, flown with every device and no workshop parts. You get one try; the ore banks as usual. Fly it on days in a row to build a streak. |
+| 2182 | Digging |
+| 2183 | [color=#ffd23f]Drag[/color] from the shaft or any tunnel to plan a tunnel. The drill digs it, and the hauler fetches the ore behind it. |
+| 2184 | Drag back along a plan to erase it. Hard rock is slow. [color=#ffd23f]Scan[/color] shows the ore, gas and nests around your tunnels. |
+| 2186 | Tremor and nests |
+| 2187 | Every tile dug shakes the rock. At each mark on the [color=#5ff0c0]tremor[/color] meter the nest nearest your drill wakes, and its brood climbs your tunnels to the rig. |
+| 2188 | Sleepers walk only where you dug, so your tunnels are their roads. Make the roads long, and make them pass your devices. |
+| 2189 | Sleepers run 50% faster down long straight tunnels. A bend in the road slows them again. |
+| 2190 | Borers dig their own way in. A brood guard stays in its nest unless you go near it. |
+| 2191 | The broken ring marks the core, which holds the boss. It wakes last, or when you dig into it. On a Hollow rock it is a [color=#ff8cc6]bore worm[/color]: it digs wide loops before it comes up, and a pink line shows its way. Put devices on that line. |
+| 2192 | On an [color=#cfe4ff]Ice[/color] rock it is the [color=#8af7ea]rime queen[/color]: every tunnel she walks freezes shut behind her. Bots cut off from the rig are lost, so give your far tunnels a second way back. |
+| 2193 | On a [color=#ff8a4a]Lava[/color] rock it is the [color=#ff7a3a]cinder mother[/color]: every few seconds she bursts a lava pocket beside a tunnel near her, and the tunnels below it flood. Lava does not burn her. Scan, keep bots and devices out from under pockets on her way, or open those pockets yourself before she comes. |
+| 2194 | On a [color=#ff8a4a]Lava[/color] rock, scan before you dig. Opening a lava pocket floods a few tiles of tunnel below it: loose ore there is lost, a bot there is lost, sleepers there burn. The lava cools after 12 seconds. |
+| 2195 | On a [color=#a9d4ff]Tide[/color] rock, water rises from the bottom a row at a time and surges at every tremor mark. Bots and devices it reaches are lost, and rock under it cannot be dug, so mine deep first and climb. Sleepers wade through it at half speed. |
+| 2196 | Its core holds the [color=#4fc8ff]undertow[/color]: slow on rock, fast in water, and the water heals it. Meet it high, on dry rock. |
+| 2197 | A [color=#ffd27a]Hive[/color] rock has one giant nest. It wakes a stage at every tremor mark and goes back to sleep when that brood is dead; its boss comes out in the last stage. |
+| 2199 | Devices |
+| 2200 | [color=#ffd23f]Tap a tunnel tile, then a device.[/color] Each device costs power. Tap a placed device to remove it and get its power back. |
+| 2201 | Your own bots pass through a [color=#ffd23f]blast door[/color]; most sleepers have to chew through it. |
+| 2203 | Waves and upgrades |
+| 2204 | Clear a nest's wave to pick an upgrade. Amber from cleared nests rerolls the offer or takes two. |
+| 2205 | [color=#d59cff]Relics[/color] are rare and change a rule; at most one turns up in a hand. With [color=#ffd23f]Backfill[/color], long-press a tunnel and the drill fills it with rubble; tap the mark to call it off. |
+| 2207 | Leaving |
+| 2208 | [color=#ffd23f]Hold Lift off[/color]. The rig needs %d seconds to launch and must survive them. |
+| 2209 | If the hull breaks, the escape pod keeps a quarter of the hold. If the window closes, an emergency launch keeps the same. |
+| 2211 | Buttons |
+| 2212 | [color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build. |
+| 2214 | Between drops |
+| 2215 | Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level; hazard 2 also opens if you clear 3 nests and lift off. |
+| 2217 | Rigs |
+| 2218 | Settings |
+| 2219 | [color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left. |
+| 2220 | [color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger. |
+| 2227 | The devices |
+| 2234 |  [color=#a79fc9](in the workshop)[/color] |
+| 2238 | Play the guided drop |
+| 2244 | Back |
 
 ### `_rig_help` — One help line per rig, from the data, and how the others open.
 
 | Line | Text |
 | --- | --- |
-| 2308 | Every rig after the Prospector opens in the workshop once you have done its feat, then costs ore. Once you own two, pick one on the drop card. |
+| 2309 | Every rig after the Prospector opens in the workshop once you have done its feat, then costs ore. Once you own two, pick one on the drop card. |
 
 ### `SETTING_NAMES` — Switches for the player's settings, two to a row, each a whole button with its name on the left and a switch on the right. `redraw` rebuilds the card they sit on.
 
 | Line | Text |
 | --- | --- |
-| 2403 (`sound`) | Sound |
-| 2403 (`sound`) | Haptics |
-| 2403 (`sound`) | Magnifier |
-| 2403 (`sound`) | Slower game |
-| 2403 (`sound`) | Left-handed |
-| 2404 (`sticky`) | Steady routes |
-| 2404 (`sticky`) | Less motion |
-| 2404 (`sticky`) | High contrast |
-| 2404 (`sticky`) | Larger text |
+| 2404 (`sound`) | Sound |
+| 2404 (`sound`) | Haptics |
+| 2404 (`sound`) | Magnifier |
+| 2404 (`sound`) | Slower game |
+| 2404 (`sound`) | Left-handed |
+| 2405 (`sticky`) | Steady routes |
+| 2405 (`sticky`) | Less motion |
+| 2405 (`sticky`) | High contrast |
+| 2405 (`sticky`) | Larger text |
 
 ### `SETTING_GROUPS` — How the settings card groups them.
 
 | Line | Text |
 | --- | --- |
-| 2408 | Play |
-| 2409 | Seeing |
+| 2409 | Play |
+| 2410 | Seeing |
 
 ### `_show_menu` — Stops everything until the player resumes. Unlike plan pause, nothing can be drawn or placed.
 
 | Line | Text |
 | --- | --- |
-| 2511 | Paused |
-| 2513 | %d:%02d left in the window  ·  {ore}%d in the hold |
-| 2516 | Resume |
-| 2522 | Quit to home |
-| 2525 | The run is saved. Resume it from the home screen. |
+| 2512 | Paused |
+| 2514 | %d:%02d left in the window  ·  {ore}%d in the hold |
+| 2517 | Resume |
+| 2523 | Quit to home |
+| 2526 | The run is saved. Resume it from the home screen. |
 
 ### `_show_pick`
 
 | Line | Text |
 | --- | --- |
-| 2551 | Wave cleared |
-| 2552 | Pick one upgrade%s  ·  {amber}%d |
-| 2552 | , then a second |
-| 2605 | Reroll   |
-| 2611 | Take two   |
-| 2621 | Skip, take nothing |
+| 2552 | Wave cleared |
+| 2553 | Pick one upgrade%s  ·  {amber}%d |
+| 2553 | , then a second |
+| 2606 | Reroll   |
+| 2612 | Take two   |
+| 2622 | Skip, take nothing |
 
 ### `_show_results`
 
 | Line | Text |
 | --- | --- |
-| 2684 | Window closed |
-| 2685 | The rock drifted out of range. Emergency launch kept %d%%. |
-| 2687 | Lifted off |
-| 2688 | The whole hold made it out. |
-| 2690 | Rig ejected |
-| 2691 | Hull gone. The escape pod kept %d%% of the hold. |
-| 2703 | Next: %s, {ore}%d more |
-| 2708 | Daily rock done  ·  %d-day streak |
-| 2708 | Daily rock done |
-| 2710 | Contracts |
-| 2718 | %s Hazard %d is open: %s. |
-| 2718 | Core cleared. |
-| 2718 | %d nests cleared. |
-| 2720 | New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut. |
-| 2724 | Feat done: %s. The %s is in the workshop. |
-| 2735 | nests cleared |
-| 2735 | tiles dug |
-| 2753 | Drop again |
-| 2762 | Other rocks |
-| 2773 | Home |
+| 2685 | Window closed |
+| 2686 | The rock drifted out of range. Emergency launch kept %d%%. |
+| 2688 | Lifted off |
+| 2689 | The whole hold made it out. |
+| 2691 | Rig ejected |
+| 2692 | Hull gone. The escape pod kept %d%% of the hold. |
+| 2704 | Next: %s, {ore}%d more |
+| 2709 | Daily rock done  ·  %d-day streak |
+| 2709 | Daily rock done |
+| 2711 | Contracts |
+| 2719 | %s Hazard %d is open: %s. |
+| 2719 | Core cleared. |
+| 2719 | %d nests cleared. |
+| 2721 | New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut. |
+| 2725 | Feat done: %s. The %s is in the workshop. |
+| 2736 | nests cleared |
+| 2736 | tiles dug |
+| 2754 | Drop again |
+| 2763 | Other rocks |
+| 2774 | Home |
 
 ### `_show_unlock`
 
 | Line | Text |
 | --- | --- |
-| 2799 | Full game |
-| 2801 | You own the full game. Thank you! |
-| 2803 | One purchase. No ads, no timers, nothing else to buy. |
-| 2815 | The %s rock, ready to fly |
-| 2816 | The daily rock, with a streak |
-| 2817 | Hazards 3 to 5 and rock modifiers, as you clear cores |
-| 2821 | Mole, Bastion and Ghost rigs, each after its feat |
-| 2823 | Yours |
-| 2823 | Yours at once |
-| 2823 | In the workshop, for ore |
-| 2823 | Then bought with ore you dig |
-| 2852 | Waiting for the App Store… |
-| 2852 | Unlock for %s |
-| 2866 | Restore purchases |
-| 2879 | The App Store is not available on this device. |
-| 2880 | Back |
+| 2800 | Full game |
+| 2802 | You own the full game. Thank you! |
+| 2804 | One purchase. No ads, no timers, nothing else to buy. |
+| 2816 | The %s rock, ready to fly |
+| 2817 | The daily rock, with a streak |
+| 2818 | Hazards 3 to 5 and rock modifiers, as you clear cores |
+| 2822 | Mole, Bastion and Ghost rigs, each after its feat |
+| 2824 | Yours |
+| 2824 | Yours at once |
+| 2824 | In the workshop, for ore |
+| 2824 | Then bought with ore you dig |
+| 2853 | Waiting for the App Store… |
+| 2853 | Unlock for %s |
+| 2867 | Restore purchases |
+| 2880 | The App Store is not available on this device. |
+| 2881 | Back |
 
 ### `_show_daily` — Today's daily rock: the same rock, rig and twist for everyone, one try, and a streak for days in a row.
 
 | Line | Text |
 | --- | --- |
-| 2936 | Daily rock |
-| 2937 | The same for everyone today. One try. |
-| 2947 | Hazard %d. Every device, no workshop parts. %s. |
-| 2951 | Streak: %d %s  ·  best %d |
-| 2953 | Unlock the full game |
-| 2959 | Drop on it |
-| 2965 | Dropping gives up the run you left. |
-| 2967 | Lifted off with |
-| 2967 | Ejected with |
-| 2967 | Window closed with |
-| 2968 (`abandoned`) | Given up with |
-| 2968 (`abandoned`) | Still on the rock with |
-| 2969 | Done with |
-| 2971 | A new rock in %d h %02d min. |
-| 2972 | Back |
+| 2937 | Daily rock |
+| 2938 | The same for everyone today. One try. |
+| 2948 | Hazard %d. Every device, no workshop parts. %s. |
+| 2952 | Streak: %d %s  ·  best %d |
+| 2954 | Unlock the full game |
+| 2960 | Drop on it |
+| 2966 | Dropping gives up the run you left. |
+| 2968 | Lifted off with |
+| 2968 | Ejected with |
+| 2968 | Window closed with |
+| 2969 (`abandoned`) | Given up with |
+| 2969 (`abandoned`) | Still on the rock with |
+| 2970 | Done with |
+| 2972 | A new rock in %d h %02d min. |
+| 2973 | Back |
 
 ### `_workshop_button`
 
 | Line | Text |
 | --- | --- |
-| 2994 | Workshop  ·   |
+| 2995 | Workshop  ·   |
 
 ### `_show_workshop` — Spend banked ore: new devices, and small rig bonuses. `back` redraws the card the player came from.
 
 | Line | Text |
 | --- | --- |
-| 3006 | Workshop |
-| 3010 | %d to spend |
-| 3022 | Devices |
-| 3028 | Rocks |
-| 3034 | Rigs |
-| 3041 | Feat: %s. |
-| 3044 | Fittings |
-| 3053 | %s. Fully fitted |
-| 3055 | %s now. Next: %s |
-| 3059 | Upgrade pool: %d of %d. Contracts add the rest. |
-| 3070 | Back |
+| 3007 | Workshop |
+| 3011 | %d to spend |
+| 3023 | Devices |
+| 3029 | Rocks |
+| 3035 | Rigs |
+| 3042 | Feat: %s. |
+| 3045 | Fittings |
+| 3054 | %s. Fully fitted |
+| 3056 | %s now. Next: %s |
+| 3060 | Upgrade pool: %d of %d. Contracts add the rest. |
+| 3071 | Back |
 
 ### `_shop_row`
 
 | Line | Text |
 | --- | --- |
-| 3100 | Full game |
-| 3105 | Full game |
-| 3118 | Owned |
+| 3101 | Full game |
+| 3106 | Full game |
+| 3119 | Owned |
 
 ### `_check_contracts` — Latches newly met contracts; with `say`, tells the player.
 
 | Line | Text |
 | --- | --- |
-| 3167 | Contract done: %s |
+| 3168 | Contract done: %s |
 
 ### `_show_jobs` — Shows the run's contracts in the status strip, or hides the line when there are none. The line is there for the whole run, so the board keeps its size.
 
 | Line | Text |
 | --- | --- |
-| 3189 | Done: %s |
-| 3189 | Lost: %s |
-| 3189 | Ready: %s |
+| 3190 | Done: %s |
+| 3190 | Lost: %s |
+| 3190 | Ready: %s |
 
 ### `_show_contracts` — The card at the start of a run: contracts to take or leave. A tap ticks one; Start digging stakes the ticked ones.
 
 | Line | Text |
 | --- | --- |
-| 3210 | Contracts |
-| 3214 | Tap to take one. Left to stake:   |
-| 3219 | {amber}%d won last drop is in the hold |
-| 3220 | Start digging |
+| 3211 | Contracts |
+| 3215 | Tap to take one. Left to stake:   |
+| 3220 | {amber}%d won last drop is in the hold |
+| 3221 | Start digging |
 
 ### `_contract_row` — One contract. On the offer card (`ticked` given) it is a button with a tick box, dimmed when its stake cannot be covered; with a status it shows progress; with a payout, what it paid.
 
 | Line | Text |
 | --- | --- |
-| 3313 | Done |
-| 3313 | Missed |
-| 3313 | On lift-off |
-| 3323 | Won %s%d |
-| 3328 | Lost the stake: %s%d |
-| 3331 | Stake %s%d  ·  wins %s%d |
-| 3333 |  and an upgrade |
+| 3314 | Done |
+| 3314 | Missed |
+| 3314 | On lift-off |
+| 3324 | Won %s%d |
+| 3329 | Lost the stake: %s%d |
+| 3332 | Stake %s%d  ·  wins %s%d |
+| 3334 |  and an upgrade |
 
 <a id="code-game-voice"></a>
 ## The rig's spoken lines and the guided first drop

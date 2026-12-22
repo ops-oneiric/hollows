@@ -10,14 +10,13 @@ const VOICES := 10
 ## Overall loudness of the placeholder cues.
 const GAIN := 3.0
 ## Least time between two plays of the same cue, in milliseconds.
-const GAPS := {"spark": 150, "tick": 35, "dig": 60, "bank": 50, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 500, "tide": 400, "drown": 300}
+const GAPS := {"spark": 150, "tick": 35, "dig": 60, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 500, "tide": 400, "drown": 300}
 
-## The rig's calls when ore comes in: seconds long, and how many times its
-## beak opens. They play in turn, from a shuffled bag.
-const CALLS := {
-	"call_caw": [0.32, 1], "call_caw2": [0.7, 2], "call_chirp": [0.26, 2], "call_trill": [0.38, 7],
-	"call_coo": [0.62, 2], "call_whistle": [0.5, 1], "call_squawk": [0.26, 1], "call_chitter": [0.34, 5],
-}
+## The rig's caw when ore comes in: seconds long, and how many times its beak
+## opens.
+const CALL: Array = [0.32, 1]
+## Cues played below full volume, as a share of it.
+const VOLUME := {"call": 0.75}
 
 var on := true
 ## Cues made so far, by id. The rest are made on worker threads after launch,
@@ -28,8 +27,6 @@ var _recipes := {}
 var _order: Array[String] = []
 var _lock := Mutex.new()
 var _making := -1
-var _bag: Array[String] = []
-var _last_call := ""
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 var _last := {}
@@ -45,9 +42,6 @@ func _ready() -> void:
 	_cue("dig_soft", [[220, 0.07, "square", 0.03, 60]])
 	_cue("dig_rock", [[150, 0.07, "square", 0.03, 60]])
 	_cue("ore", [[660, 0.08, "triangle", 0.05]])
-	for kind in range(1, 4):
-		# Higher for rarer ore.
-		_cue("bank%d" % kind, [[520 + kind * 220, 0.14, "triangle", 0.07, 880 + kind * 260]])
 	_cue("wake", [[140, 0.5, "sawtooth", 0.09, 50], [900, 0.25, "square", 0.04, 300, 0.12]])
 	_cue("connect", [[300, 0.3, "sawtooth", 0.05, 600]])
 	_cue("cleared", [[523, 0.12, "triangle", 0.07], [659, 0.12, "triangle", 0.07, 0, 0.1], [784, 0.2, "triangle", 0.07, 0, 0.2]])
@@ -95,24 +89,9 @@ func _ready() -> void:
 		again[5] = 0.38
 		twice.append(again)
 	_cue("caw2", twice, true)
-	# The same crow, further off still, for ore coming in mid-run, and the
-	# rest of its repertoire. All of it crunched down like an old speaker.
-	_cue("call_caw", _softer(kraa, 0.7), true, true)
-	_cue("call_caw2", _softer(twice, 0.7), true, true)
-	_cue("call_chirp", [[1700, 0.07, "square", 0.05, 2600], [1800, 0.08, "square", 0.05, 2800, 0.13],
-		[3400, 0.06, "sine", 0.018, 5200, 0.0]], true, true)
-	var trill: Array = []
-	for k in 7:
-		trill.append([2300 if k % 2 == 0 else 1850, 0.045, "triangle", 0.09, 0, k * 0.052])
-	_cue("call_trill", trill, true, true)
-	_cue("call_coo", [[520, 0.24, "sine", 0.028, 470, 0.0, "swell"], [1040, 0.24, "square", 0.005, 940, 0.0, "swell"],
-		[470, 0.32, "sine", 0.028, 390, 0.3, "swell"], [940, 0.32, "square", 0.005, 780, 0.3, "swell"]], true, true)
-	_cue("call_whistle", [[1150, 0.2, "sine", 0.042, 2200, 0.0, "swell"], [2200, 0.3, "sine", 0.042, 950, 0.2, "swell"]], true, true)
-	_cue("call_squawk", [[980, 0.2, "rasp", 0.07, 620, 0.0, "swell"], [500, 0.2, "noise", 0.025, 320, 0.0, "swell"]], true, true)
-	var chitter: Array = []
-	for k in 5:
-		chitter.append([2600 - k * 220, 0.035, "square", 0.06, 2200 - k * 220, k * 0.065])
-	_cue("call_chitter", chitter, true, true)
+	# The same crow, further off still and crunched down like an old speaker,
+	# for ore coming in mid-run. It is the only sound a deposit makes.
+	_cue("call", _softer(kraa, 0.7), true, true)
 	# Results: a counter ticking up, a line finished, the total landing.
 	_cue("tick", [[1500, 0.022, "square", 0.022]])
 	_cue("tally", [[784, 0.09, "triangle", 0.06], [1175, 0.12, "triangle", 0.05, 0, 0.06]])
@@ -254,23 +233,8 @@ func cue(id: String, gate: String = "", pitch: float = 1.0) -> void:
 	_next = (_next + 1) % VOICES
 	player.stream = _made(id)
 	player.pitch_scale = pitch
+	player.volume_db = linear_to_db(float(VOLUME.get(id, 1.0)))
 	player.play()
-
-
-## The rig's next call, in turn: plays it (unless muted) and returns its
-## [seconds, beak openings] so the rig can be drawn calling either way.
-func rig_call() -> Array:
-	if _bag.is_empty():
-		for id: String in CALLS:
-			_bag.append(id)
-		_bag.shuffle()
-		if _bag[_bag.size() - 1] == _last_call:
-			_bag.reverse()  # Never the same call twice running.
-	var id: String = _bag.pop_back()
-	_last_call = id
-	if on:
-		cue(id)
-	return CALLS[id]
 
 
 ## Plays the cue for a simulation event, if it has one.
@@ -283,8 +247,6 @@ func play(ev: Dictionary) -> void:
 			cue("dig_hard" if ev.was == C.HARD else ("dig_soft" if ev.was == C.REGOLITH or ev.was == C.FROST else "dig_rock"), "dig")
 		"ore":
 			cue("ore")
-		"bank":
-			cue("bank%d" % ev.kind, "bank")
 		"wake", "roused":
 			cue("wake")
 		"connect":
