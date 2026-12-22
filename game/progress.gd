@@ -290,6 +290,20 @@ static func pick_contracts(m: Dictionary, asteroid: String, amber: int = 0) -> A
 	return out
 
 
+## Sets aside a saved run that this version of the game cannot play back: its
+## stakes come home, and a daily rock can be tried again.
+static func void_run(m: Dictionary, run: Dictionary) -> void:
+	for o: Variant in run.get("contracts", []):
+		if o is Dictionary:
+			var key := "amber_next" if String(o.get("cur", "ore")) == "amber" else "ore"
+			m[key] = int(m[key]) + maxi(0, int(o.get("stake", 0)))
+	m.amber_next = mini(int(m.amber_next), AMBER_NEXT_CAP)
+	var day := String(run.get("daily", ""))
+	if day != "" and String(m.daily.day) == day:
+		m.daily.day = day_before(day)
+		m.daily.streak = maxi(0, int(m.daily.streak) - 1)
+
+
 ## Takes the stakes of the contracts the player agreed to: ore from the bank
 ## at once. Returns the amber to take from the run. Offers the bank cannot
 ## cover are dropped from `offers`.

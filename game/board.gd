@@ -83,6 +83,9 @@ var _keys := PackedByteArray()
 var _world_seen: World
 var _gfx_seen := -1
 var _shake := Vector2.ZERO
+## Behind a card, or out of sight: nothing moves, and the last picture stays.
+## A change to the rock, its size or its colors still repaints it once.
+var still := false
 ## Less motion: the rock never shakes.
 var calm := false
 ## High contrast: plain dark rock, hatched hard rock, bright tunnels, bigger
@@ -224,10 +227,12 @@ func reset() -> void:
 
 
 func _process(dt: float) -> void:
-	time += dt
-	fx.update(dt)
 	if world == null:
 		return
+	if still and world == _world_seen and world.gfx == _gfx_seen:
+		return
+	time += dt
+	fx.update(dt)
 	if world != _world_seen:
 		_trails.clear()
 		_route_until.clear()
@@ -815,6 +820,15 @@ func _update_poses() -> void:
 				_trails.erase(id)
 
 
+## A broken ring round the hidden core's chamber, turning slowly.
+func _core_ring(p: Pen, nest: World.Nest, t: float) -> void:
+	var reach := sqrt(nest.tiles.size()) / 2.0 + 0.6
+	var turn := 0.0 if calm else t * 0.15
+	for k in 8:
+		var a := turn + k * TAU / 8.0
+		p.arc(nest.center % W + 0.5, nest.center / W + 0.5, reach, a, a + TAU / 14.0, Color("#5ff0c0", 0.6), 0.16)
+
+
 ## Follows the rig field downhill from a tile, for the wake-route line.
 func _route(from: int) -> Array[int]:
 	var dist := world.rig_all
@@ -1054,8 +1068,11 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 				if left <= 0:
 					break
 
-	# Sleeping and stirring nests.
+	# Sleeping and stirring nests. The core's place shows from the start, as a
+	# broken ring, so there is something to dig for; what is in it does not.
 	for nest in w.nests:
+		if nest.core and nest.state == World.DORMANT and w.revealed[nest.center] == 0:
+			_core_ring(p, nest, t)
 		if nest.state > World.STIRRING or (nest.state == World.DORMANT and w.revealed[nest.center] == 0):
 			continue
 		var nx := nest.center % W + 0.5

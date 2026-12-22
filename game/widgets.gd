@@ -220,47 +220,89 @@ class RigIcon extends Control:
 		})
 
 
+## A rock's small picture and its worth, worked out once per rock: digging one
+## out of its seed takes a few milliseconds, and drawing it tile by tile adds
+## thousands of shapes to every frame it is on show.
+class RockPicture extends RefCounted:
+	const C = preload("res://sim/consts.gd")
+	const Gen = preload("res://sim/gen.gd")
+	const Content = preload("res://sim/content.gd")
+	## Pixels a tile. A thumbnail shows a tile about two pixels wide.
+	const PX := 4
+	## The rim shows this many pixels past the rock.
+	const RIM := 1
+	## The rock the workshop and other lists show for each kind.
+	const SAMPLE := 7
+
+	static var _made := {}
+
+	var texture: ImageTexture
+	var ore_value := 0
+	var rows := 1
+
+	static func _key(seed_value: int, id: String, mods: Array) -> String:
+		return "%d/%s/%s" % [seed_value, id, ",".join(mods)]
+
+	static func made(seed_value: int, id: String, mods: Array = []) -> bool:
+		return _made.has(_key(seed_value, id, mods))
+
+	static func of(seed_value: int, id: String, mods: Array = []) -> RockPicture:
+		var key := _key(seed_value, id, mods)
+		if not _made.has(key):
+			var pic := new()
+			pic._make(seed_value, Content.rock(id, mods))
+			_made[key] = pic
+		return _made[key]
+
+	## Drops every picture but the samples, when a new hand of rocks is made.
+	static func forget() -> void:
+		for key: String in _made.keys():
+			if not key.begins_with("%d/" % SAMPLE):
+				_made.erase(key)
+
+	func _make(seed_value: int, def: Content.AsteroidDef) -> void:
+		var rock := Gen.generate(seed_value, def)
+		var tiles := rock.tiles
+		var pal := def.palette
+		ore_value = rock.ore_value
+		rows = rock.bottom - rock.top + 1
+		var img := Image.create_empty(C.W * PX + 2 * RIM, rows * PX + 2 * RIM, false, Image.FORMAT_RGBA8)
+		# Clear pixels take the rim's color, so its edge does not darken.
+		var rim := Color(pal.rim)
+		img.fill(Color(rim, 0.0))
+		for i in C.N:
+			if tiles[i] != C.VOID:
+				img.fill_rect(Rect2i((i % C.W) * PX, (i / C.W - rock.top) * PX, PX + 2 * RIM, PX + 2 * RIM), rim)
+		# A Tide rock shows its water creeping up the lowest quarter.
+		var line: int = rock.bottom - rows / 4 if pal.has("water") else C.H
+		for i in C.N:
+			var t := tiles[i]
+			if t == C.VOID:
+				continue
+			var color := Color(pal.regolith if t == C.REGOLITH else pal.rock)
+			if i / C.W >= line:
+				color = color.lerp(Color(pal.water), 0.75)
+			img.fill_rect(Rect2i((i % C.W) * PX + RIM, (i / C.W - rock.top) * PX + RIM, PX, PX), color)
+		img.generate_mipmaps()
+		texture = ImageTexture.create_from_image(img)
+
+
 ## A small picture of an asteroid on offer: its outline and outer layers only,
 ## as a prospector would see it from orbit. Nothing inside is shown.
 class AsteroidThumb extends Control:
 	const C = preload("res://sim/consts.gd")
-	var tiles: PackedByteArray
-	var top := 0
-	var bottom := 0
-	var palette := {}
+	var pic: RockPicture
 
-	func _init(p_tiles: PackedByteArray, p_top: int, p_bottom: int, p_palette: Dictionary, px: float = 56.0) -> void:
-		tiles = p_tiles
-		top = p_top
-		bottom = p_bottom
-		palette = p_palette
+	func _init(p_pic: RockPicture, px: float = 56.0) -> void:
+		pic = p_pic
 		custom_minimum_size = Vector2(px, px * 1.25)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	func _draw() -> void:
-		var rows := bottom - top + 1
-		var k := minf(size.x / C.W, size.y / rows)
-		var ox := (size.x - C.W * k) / 2.0
-		var oy := (size.y - rows * k) / 2.0
-		var rim: Color = palette.rim
-		for i in C.N:
-			var t := tiles[i]
-			if t == C.VOID:
-				continue
-			draw_rect(Rect2(ox + (i % C.W) * k - k * 0.3, oy + (i / C.W - top) * k - k * 0.3, k * 1.6, k * 1.6), rim)
-		for i in C.N:
-			var t := tiles[i]
-			if t == C.VOID:
-				continue
-			var color: Color = palette.regolith if t == C.REGOLITH else palette.rock
-			draw_rect(Rect2(ox + (i % C.W) * k, oy + (i / C.W - top) * k, k + 0.5, k + 0.5), color)
-		if palette.has("water"):
-			# A Tide rock shows its water creeping up the lowest quarter.
-			var line := bottom - rows / 4
-			var water: Color = palette.water
-			for i in range(line * C.W, C.N):
-				if tiles[i] != C.VOID:
-					draw_rect(Rect2(ox + (i % C.W) * k, oy + (i / C.W - top) * k, k + 0.5, k + 0.5), Color(water, 0.75))
+		var k := minf(size.x / C.W, size.y / pic.rows)
+		var shown := pic.texture.get_size() * k / RockPicture.PX
+		draw_texture_rect(pic.texture, Rect2((size - shown) / 2.0, shown), false)
 
 
 ## An on/off switch: a pill with a knob that sits right and shows a tick when

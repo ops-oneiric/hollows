@@ -1390,7 +1390,8 @@ func test_each_rig_plays_to_its_strength() -> void:
 	var plain_shake := _dug_tremor
 	var two := _dug_on("mole", 15)
 	ok(two * 100 >= plain * 140, "Mole: two drills dig far more of a forked plan (%d tiles to %d)" % [two, plain])
-	ok(_dug_tremor * 100 >= plain_shake * 140, "Mole: so tremor builds far faster (%d to %d)" % [_dug_tremor, plain_shake])
+	eq(Content.rig("mole").tremor_pct, 85, "Mole: each tile shakes a little less")
+	ok(_dug_tremor * 100 >= plain_shake * 120, "Mole: but tremor still builds faster (%d to %d)" % [_dug_tremor, plain_shake])
 
 	# Bastion: strong hull, more power, a longer and harder gun, a slow drill.
 	var bastion := World.new(11, "iron", "bastion")
@@ -2021,6 +2022,43 @@ func test_fault_line_crushes_sleepers_in_a_collapse() -> void:
 			ok(e.hp < e.hp_max, "crushed with the relic")
 		else:
 			eq(e.hp, e.hp_max, "only shoved without it")
+
+
+func test_hunting_fields_are_worked_out_when_read() -> void:
+	var w := World.new(9)
+	run(w, 5 * TPS)
+	w._rebuild()
+	ok(w._bot_stale, "no sleeper has asked where the bots are, so it was not worked out")
+	var bot: int = w.bots[0].tile
+	eq(w._bot_field()[bot], 0, "asked for, it starts from a bot")
+	ok(not w._bot_stale, "and is kept until something changes")
+	var fresh := w._ints(0)
+	w._bfs(fresh, w.pass_e, w._bot_src)
+	ok(w._bot_field() == fresh, "and is the same field as working it out at once")
+
+
+func test_every_rock_can_reach_its_core_in_a_run() -> void:
+	# A run digs about 210 tiles. Marks far beyond that never come up.
+	for id: String in ["iron", "ice", "hollow", "hive", "lava", "tide"]:
+		var marks := Content.asteroid(id).thresholds
+		var last_nest := mini(marks.size(), Content.asteroid(id).nests + 1 if Content.asteroid(id).stages <= 1 else marks.size())
+		ok(marks[last_nest - 2] <= 270, "%s: the mark before the core is within a run (%d)" % [id, marks[last_nest - 2]])
+		for i in range(1, marks.size()):
+			ok(marks[i] > marks[i - 1], "%s: marks climb" % id)
+
+
+func test_a_run_from_older_rules_gives_its_stakes_back() -> void:
+	var m := Progress.fresh()
+	m.ore = 100
+	m.amber_next = 1
+	m.daily = {"day": "2026-03-01", "banked": 0, "result": "flying", "streak": 4, "best_streak": 4}
+	Progress.void_run(m, {"daily": "2026-03-01", "contracts": [
+		{"id": "a", "cur": "ore", "stake": 50, "back": 125}, {"id": "b", "cur": "amber", "stake": 2, "back": 5}, "old"]})
+	eq(int(m.ore), 150, "the ore stake is back in the bank")
+	eq(int(m.amber_next), 3, "the amber stake comes with the next drop")
+	ok(Progress.daily_open(m, "2026-03-01"), "the daily rock can be tried again")
+	Progress.daily_begin(m, "2026-03-01")
+	eq(int(m.daily.streak), 4, "and the streak is as it was")
 
 
 func test_lullaby_lets_the_next_mark_pass() -> void:

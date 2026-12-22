@@ -23,15 +23,15 @@
     {"id": "use_charges", "tier": 1, "goal": "Set off {n} seismic charges and lift off", "check": "placed_lift", "kind": "charge", "n": 3},
     {"id": "cobalt_run", "tier": 2, "goal": "Lift off with {n} cobalt", "check": "hold", "kind": 2, "n": 12},
     {"id": "lumen_run", "tier": 2, "upgrade": true, "goal": "Lift off with {n} lumen", "check": "hold", "kind": 3, "n": 6},
-    {"id": "amber_tithe", "tier": 2, "upgrade": true, "goal": "Gather {n} amber", "check": "amber", "n": 4},
+    {"id": "amber_tithe", "tier": 2, "upgrade": true, "goal": "Gather {n} amber", "check": "amber", "n": 6},
     {"id": "full_hold", "tier": 2, "goal": "Bank {n} ore", "check": "banked", "n": 120},
-    {"id": "no_doors", "tier": 2, "upgrade": true, "goal": "Clear {n} nests without placing a blast door", "check": "without", "kind": "door", "n": 3},
+    {"id": "no_doors", "tier": 2, "upgrade": true, "goal": "Clear {n} nests without placing a blast door", "check": "without", "kind": "door", "n": 4},
     {"id": "no_sentries", "tier": 2, "upgrade": true, "goal": "Clear {n} nests without placing a sentry", "check": "without", "kind": "sentry", "n": 2},
     {"id": "few_devices", "tier": 1, "goal": "Clear {n} nests with never more than 3 devices", "check": "few_devices", "n": 2, "m": 3},
     {"id": "dig_blind", "tier": 2, "goal": "Lift off with {m} ore without scanning", "check": "no_scan", "m": 80},
     {"id": "early_out", "tier": 2, "upgrade": true, "goal": "Lift off with {m} ore and {n} seconds to spare", "check": "early", "n": 150, "m": 100},
     {"id": "last_minute", "tier": 1, "goal": "Lift off with under {n} seconds left", "check": "late", "n": 30},
-    {"id": "three_nests", "tier": 2, "upgrade": true, "goal": "Clear {n} nests", "check": "nests", "n": 3},
+    {"id": "three_nests", "tier": 2, "upgrade": true, "goal": "Clear {n} nests", "check": "nests", "n": 4},
     {"id": "big_bank", "tier": 3, "upgrade": true, "goal": "Bank {n} ore", "check": "banked", "n": 150}
   ]
 }

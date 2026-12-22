@@ -29,11 +29,16 @@ const STIRRING := 1
 const AWAKE := 2
 const CLEARED := 3
 
+## Counts changes to the rules a run is played by. A saved run is a seed and a
+## log of commands, so it only comes back as itself under the rules it began
+## with. Raise this with any change that alters tests/golden.txt.
+const RULES := 2
+
 # Wave strength budget. Each enemy has a cost; a nest spends its budget on
 # enemies its depth allows. These are the main difficulty dials.
 const WAVE_BASE := 10
 const WAVE_PER_DEPTH := 8
-const WAVE_PER_WAVE := 5
+const WAVE_PER_WAVE := 1
 const WAVE_CORE_BONUS := 10
 ## The guided drop's broods, as a share of the usual.
 const GENTLE_WAVE_PCT := 60
@@ -300,6 +305,11 @@ var _tmp_dist: PackedInt32Array
 var _peer_dist: Array[PackedInt32Array] = []
 var _queue: PackedInt32Array
 var dirty_tiles: bool = true
+## Read `bot_dist` and `ore_dist` through `_bot_field` and `_ore_field`.
+var _bot_src: Array[int] = []
+var _bot_stale := false
+var _ore_src: Array[int] = []
+var _ore_stale := false
 var dirty_ore: bool = true
 var dirty_dev: bool = true
 var dirty_bots: bool = true
@@ -986,7 +996,8 @@ func _rebuild() -> void:
 			for i in N:
 				if loose[i] != 0 and pass_e[i] != 0:
 					src.append(i)
-		_bfs(ore_dist, pass_e, src)
+		_ore_src = src
+		_ore_stale = true
 		dirty_ore = false
 	if dirty_dev:
 		var src: Array[int] = []
@@ -1006,8 +1017,27 @@ func _rebuild() -> void:
 		for b in bots:
 			if b.alive and pass_e[b.tile] != 0:
 				src.append(b.tile)
-		_bfs(bot_dist, pass_e, src)
+		_bot_src = src
+		_bot_stale = true
 		dirty_bots = false
+
+
+## Distance to the nearest bot, for the sleepers that hunt them. Bots move all
+## the time and few sleepers ask, so it is worked out on the first read after
+## a change, from the sources `_rebuild` saw.
+func _bot_field() -> PackedInt32Array:
+	if _bot_stale:
+		_bfs(bot_dist, pass_e, _bot_src)
+		_bot_stale = false
+	return bot_dist
+
+
+## Distance to the nearest loose ore, worked out the same way.
+func _ore_field() -> PackedInt32Array:
+	if _ore_stale:
+		_bfs(ore_dist, pass_e, _ore_src)
+		_ore_stale = false
+	return ore_dist
 
 
 func _door_blocks(tile: int) -> bool:
@@ -2354,13 +2384,13 @@ func _update_enemy(e: Enemy) -> void:
 	var t := e.tile
 	var want := Content.TARGET_RIG
 	var field := rig_dist
-	if def.target == Content.TARGET_ORE and ore_dist[t] < INF:
+	if def.target == Content.TARGET_ORE and _ore_field()[t] < INF:
 		want = Content.TARGET_ORE
 		field = ore_dist
 	elif def.target == Content.TARGET_DEVICE and dev_dist[t] < INF:
 		want = Content.TARGET_DEVICE
 		field = dev_dist
-	elif def.target == Content.TARGET_BOTS and bot_dist[t] < INF:
+	elif def.target == Content.TARGET_BOTS and _bot_field()[t] < INF:
 		want = Content.TARGET_BOTS
 		field = bot_dist
 	elif rig_dist[t] >= INF:
@@ -2400,7 +2430,7 @@ func _update_enemy(e: Enemy) -> void:
 	elif want == Content.TARGET_BOTS:
 		if dist <= 1:
 			if e.cd == 0:
-				var at := t if dist == 0 else _downhill(bot_dist, t, 0)
+				var at := t if dist == 0 else _downhill(_bot_field(), t, 0)
 				for b in bots:
 					if b.alive and b.tile == at:
 						b.hp -= def.damage

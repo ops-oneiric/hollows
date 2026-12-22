@@ -8,7 +8,6 @@ extends Control
 
 const C = preload("res://sim/consts.gd")
 const Content = preload("res://sim/content.gd")
-const Gen = preload("res://sim/gen.gd")
 const World = preload("res://sim/world.gd")
 const Board = preload("res://game/board.gd")
 const Sound = preload("res://game/sound.gd")
@@ -103,6 +102,8 @@ var _hit_flash := 0.0
 var _saved_run: Variant = null
 ## Set when the save file was changed outside the game and was not loaded.
 var _save_rejected := false
+## Set when the run left on the home screen was from an older version.
+var _run_voided := false
 ## With "-- --fresh" on the command line the save file is neither read nor
 ## written (used by the screenshot tool).
 var _fresh := OS.get_cmdline_user_args().has("--fresh")
@@ -124,6 +125,8 @@ var _time_label: Label
 var _says: Label
 var _coach: PanelContainer
 var _coach_label: Label
+## What the HUD last showed behind a card: the world, the card and the size.
+var _hud_for: Array = []
 ## Board width the prompt was last wrapped for.
 var _coach_for := 0.0
 var _toast: PanelContainer
@@ -273,6 +276,34 @@ func drop_offers() -> Array[Dictionary]:
 	return out
 
 
+## The next drop's rocks, made ahead of time so the card opens at once.
+var _hand: Array[Dictionary] = []
+
+
+func _hand_of_rocks() -> Array[Dictionary]:
+	var types: Array = _hand.map(func(o: Dictionary) -> String: return String(o.asteroid))
+	if _hand.is_empty() or types != Array(drop_types()):
+		Widgets.RockPicture.forget()
+		_hand = drop_offers()
+	return _hand
+
+
+## Makes the pictures the next cards will need, one a frame, while the player
+## is on the home screen or reading the results.
+func _make_ahead() -> void:
+	var pic := Widgets.RockPicture
+	if _overlay_kind == "" or _overlay_kind == "over":
+		for offer in _hand_of_rocks():
+			var mods: Array = offer_terms(offer, int(meta.level)).mods
+			if not pic.made(int(offer.seed), String(offer.asteroid), mods):
+				pic.of(int(offer.seed), String(offer.asteroid), mods)
+				return
+	for id: String in Progress.data().get("asteroids", {}):
+		if not pic.made(pic.SAMPLE, id):
+			pic.of(pic.SAMPLE, id)
+			return
+
+
 ## A few words for each rock on the drop card.
 const ROCK_TAGS := {
 	"iron": "Balanced. Learn here.",
@@ -312,7 +343,8 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 		_start_drop(-1, "iron")
 		return
 	if offers.is_empty():
-		offers = drop_offers()
+		offers = _hand_of_rocks()
+		_hand = []
 	var level := int(meta.level)
 	_open_overlay("drop")
 	_card.add_child(_centered("Pick a rock", 28, YELLOW))
@@ -432,7 +464,7 @@ func _fit_scroll(scroll: ScrollContainer, keep: int = 0) -> void:
 ## scrolls when the rows get too tall for the screen.
 func _rock_row(offer: Dictionary, terms: Dictionary, on_press: Callable = Callable()) -> Control:
 	var def := Content.rock(offer.asteroid, terms.mods)
-	var rock := Gen.generate(int(offer.seed), def)
+	var rock := Widgets.RockPicture.of(int(offer.seed), String(offer.asteroid), terms.mods)
 	var row := PanelContainer.new()
 	row.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -457,7 +489,7 @@ func _rock_row(offer: Dictionary, terms: Dictionary, on_press: Callable = Callab
 	row.add_child(pad)
 	var inside := _row(12)
 	pad.add_child(inside)
-	inside.add_child(Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 32.0))
+	inside.add_child(Widgets.AsteroidThumb.new(rock, 32.0))
 	var words := _stack(0)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -565,6 +597,7 @@ func _resume(saved: Dictionary) -> void:
 
 func _begin(guided: bool) -> void:
 	screen = "play"
+	_run_voided = false
 	speed = 1
 	paused = false
 	_acc = 0.0
@@ -590,7 +623,7 @@ func current_run() -> Variant:
 		return _saved_run
 	if screen != "play" or world.phase == "over":
 		return null
-	return {"cfg": world.config(), "log": world.history, "tick": world.tick,
+	return {"rules": World.RULES, "cfg": world.config(), "log": world.history, "tick": world.tick,
 		"contracts": contracts, "met": _contracts_met.keys(), "daily": _daily}
 
 
@@ -616,7 +649,11 @@ func _load() -> void:
 				hints[key] = true
 	var run: Variant = data.get("run")
 	if run is Dictionary and run.has("cfg") and run.has("log") and run.has("tick"):
-		_saved_run = run
+		if int(run.get("rules", 1)) == World.RULES:
+			_saved_run = run
+		else:
+			Progress.void_run(meta, run)
+			_run_voided = true
 
 
 func _save() -> void:
@@ -692,7 +729,12 @@ func _process(dt: float) -> void:
 			_results_due = false
 			_show_results()
 	_update_tallies()
-	var live := (screen == "play" and not paused and _overlay_kind == "") or board.flight >= 0.0
+	if screen == "home" or (screen == "over" and _overlay_kind != "" and _tallies.is_empty()):
+		_make_ahead()
+	# Behind a card, on home, or once the flight is over, the board holds still.
+	var flying := board.flight >= 0.0 and not board.flight_done()
+	board.still = not flying and (screen != "play" or _overlay_kind != "")
+	var live := (screen == "play" and not paused and _overlay_kind == "") or flying or not _tallies.is_empty()
 	var fps := FPS_LIVE if live or _now - _touched < IDLE_AFTER else FPS_IDLE
 	if Engine.max_fps != fps:
 		Engine.max_fps = fps
@@ -781,6 +823,20 @@ func _update_hud(dt: float) -> void:
 	_home.visible = screen == "home"
 	_sky.scroll = board.cam * board.tile_px / board.dpr * 0.35
 	_update_count(w)
+	_place_toast()
+	_toast.modulate.a = move_toward(_toast.modulate.a, 0.95 if _now < _toast_until else 0.0, dt * 4.0)
+	_says.modulate.a = move_toward(_says.modulate.a, 1.0 if voice.line != "" and screen == "play" else 0.0, dt * 2.5)
+	if screen != "play":
+		# Nothing below is on show, or it is fading as it was.
+		_coach.visible = false
+		_pause_tag.visible = false
+		_hud_for = []
+		return
+	# Behind a card the numbers cannot change, so once is enough.
+	var seen := [w, _overlay_kind, size]
+	if _overlay_kind != "" and seen == _hud_for:
+		return
+	_hud_for = seen
 	_hull_bar.frac = float(w.hull) / w.hull_max
 	_hull_bar.color = RED if w.hull * 10 < w.hull_max * 3 else ORANGE
 	_ore_label.text = str(w.hold_value())
@@ -832,11 +888,10 @@ func _update_hud(dt: float) -> void:
 	var hold := clampf((_now - _lift_hold) / LIFT_HOLD, 0.0, 1.0) if _lift_hold >= 0.0 else 0.0
 	_set_action("lift", "Lift %d" % ceili(float(w.liftoff) / C.TPS) if lifting else "Lift off", hold)
 	_set_lit(_actions.lift.button, true, RED if lifting else ORANGE)
-	_actions.lift.label.add_theme_color_override("font_color", Color.WHITE if lifting else INK)
+	_ink(_actions.lift, Color.WHITE if lifting else INK)
 
 	_says.text = voice.line
-	_says.modulate.a = move_toward(_says.modulate.a, 1.0 if voice.line != "" and screen == "play" else 0.0, dt * 2.5)
-	_coach.visible = voice.prompt != "" and screen == "play"
+	_coach.visible = voice.prompt != ""
 	if _coach.visible:
 		if _coach_label.text != voice.prompt or _coach_for != _stage.size.x:
 			_coach_for = _stage.size.x
@@ -845,9 +900,7 @@ func _update_hud(dt: float) -> void:
 		var bob := 0.0 if settings.calm else 2.0 * sin(_now * 5.0)
 		_coach.position.y = _coach.get_parent_control().size.y - _coach.size.y - 8.0 - below - 2.0 - bob
 		_coach.position.x = (_coach.get_parent_control().size.x - _coach.size.x) / 2.0
-	_pause_tag.visible = paused and screen == "play"
-	_place_toast()
-	_toast.modulate.a = move_toward(_toast.modulate.a, 0.95 if _now < _toast_until else 0.0, dt * 4.0)
+	_pause_tag.visible = paused
 
 
 ## Counts the last five seconds of a lift-off out large, with a beep, a tap
@@ -942,7 +995,15 @@ func _set_action(id: String, text: String, fill: float, lit: bool = false, alpha
 	button.modulate.a = alpha
 	if id != "lift":
 		_set_lit(button, lit, CYAN)
-		label.add_theme_color_override("font_color", INK if lit else TEXT)
+		_ink(a, INK if lit else TEXT)
+
+
+## Colors an action's label, only when it changes: setting a theme color lays
+## the label and its containers out again, even with the color it has.
+static func _ink(a: Dictionary, color: Color) -> void:
+	if a.get("ink") != color:
+		a["ink"] = color
+		a.label.add_theme_color_override("font_color", color)
 
 
 ## Puts text in a pill over the board: as wide as its words, wrapped once it
@@ -1289,6 +1350,7 @@ func _build() -> void:
 	_shade = shade
 	var center := CenterContainer.new()
 	_center = center
+	center.minimum_size_changed.connect(func() -> void: _place_center.call_deferred())
 	_overlay.add_child(center)
 	var card := PanelContainer.new()
 	var card_style := _box(PANEL, 4, 22)
@@ -1426,9 +1488,28 @@ func safe_area() -> Rect2:
 	return full
 
 
+## The canvas the interface is laid out on is 390 wide and 844 tall, and grows
+## to fill the screen. On a phone wider than that for its height (an iPhone SE)
+## it would grow sideways and every word would shrink by a fifth, so there it
+## is made shorter instead. Tablets keep the full height: their text is large.
+const CANVAS := Vector2i(390, 844)
+const TABLET_ASPECT := 1.6
+
+
+func _fit_canvas() -> void:
+	var window := get_window()
+	var aspect := float(window.size.y) / maxf(1.0, window.size.x)
+	var tall := CANVAS.y
+	if aspect >= TABLET_ASPECT:
+		tall = mini(CANVAS.y, roundi(CANVAS.x * aspect))
+	if window.content_scale_size != Vector2i(CANVAS.x, tall):
+		window.content_scale_size = Vector2i(CANVAS.x, tall)
+
+
 ## Keeps the interface in a centered column inside the safe area. The sky
 ## behind it fills the whole screen.
 func _layout() -> void:
+	_fit_canvas()
 	var area := safe_area()
 	# Phones with a home indicator already leave room at the bottom; others
 	# get a little so the buttons do not touch the edge.
@@ -1437,11 +1518,23 @@ func _layout() -> void:
 	var width := minf(area.size.x, MAX_WIDTH)
 	_column.position = Vector2(area.position.x + (area.size.x - width) / 2.0, area.position.y)
 	_column.size = Vector2(width, area.size.y)
-	_center.position = area.position
-	_center.size = area.size
+	_center_at = area
+	_place_center()
 	_home_ui.position = Vector2(area.position.x + (area.size.x - width) / 2.0 + 10.0, area.position.y + 6.0)
 	_home_ui.size = Vector2(width - 20.0, area.size.y - 6.0)
 	_card.custom_minimum_size.x = minf(388.0, width - 68.0)
+
+
+## The room a card is centered in.
+var _center_at := Rect2()
+
+
+## A card taller than the screen stretches the box it is centered in, and the
+## box would keep that height, and so sit too low, once the card is made to
+## scroll. So it is set again whenever the card's height changes.
+func _place_center() -> void:
+	_center.position = _center_at.position
+	_center.size = _center_at.size
 
 
 # ---------------------------------------------------------------------- input
@@ -1842,6 +1935,8 @@ func _show_home() -> void:
 		fine = "{ore}%d banked over %d %s  ·  best haul {ore}%d" % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
 	elif _save_rejected:
 		fine = "The save file was changed outside the game, so progress starts again."
+	if _run_voided:
+		buttons.add_child(_centered("This update changed the rocks, so your unfinished run was called off. Any stakes are back.", 12, ORANGE))
 	buttons.add_child(_icons(fine, 12, DIM))
 
 
@@ -2026,7 +2121,7 @@ func _show_help() -> void:
 			"Every tile dug shakes the rock. At each mark on the [color=#5ff0c0]tremor[/color] meter a nest wakes, and its brood climbs your tunnels to the rig.",
 			"Sleepers walk only where you dug, so your tunnels are their roads. Make the roads long, and make them pass your devices.",
 			"Borers dig their own way in. A brood guard stays in its nest unless you go near it.",
-			"The core holds the boss. On a Hollow rock it is a [color=#ff8cc6]bore worm[/color]: it digs wide loops before it comes up, and a pink line shows its way. Put devices on that line.",
+			"The broken ring marks the core, which holds the boss. It wakes last, or when you dig into it. On a Hollow rock it is a [color=#ff8cc6]bore worm[/color]: it digs wide loops before it comes up, and a pink line shows its way. Put devices on that line.",
 			"On an [color=#cfe4ff]Ice[/color] rock it is the [color=#8af7ea]rime queen[/color]: every tunnel she walks freezes shut behind her. Bots cut off from the rig are lost, so give your far tunnels a second way back.",
 			"On a [color=#ff8a4a]Lava[/color] rock it is the [color=#ff7a3a]cinder mother[/color]: every few seconds she bursts a lava pocket beside a tunnel near her, and the tunnels below it flood. Lava does not burn her. Scan, keep bots and devices out from under pockets on her way, or open those pockets yourself before she comes.",
 			"On a [color=#ff8a4a]Lava[/color] rock, scan before you dig. Opening a lava pocket floods a few tiles of tunnel below it: loose ore there is lost, a bot there is lost, sleepers there burn. The lava cools after 12 seconds.",
@@ -2363,6 +2458,12 @@ func _show_menu() -> void:
 	var saved := _label("The run is saved. Resume it from the home screen.", 12, DIM, true)
 	saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_card.add_child(saved)
+	# With large text, contracts and a short screen it can be too tall: then
+	# Resume moves up under the title, and what is between it and Quit scrolls.
+	await get_tree().process_frame
+	if _overlay_kind == "menu" and is_instance_valid(resume) and _card_panel.get_combined_minimum_size().y > safe_area().size.y:
+		_card.move_child(resume, 2)
+		_fit_scroll(_scroll_middle(3, 2))
 
 
 func _show_menu_again() -> void:
@@ -2593,9 +2694,7 @@ func _show_unlock(back: Callable) -> void:
 			var mark: Control
 			match String(line[0]):
 				"rock":
-					var def := Content.rock(gift[0], [])
-					var rock := Gen.generate(7, def)
-					mark = Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 26.0)
+					mark = Widgets.AsteroidThumb.new(Widgets.RockPicture.of(Widgets.RockPicture.SAMPLE, gift[0]), 26.0)
 				"rigs":
 					mark = Widgets.RigIcon.new("ghost", 26.0)
 				"rocks":
@@ -2794,8 +2893,7 @@ func _show_workshop(back: Callable) -> void:
 	list.add_child(_label("Rocks", 13, DIM))
 	for id: String in Progress.data().get("asteroids", {}):
 		var def := Content.rock(id, [])
-		var rock := Gen.generate(7, def)
-		var thumb := Widgets.AsteroidThumb.new(rock.tiles, rock.top, rock.bottom, def.palette, 30.0)
+		var thumb := Widgets.AsteroidThumb.new(Widgets.RockPicture.of(Widgets.RockPicture.SAMPLE, id), 30.0)
 		list.add_child(_shop_row(thumb, def.name, def.twist, "asteroid/" + id, back))
 
 	list.add_child(_label("Rigs", 13, DIM))

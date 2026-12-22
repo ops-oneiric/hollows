@@ -446,6 +446,17 @@ func _run() -> void:
 	var tick_menu: int = w.tick
 	await _wait(0.3)
 	ok(w.tick == tick_menu, "nothing moves while the menu is open")
+	# Behind the menu the board holds its last picture; a change to the rock
+	# still repaints it once.
+	var clock_was: float = _game.board.time
+	await _wait(0.2)
+	ok(_game.board.still and _game.board.time == clock_was, "the board holds still behind the menu")
+	w.gfx += 1
+	await _frames(2)
+	ok(_game.board.time > clock_was and _game.board._gfx_seen == w.gfx, "but repaints once when the rock changes")
+	clock_was = _game.board.time
+	await _frames(3)
+	ok(_game.board.time == clock_was, "and holds still again")
 	var plans_menu := _planned()
 	var under: Array[Vector2] = [_tile(e + 3 * C.W), _tile(e + 3 * C.W - 5)]
 	await _drag(under)
@@ -453,6 +464,7 @@ func _run() -> void:
 	await _press(_find(_game._card, "Resume"))
 	ok(_game._overlay_kind == "" and not _game._overlay.visible, "Resume closes the menu")
 	await _wait(0.3)
+	ok(_game.board.time > clock_was, "the board moves again")
 	ok(w.tick > tick_menu, "and time runs again")
 
 	await _press(_game._pause_button)
@@ -465,6 +477,12 @@ func _run() -> void:
 	w = _game.world
 	ok(_game.screen == "play" and w.tick == tick_quit and w.state_hash() == hash_quit, "Resume run continues where it left off")
 	ok(_game.paused, "in plan pause")
+	await _press(_game._actions.plan.button)
+
+	await _press(_game._actions.plan.button)
+	clock_was = _game.board.time
+	await _frames(3)
+	ok(_game.paused and _game.board.time > clock_was, "the planning pause keeps the board live, to draw and build on")
 	await _press(_game._actions.plan.button)
 
 	print("lift off")
@@ -879,6 +897,62 @@ func _run() -> void:
 	ok(hw.window_left <= 540 * 30, "with at most nine minutes")
 	ok(hw.config().terms.hazard == 3, "and saves them with the run")
 	ok(String(_game.meta.daily.result) == "abandoned", "giving up the daily left on the home screen counts its try")
+
+	print("rock pictures")
+	_game._show_home()
+	await _frames(20)
+	var hand: Array = _game._hand
+	var ready_made := not hand.is_empty()
+	for o: Dictionary in hand:
+		ready_made = ready_made and Widgets.RockPicture.made(int(o.seed), String(o.asteroid), _game.offer_terms(o, int(_game.meta.level)).mods)
+	ok(ready_made, "the next drop's rocks are pictured before the card opens (%d)" % hand.size())
+	_game._show_drop()
+	await _frames(3)
+	var thumbs: Array = _game._card.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c is Widgets.AsteroidThumb)
+	ok(thumbs.size() == hand.size() and thumbs[0].pic == Widgets.RockPicture.of(int(hand[0].seed), String(hand[0].asteroid), _game.offer_terms(hand[0], int(_game.meta.level)).mods),
+		"and the card shows those very pictures")
+	_game._show_home()
+	await _frames(3)
+	ok(not _game._hand.is_empty() and _game._hand[0].seed != hand[0].seed, "the drop after that gets fresh rocks")
+
+	_game._run_voided = true
+	_game._show_home()
+	await _frames(3)
+	var notice := _find_label_in(_game._home, "called off")
+	ok(notice != null and notice.get_global_rect().position.x >= 0.0 and notice.get_global_rect().end.x <= _game.size.x,
+		"home says when an update called off the unfinished run")
+	_game._run_voided = false
+
+	print("short phone")
+	var tall_was: Vector2i = root.size
+	root.size = Vector2i(375, 667)
+	await _frames(4)
+	ok(absf(_game.size.x - 390.0) < 1.0, "a short phone keeps the canvas 390 wide, so text keeps its size (%d)" % _game.size.x)
+	root.size = Vector2i(820, 1180)
+	await _frames(4)
+	ok(absf(_game.size.y - 844.0) < 1.0 and _game.size.x > 500.0, "a tablet keeps the full height")
+	root.size = Vector2i(375, 667)
+	await _frames(4)
+	_game.settings.big_text = true
+	_game._apply_settings()
+	_game.new_run(5, "iron")
+	_game._hide_overlay()
+	_game.contracts.assign([
+		{"id": "light_touch", "cur": "ore", "stake": 90, "back": 360},
+		{"id": "haulers_home", "cur": "ore", "stake": 50, "back": 125},
+		{"id": "hull_proud", "cur": "ore", "stake": 25, "back": 50}])
+	_game._show_menu()
+	await _frames(5)
+	var card_box: Rect2 = _game._card_panel.get_global_rect()
+	ok(card_box.position.y >= 0.0 and card_box.end.y <= _game.size.y + 0.5, "the pause menu fits a short phone with larger text and three contracts (%d of %d)" % [card_box.size.y, _game.size.y])
+	ok(absf(card_box.get_center().y - _game.safe_area().get_center().y) < 4.0, "centered on the screen")
+	ok(_find(_game._card, "Resume").get_global_rect().end.y < _game.size.y and _find(_game._card, "Quit to home").get_global_rect().end.y < _game.size.y,
+		"with Resume and Quit both on screen")
+	_game.settings.big_text = false
+	_game._apply_settings()
+	_game._hide_overlay()
+	root.size = tall_was
+	await _frames(4)
 
 	print("reset")
 	_game._quit_to_home()
