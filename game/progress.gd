@@ -598,10 +598,8 @@ static func bank_run(m: Dictionary, banked: int, result: String, hazard: int = 1
 	return news
 
 
-## How many things are for sale, and how many of those the player can afford.
-static func for_sale(m: Dictionary) -> Vector2i:
-	var n := 0
-	var afford := 0
+## Everything the workshop sells, as purchase keys.
+static func shop_keys() -> Array[String]:
 	var keys: Array[String] = []
 	for id: String in data().devices:
 		keys.append("device/" + id)
@@ -611,13 +609,47 @@ static func for_sale(m: Dictionary) -> Vector2i:
 		keys.append("asteroid/" + id)
 	for id: String in data().get("rigs", {}):
 		keys.append("rig/" + id)
-	for key in keys:
+	return keys
+
+
+## How many things are for sale, and how many of those the player can afford.
+static func for_sale(m: Dictionary) -> Vector2i:
+	var n := 0
+	var afford := 0
+	for key in shop_keys():
 		var p := price(m, key)
 		if p > 0:
 			n += 1
 			if p <= int(m.ore):
 				afford += 1
 	return Vector2i(n, afford)
+
+
+## The cheapest thing the player cannot afford yet, or "" when nothing is
+## out of reach.
+static func next_unlock(m: Dictionary) -> String:
+	var best := ""
+	for key in shop_keys():
+		var p := price(m, key)
+		if p > int(m.ore) and (best == "" or p < price(m, best)):
+			best = key
+	return best
+
+
+## A purchase key's name, as the workshop shows it.
+static func shop_name(key: String) -> String:
+	var id := key.get_slice("/", 1)
+	match key.get_slice("/", 0):
+		"device":
+			return Content.device(id).name
+		"asteroid":
+			return "%s rock" % Content.asteroid(id).name
+		"rig":
+			return "%s rig" % Content.rig(id).name
+	for it: Dictionary in data().workshop:
+		if it.id == id:
+			return String(it.name)
+	return ""
 
 
 static func _strings(a: Array) -> Array:

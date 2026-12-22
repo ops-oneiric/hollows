@@ -20,7 +20,14 @@ const CALLS := {
 }
 
 var on := true
+## Cues made so far, by id. The rest are made on worker threads after launch,
+## or on the spot if one is wanted before its turn.
 var _cues := {}
+## Every cue's recipe: [tones, far, robot].
+var _recipes := {}
+var _order: Array[String] = []
+var _lock := Mutex.new()
+var _making := -1
 var _bag: Array[String] = []
 var _last_call := ""
 var _players: Array[AudioStreamPlayer] = []
@@ -110,6 +117,37 @@ func _ready() -> void:
 	_cue("tick", [[1500, 0.022, "square", 0.022]])
 	_cue("tally", [[784, 0.09, "triangle", 0.06], [1175, 0.12, "triangle", 0.05, 0, 0.06]])
 	_cue("ding", [[988, 0.3, "triangle", 0.08], [1319, 0.5, "triangle", 0.07, 0, 0.1], [1976, 0.6, "sine", 0.03, 0, 0.18]])
+	_making = WorkerThreadPool.add_group_task(_make_nth, _order.size(), 2, false, "sound cues")
+
+
+func _exit_tree() -> void:
+	_wait_made()
+
+
+## Waits for the worker threads to finish making cues.
+func _wait_made() -> void:
+	if _making >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_making)
+		_making = -1
+
+
+func _make_nth(i: int) -> void:
+	_made(_order[i])
+
+
+## A cue's sound, made now if it is not there yet.
+func _made(id: String) -> AudioStreamWAV:
+	_lock.lock()
+	var got: AudioStreamWAV = _cues.get(id)
+	_lock.unlock()
+	if got != null:
+		return got
+	var recipe: Array = _recipes[id]
+	got = _synth(recipe[0], recipe[1], recipe[2])
+	_lock.lock()
+	_cues[id] = got
+	_lock.unlock()
+	return got
 
 
 ## The same tones, quieter.
@@ -123,6 +161,14 @@ static func _softer(tones: Array, by: float) -> Array:
 ## `far` makes a cue sound distant: its highs rolled off and two faint echoes
 ## behind it. `robot` crunches it first: fewer samples, fewer levels.
 func _cue(id: String, tones: Array, far: bool = false, robot: bool = false) -> void:
+	_recipes[id] = [tones, far, robot]
+	_order.append(id)
+
+
+## Runs on worker threads: touches nothing but its arguments.
+static func _synth(tones: Array, far: bool, robot: bool) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
 	var length := 0.0
 	for tone: Array in tones:
 		length = maxf(length, float(tone[1]) + (float(tone[5]) if tone.size() > 5 else 0.0))
@@ -160,7 +206,7 @@ func _cue(id: String, tones: Array, far: bool = false, robot: bool = false) -> v
 					v = (2.0 * phase - 1.0) * chop
 				"noise":
 					# A roar: noise shaped by a low tone.
-					v = (randf() * 2.0 - 1.0) * (0.6 + 0.4 * sin(phase * TAU))
+					v = (rng.randf() * 2.0 - 1.0) * (0.6 + 0.4 * sin(phase * TAU))
 				_:
 					v = sin(phase * TAU)
 			var env := minf(1.0, f * 6.0) * pow(1.0 - f, 0.8) if swell else pow(0.0001 / vol, f)
@@ -193,7 +239,7 @@ func _cue(id: String, tones: Array, far: bool = false, robot: bool = false) -> v
 	stream.mix_rate = RATE
 	stream.stereo = false
 	stream.data = data
-	_cues[id] = stream
+	return stream
 
 
 func cue(id: String, gate: String = "", pitch: float = 1.0) -> void:
@@ -206,7 +252,7 @@ func cue(id: String, gate: String = "", pitch: float = 1.0) -> void:
 		_last[gate] = now
 	var player := _players[_next]
 	_next = (_next + 1) % VOICES
-	player.stream = _cues[id]
+	player.stream = _made(id)
 	player.pitch_scale = pitch
 	player.play()
 

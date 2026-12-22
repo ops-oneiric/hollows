@@ -164,6 +164,13 @@ func _find_label(node: Node, start: String) -> Label:
 
 
 ## Any label or rich text whose words contain `text`.
+func _find_meta_any(node: Node, key: String) -> Control:
+	for child in node.find_children("*", "Control", true, false):
+		if child.has_meta(key):
+			return child
+	return null
+
+
 func _find_text(node: Node, text: String) -> Control:
 	for child in node.get_children():
 		if (child is Label or child is RichTextLabel) and text in (child.get_parsed_text() if child is RichTextLabel else child.text):
@@ -398,7 +405,7 @@ func _run() -> void:
 	w.free_charges = 2
 	await _frames(2)
 	var crate_label: Label = _game._device_costs["charge"][1]
-	ok(crate_label.text == "free ×2", "free charges show on the charge button (%s)" % crate_label.text)
+	ok(crate_label.text == "×2", "free charges show on the charge button (%s)" % crate_label.text)
 	w.free_charges = 0
 
 	# Too little power: the button explains instead of placing.
@@ -474,6 +481,10 @@ func _run() -> void:
 	ok(_game.screen == "home" and _find(_game._home, "Resume run") != null and _find(_game._home, "New drop") != null,
 		"Quit to home offers to resume the run, or a new drop")
 	await _press(_find(_game._home, "Resume run"))
+	for i in 100:
+		if _game.screen == "play":
+			break
+		await _wait(0.05)
 	w = _game.world
 	ok(_game.screen == "play" and w.tick == tick_quit and w.state_hash() == hash_quit, "Resume run continues where it left off")
 	ok(_game.paused, "in plan pause")
@@ -509,7 +520,7 @@ func _run() -> void:
 	var again: Button = null
 	for i in 80:
 		await _wait(0.1)
-		again = _find(_game._card, "Drop again")
+		again = _find(_game._card, "Other rocks")
 		if again != null and _game._overlay.visible:
 			break
 	ok(again != null, "the results card appears")
@@ -525,6 +536,9 @@ func _run() -> void:
 	ok(_game.meta.asteroids.has("ice") and _find_label(_game._card, "New in range: Ice") != null,
 		"the first lift-off brings Ice asteroids in range")
 	ok(_find_text(_game._card, "seed") == null, "the results card names no seed")
+	ok(_find(_game._card, "Iron again") != null, "the results offer the same rock again")
+	var aim := _find_meta_any(_game._card, "goal")
+	ok(aim != null and String(aim.get_meta("goal")) == Progress.next_unlock(_game.meta), "and say what the ore is building toward")
 	var priced := _find_meta(_game._card, "workshop")
 	ok(priced != null and _find_icon(priced, "ore") != null, "the workshop button shows ore as its picture")
 
@@ -600,7 +614,7 @@ func _run() -> void:
 		await _press(mole)
 	ok(_game.meta.rigs.has("mole"), "and bought with ore")
 	await _press(_find(_game._card, "Back"))
-	again = _find(_game._card, "Drop again")
+	again = _find(_game._card, "Other rocks")
 	ok(_game._overlay_kind == "over" and again != null, "Back returns to the results")
 	if again != null:
 		await _press(again)
@@ -615,7 +629,7 @@ func _run() -> void:
 		for ob in offers:
 			kinds[ob.get_meta("offer").asteroid] = true
 		ok(offers.size() == _game.drop_types().size() and kinds.size() == offers.size() and offers.size() >= 2,
-			"Drop again offers each open rock once (%d)" % offers.size())
+			"Other rocks offers each open rock once (%d)" % offers.size())
 		var other: Button = null
 		for ob in offers:
 			if ob.get_meta("offer").asteroid != "iron" and other == null:
@@ -717,6 +731,8 @@ func _run() -> void:
 	cw.stat_dug = 500
 	await _wait(0.7)
 	ok(_game._contracts_met.has("big_dig"), "a met contract is noticed during the run")
+	ok(_game._job_row.visible and _game._job_labels[0].text == "Done: tiles" and _game._job_labels[1].text == "core" and not _game._job_labels[2].visible,
+		"and the status strip follows both contracts")
 	var saved_c: Variant = JSON.parse_string(JSON.stringify(_game.current_run()))
 	_game._resume(saved_c)
 	cw = _game.world
@@ -728,7 +744,7 @@ func _run() -> void:
 	var again2: Button = null
 	for i in 80:
 		await _wait(0.1)
-		again2 = _find(_game._card, "Drop again")
+		again2 = _find(_game._card, "Other rocks")
 		if again2 != null and _game._overlay.visible:
 			break
 	ok(again2 != null, "the results card appears")

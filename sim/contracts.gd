@@ -35,6 +35,11 @@ static func goal(c: Dictionary) -> String:
 	return String(c.goal).replace("{n}", str(int(c.get("n", 0)))).replace("{m}", str(int(c.get("m", 0))))
 
 
+## Two or three words for the status strip, after the count: "1/2 no doors".
+static func short(c: Dictionary) -> String:
+	return String(c.short).replace("{n}", str(int(c.get("n", 0)))).replace("{m}", str(int(c.get("m", 0))))
+
+
 ## Whether meeting it also adds a locked upgrade to the player's pool.
 static func pays_upgrade(c: Dictionary) -> bool:
 	return bool(c.get("upgrade", false))

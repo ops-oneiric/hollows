@@ -709,6 +709,18 @@ func test_banked_ore_buys_unlocks_and_workshop_tiers() -> void:
 	eq(Progress.bank_run(by_nests, 50, "lifted", 2, false, {"waves": 5}), [], "hazard 3 still asks for a core")
 	eq(Progress.level_lock(by_nests, 3), "Clear a core at hazard 2", "and says so")
 	eq(Progress.bank_run(by_nests, 50, "lifted", 2, true, {"waves": 5}), ["hazard"], "which opens it")
+	# What the ore is building toward: the cheapest thing still out of reach.
+	var saver := Progress.fresh()
+	eq(Progress.next_unlock(saver), "device/coil", "the coil is the first thing to save for")
+	saver.ore = 160
+	eq(Progress.next_unlock(saver), "workshop/amber", "then the next price up")
+	eq(Progress.shop_name("workshop/amber"), "Amber stash", "named as the workshop names it")
+	saver.ore = 99999
+	eq(Progress.next_unlock(saver), "", "nothing once all is in reach")
+	for key in Progress.shop_keys():
+		ok(Progress.shop_name(key) != "", "%s has a name" % key)
+	for c: Dictionary in Contracts.all():
+		ok(Contracts.short(c) != "" and not Contracts.short(c).contains("{") and Contracts.short(c).length() <= 16, "%s has a short label" % c.id)
 	h.hazard = 5
 	ok(Progress.bank_run(h, 50, "lifted", 5, true).is_empty() and int(h.hazard) == 5, "5 is the top")
 	eq(int(Progress.read({"hazard": 9, "level": 7}).hazard), 5, "saved levels are clamped")

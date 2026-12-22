@@ -31,8 +31,9 @@ const CLEARED := 3
 
 ## Counts changes to the rules a run is played by. A saved run is a seed and a
 ## log of commands, so it only comes back as itself under the rules it began
-## with. Raise this with any change that alters tests/golden.txt.
-const RULES := 2
+## with. Raise this with any change that alters tests/golden.txt, which is
+## all Iron, or that alters how another rock is made or played.
+const RULES := 3
 
 # Wave strength budget. Each enemy has a cost; a nest spends its budget on
 # enemies its depth allows. These are the main difficulty dials.

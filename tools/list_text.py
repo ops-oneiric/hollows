@@ -26,7 +26,7 @@ DATA = [
     ("enemies.json", "Sleepers and bosses", ["name"]),
     ("upgrades.json", "Upgrades and relics: the pick card", ["name", "text"]),
     ("hazards.json", "Hazard levels and modifiers: the drop card", ["name", "text"]),
-    ("contracts.json", "Contracts: the contract card and results", ["name", "goal"]),
+    ("contracts.json", "Contracts: the contract card and results", ["name", "goal", "short"]),
     ("unlocks.json", "Workshop items and rig feats", ["name", "text"]),
 ]
 

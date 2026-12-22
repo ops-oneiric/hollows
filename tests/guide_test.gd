@@ -28,6 +28,7 @@ func _run() -> void:
 	await _guided_drop()
 	await _until_a_lift_off()
 	await _pills()
+	await _picks_and_jobs()
 	await _results()
 	print("\n%d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -123,7 +124,7 @@ func _until_a_lift_off() -> void:
 	_game._show_drop()
 	await _end("lifted")
 	ok(not Progress.learning(_game.meta) and _game.meta.asteroids.has("ice"), "lifting off ends them and opens Ice")
-	await _press(_find(_game._card, "Drop again"))
+	await _press(_find(_game._card, "Other rocks"))
 	ok(_game._overlay_kind == "drop", "so the next drop offers a choice")
 	_game.new_run(5, "iron")
 	ok(_game.voice.step < 0, "without prompts")
@@ -175,6 +176,70 @@ func _centered_in_stage(pill: Control) -> bool:
 		and absf(at.get_center().x - stage.get_center().x) <= 1.5
 
 
+## The upgrade card and the contract line in the status strip, at every size.
+func _picks_and_jobs() -> void:
+	print("upgrade rows and the contract line")
+	_game.new_run(5, "iron")
+	_game._hide_overlay()
+	_game.paused = true
+	var w = _game.world
+	var long: Array = Content.upgrades.duplicate()
+	long.sort_custom(func(a, b) -> bool: return a.text.length() > b.text.length())
+	var words: Array = Contracts.all().duplicate()
+	for big: bool in [false, true]:
+		_game.settings.big_text = big
+		_game._apply_settings()
+		for size in SIZES:
+			await _resize(size)
+			w.phase = "pick"
+			w.offer.assign([long[0].id, long[1].id, long[2].id])
+			_game._show_pick()
+			await _frames(5)
+			var clipped := false
+			for b in _game._card.find_children("*", "Button", true, false):
+				if b.has_meta("upgrade"):
+					for l in b.get_parent().find_children("*", "Label", true, false):
+						clipped = clipped or l.get_global_rect().end.y > b.get_global_rect().end.y - 5.0 or l.get_line_count() > l.get_visible_line_count()
+			var skip := _find(_game._card, "Skip, take nothing")
+			ok(not clipped and skip.get_global_rect().end.y <= _game.safe_area().end.y,
+				"the longest upgrades show whole on %dx%d%s" % [size.x, size.y, " with larger text" if big else ""])
+			await _shot("pick-%d%s" % [size.x, "-big" if big else ""])
+			w.phase = "play"
+			w.offer.clear()
+			_game._hide_overlay()
+	_game.settings.big_text = false
+	_game._apply_settings()
+	await _resize(Vector2i(390, 844))
+	# Every contract's words, three abreast, in every state.
+	var wide: Array[String] = []
+	for i in range(0, words.size(), 3):
+		_game.contracts.clear()
+		for c: Dictionary in words.slice(i, i + 3):
+			_game.contracts.append({"id": c.id, "cur": "ore", "stake": 25, "back": 50})
+		for missed: bool in [false, true]:
+			_game._show_jobs()
+			if missed:
+				for j in _game.contracts.size():
+					_game._job_labels[j].text = "Missed: " + Contracts.short(Contracts.find(_game.contracts[j].id))
+			await _frames(3)
+			if _game._job_row.get_global_rect().end.x > _game._pause_button.get_parent().get_global_rect().end.x + 0.5 or _game._column.size.x > 390.5:
+				for l in _game._job_labels:
+					wide.append(l.text)
+		if i == 0:
+			await _shot("jobs")
+	ok(wide.is_empty(), "three contracts fit the status strip %s" % [wide])
+	_game.contracts.clear()
+	_game._contracts_met.clear()
+	w.free_charges = 2
+	_game.paused = false
+	await _frames(3)
+	var crate: Label = _game._device_costs["charge"][1]
+	var at := crate.get_global_rect()
+	var face: Rect2 = _game._device_buttons["charge"].get_global_rect()
+	ok(at.position.x >= face.position.x and at.end.x <= face.end.x, "free charges stay inside their button")
+	await _shot("crate")
+
+
 func _results() -> void:
 	print("a full results card")
 	# Three contracts, every news line: the tallest it gets.
@@ -192,7 +257,7 @@ func _results() -> void:
 			_game._show_results()
 			await _frames(4)
 			ok(_game.world.core_cleared() or _find_label_in(_game._card, "nests cleared. Hazard") != null, "it says what opened the hazard level")
-			var again := _find(_game._card, "Drop again")
+			var again := _find(_game._card, "Other rocks")
 			var home := _find(_game._card, "Home")
 			var bottom: float = _game.safe_area().end.y
 			ok(again.get_global_rect().end.y <= bottom and home.get_global_rect().end.y <= bottom

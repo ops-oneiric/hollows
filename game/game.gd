@@ -129,6 +129,11 @@ var _coach_label: Label
 var _hud_for: Array = []
 ## Board width the prompt was last wrapped for.
 var _coach_for := 0.0
+## The saved run being played forward on a worker thread, the thread's task,
+## and the world it makes.
+var _ahead_run: Variant = null
+var _ahead_task := -1
+var _ahead_out: Array = []
 var _toast: PanelContainer
 var _toast_label: Label
 var _pause_tag: PanelContainer
@@ -152,6 +157,9 @@ var _shade: ColorRect
 var _sky: Widgets.Starfield
 var _stage: Control
 var _strip_box: Control
+## Contracts taken for this run, under the meters: one short label each.
+var _job_row: HBoxContainer
+var _job_labels: Array[Label] = []
 var _tray: Control
 var _count_label: Label
 var _count_shown := -1
@@ -578,8 +586,54 @@ func _start_daily() -> void:
 	_save()
 
 
-func _resume(saved: Dictionary) -> void:
-	world = World.replay(saved.cfg, saved.log, int(saved.tick))
+## A saved run is played forward from its start to resume it, which takes up to
+## a second or so late in a run. That happens on a worker thread as soon as the
+## home screen offers it, so it is usually ready by the time it is wanted.
+func _replay_ahead() -> void:
+	if _saved_run == null or is_same(_ahead_run, _saved_run):
+		return
+	_drop_ahead()
+	_ahead_run = _saved_run
+	var saved: Dictionary = _saved_run
+	var out: Array = [null]
+	_ahead_out = out
+	_ahead_task = WorkerThreadPool.add_task(func() -> void:
+		out[0] = World.replay(saved.cfg, saved.log, int(saved.tick)), false, "resume")
+
+
+## Lets go of the run being played forward. A task must be waited for before
+## it can be forgotten; giving up a run this soon after leaving it is rare.
+func _drop_ahead() -> void:
+	if _ahead_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_ahead_task)
+	_ahead_task = -1
+	_ahead_run = null
+	_ahead_out = []
+
+
+func _exit_tree() -> void:
+	_drop_ahead()
+
+
+## Resumes the run left on the home screen, once it is ready. Until then it
+## stays saved, so closing the app here loses nothing.
+func _resume_saved() -> void:
+	_replay_ahead()
+	if not WorkerThreadPool.is_task_completed(_ahead_task):
+		_open_overlay("resuming")
+		_card.add_child(_centered("Back to your run…", 20, YELLOW))
+		while not WorkerThreadPool.is_task_completed(_ahead_task):
+			await get_tree().process_frame
+	var saved: Dictionary = _saved_run
+	var ready_world: World = _ahead_out[0]
+	_drop_ahead()
+	_saved_run = null
+	_home.visible = false
+	_resume(saved, ready_world)
+
+
+func _resume(saved: Dictionary, ready_world: World = null) -> void:
+	world = ready_world if ready_world != null else World.replay(saved.cfg, saved.log, int(saved.tick)) as World
 	_daily = String(saved.get("daily", ""))
 	contracts = []
 	# Saves from before stakes listed bare ids; those contracts were never
@@ -613,6 +667,7 @@ func _begin(guided: bool) -> void:
 		spots.append(m / top)
 	_tremor_bar.marks = spots
 	_fit_tray()
+	_show_jobs()
 	voice.reset(guided, world)
 	haptics.reset()
 
@@ -877,7 +932,8 @@ func _update_hud(dt: float) -> void:
 		# Charge crate: free charges in hand show instead of the price.
 		var parts: Array = _device_costs[id]
 		parts[0].visible = not crated
-		parts[1].text = "free ×%d" % w.free_charges if crated else str(Content.device(id).power)
+		parts[1].add_theme_color_override("font_color", CYAN if crated else YELLOW)
+		parts[1].text = "×%d" % w.free_charges if crated else str(Content.device(id).power)
 
 	var scan_total := maxf(1.0, 20.0 * C.TPS * w.mods.scan_cd_pct / 100.0)
 	_set_action("scan", "Scan", w.scan_cd / scan_total, false, 0.5 if w.scan_cd > 0 else 1.0)
@@ -1159,8 +1215,19 @@ func _build() -> void:
 	_strip_style.content_margin_bottom = 8
 	strip.add_theme_stylebox_override("panel", _strip_style)
 	strip_margin.add_child(strip)
+	var strip_rows := _stack(3)
+	strip.add_child(strip_rows)
 	var strip_row := _row(10)
-	strip.add_child(strip_row)
+	strip_rows.add_child(strip_row)
+	_job_row = _row(6)
+	_job_row.visible = false
+	strip_rows.add_child(_job_row)
+	for i in 3:
+		var job := _label("", 11, DIM, true)
+		job.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		job.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_job_row.add_child(job)
+		_job_labels.append(job)
 	_pause_button = Button.new()
 	_pause_button.custom_minimum_size = Vector2(44, 44)
 	_pause_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1900,10 +1967,8 @@ func _show_home() -> void:
 		var resume := _big_button("Resume run")
 		resume.pressed.connect(func() -> void:
 			sound.cue("beep")
-			var saved: Dictionary = _saved_run
-			_saved_run = null
-			_home.visible = false
-			_resume(saved))
+			_resume_saved())
+		_replay_ahead()
 		buttons.add_child(resume)
 		var drop := _big_button("New drop", true)
 		drop.pressed.connect(func() -> void:
@@ -1930,7 +1995,7 @@ func _show_home() -> void:
 		buttons.add_child(daily)
 	var runs := int(meta.runs)
 	_home_art.kind = String(meta.rig)
-	var fine := "Prototype build. %s rig." % Content.rig(String(meta.rig)).name
+	var fine := "Dig for ore. Lift off before the rock wakes up."
 	if runs > 0:
 		fine = "{ore}%d banked over %d %s  ·  best haul {ore}%d" % [meta.bank, runs, "drop" if runs == 1 else "drops", meta.best]
 	elif _save_rejected:
@@ -2118,8 +2183,9 @@ func _show_help() -> void:
 			"Drag back along a plan to erase it. Hard rock is slow. [color=#ffd23f]Scan[/color] shows the ore, gas and nests around your tunnels.",
 		]],
 		["Tremor and nests", [
-			"Every tile dug shakes the rock. At each mark on the [color=#5ff0c0]tremor[/color] meter a nest wakes, and its brood climbs your tunnels to the rig.",
+			"Every tile dug shakes the rock. At each mark on the [color=#5ff0c0]tremor[/color] meter the nest nearest your drill wakes, and its brood climbs your tunnels to the rig.",
 			"Sleepers walk only where you dug, so your tunnels are their roads. Make the roads long, and make them pass your devices.",
+			"Sleepers run 50% faster down long straight tunnels. A bend in the road slows them again.",
 			"Borers dig their own way in. A brood guard stays in its nest unless you go near it.",
 			"The broken ring marks the core, which holds the boss. It wakes last, or when you dig into it. On a Hollow rock it is a [color=#ff8cc6]bore worm[/color]: it digs wide loops before it comes up, and a pink line shows its way. Put devices on that line.",
 			"On an [color=#cfe4ff]Ice[/color] rock it is the [color=#8af7ea]rime queen[/color]: every tunnel she walks freezes shut behind her. Bots cut off from the rig are lost, so give your far tunnels a second way back.",
@@ -2131,6 +2197,7 @@ func _show_help() -> void:
 		]],
 		["Devices", [
 			"[color=#ffd23f]Tap a tunnel tile, then a device.[/color] Each device costs power. Tap a placed device to remove it and get its power back.",
+			"Your own bots pass through a [color=#ffd23f]blast door[/color]; most sleepers have to chew through it.",
 		]],
 		["Waves and upgrades", [
 			"Clear a nest's wave to pick an upgrade. Amber from cleared nests rerolls the offer or takes two.",
@@ -2485,17 +2552,23 @@ func _show_pick() -> void:
 	_card.add_child(_icons("Pick one upgrade%s  ·  {amber}%d" % [", then a second" if _pick_two else "", w.amber], 14, DIM))
 	for i in w.offer.size():
 		var u := Content.upgrade(w.offer[i])
+		# The row is as tall as its words need: a button fills it from behind.
+		var row := PanelContainer.new()
+		row.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		row.custom_minimum_size.y = 64
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		var b := Button.new()
-		b.custom_minimum_size.y = 64
 		_style_button(b, PANEL_2, TEXT, 3, 16)
+		b.set_meta("upgrade", u.id)
+		row.add_child(b)
+		var pad := MarginContainer.new()
+		pad.add_theme_constant_override("margin_left", 12)
+		pad.add_theme_constant_override("margin_right", 12)
+		pad.add_theme_constant_override("margin_top", 8)
+		pad.add_theme_constant_override("margin_bottom", 11)
+		row.add_child(pad)
 		var inside := _row(10)
-		inside.set_anchors_preset(Control.PRESET_FULL_RECT)
-		inside.offset_left = 12
-		inside.offset_right = -12
-		inside.offset_top = 9
-		inside.offset_bottom = -12
-		inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(inside)
+		pad.add_child(inside)
 		var family := Panel.new()
 		family.custom_minimum_size.x = 12
 		family.add_theme_stylebox_override("panel", _box(FAMILY_COLORS.get(u.family, DIM), 2, 6, false))
@@ -2518,13 +2591,14 @@ func _show_pick() -> void:
 		words.add_child(about)
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		inside.add_child(words)
-		if String(u.text).length() > 40:
-			b.custom_minimum_size.y = 82
 		b.pressed.connect(func() -> void:
+			if _dragged:
+				return  # The finger was scrolling the list.
 			_cmd({"k": "pick", "i": i, "again": _pick_two})
 			_pick_two = false
 			_after_pick())
-		_card.add_child(b)
+		_ignore_mouse(pad)
+		_card.add_child(row)
 	var opts := _row(8)
 	_card.add_child(opts)
 	var reroll := _option("", false, w.amber >= 1)
@@ -2552,6 +2626,10 @@ func _show_pick() -> void:
 		_cmd({"k": "skip"})
 		_after_pick())
 	_card.add_child(skip)
+	# With large text on a short screen the upgrades scroll; the rest stays.
+	await get_tree().process_frame
+	if _overlay_kind == "pick" and is_instance_valid(skip) and _card_panel.get_combined_minimum_size().y > safe_area().size.y:
+		_fit_scroll(_scroll_middle(2, 3))
 
 
 func _after_pick() -> void:
@@ -2560,6 +2638,43 @@ func _after_pick() -> void:
 		_show_pick()
 	else:
 		_hide_overlay()
+
+
+## The next rock of the kind just flown, as the drop card would offer it, or
+## an empty dictionary when it cannot simply be flown again.
+func _same_rock() -> Dictionary:
+	if _daily != "" or _only_guided():
+		return {}
+	for offer in _hand_of_rocks():
+		if String(offer.asteroid) == world.asteroid.id:
+			return offer
+	return {}
+
+
+## "Iron again", with the next rock's modifiers named under it.
+func _same_button(offer: Dictionary) -> Button:
+	var terms := offer_terms(offer, int(meta.level))
+	var b := _big_button("%s again" % Content.rock(offer.asteroid, []).name)
+	b.set_meta("same", offer)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not terms.mods.is_empty():
+		var names: Array[String] = []
+		for m: String in terms.mods:
+			names.append(String(Content.modifier(m).name))
+		var words := _stack(-4)
+		words.set_anchors_preset(Control.PRESET_FULL_RECT)
+		words.offset_bottom = -5
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		words.add_child(_centered(b.text, 18, INK))
+		words.add_child(_centered("+ " + " + ".join(names), 12, INK))
+		b.text = ""
+		b.add_child(words)
+	b.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_hand = []
+		_start_drop(int(offer.seed), String(offer.asteroid), terms))
+	return b
 
 
 func _show_results() -> void:
@@ -2583,6 +2698,11 @@ func _show_results() -> void:
 	_card.add_child(score)
 	_tally(score, w.banked, clampf(0.6 + w.banked / 150.0, 0.6, 1.8), "ding")
 	_card.add_child(_icons("{ore} banked", 14, DIM))
+	var goal := Progress.next_unlock(meta)
+	if goal != "":
+		var line := _icons("Next: %s, {ore}%d more" % [Progress.shop_name(goal), Progress.price(meta, goal) - int(meta.ore)], 13, TEXT)
+		line.set_meta("goal", goal)
+		_card.add_child(line)
 	if _daily != "":
 		var streak := Progress.daily_streak(meta, Progress.today())
 		_card.add_child(_centered("Daily rock done  ·  %d-day streak" % streak if streak > 1 else "Daily rock done", 14, CYAN))
@@ -2625,11 +2745,26 @@ func _show_results() -> void:
 		inside.add_child(_centered(cell[1], 12, DIM))
 		panel.add_child(inside)
 		grid.add_child(panel)
-	var again := _big_button("Drop again")
-	again.pressed.connect(func() -> void:
-		sound.cue("beep")
-		_show_drop())
-	_card.add_child(again)
+	# Straight back to the same kind of rock, or to the list for another.
+	# After a daily, or when the next drop is the guided one, there is only
+	# the one button.
+	var same := _same_rock()
+	if same.is_empty():
+		var again := _big_button("Drop again")
+		again.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_show_drop())
+		_card.add_child(again)
+	else:
+		var drops := _row(8)
+		_card.add_child(drops)
+		drops.add_child(_same_button(same))
+		var others := _big_button("Other rocks", true)
+		others.custom_minimum_size = Vector2(118, 56)
+		others.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_show_drop())
+		drops.add_child(others)
 	var row := _row(8)
 	_card.add_child(row)
 	var shop := _workshop_button()
@@ -3031,6 +3166,31 @@ func _check_contracts(say: bool) -> void:
 			if say:
 				_toast_say("Contract done: %s" % Contracts.goal(c))
 				sound.cue("cleared")
+	if screen == "play":
+		_show_jobs()
+
+
+## Shows the run's contracts in the status strip, or hides the line when
+## there are none. The line is there for the whole run, so the board keeps
+## its size.
+func _show_jobs() -> void:
+	_job_row.visible = not contracts.is_empty()
+	for i in _job_labels.size():
+		var job := _job_labels[i]
+		job.visible = i < contracts.size()
+		if not job.visible:
+			continue
+		var id := String(contracts[i].id)
+		var c := Contracts.find(id)
+		var st := _contract_status(id)
+		var text := Contracts.short(c)
+		# Said in words as well as colour. "Ready" counts on lift-off.
+		if st.state != "open":
+			text = String({"done": "Done: %s", "failed": "Missed: %s", "ready": "Ready: %s"}[st.state]) % text
+		elif st.counted:
+			text = "%d/%d %s" % [mini(int(st.have), int(st.need)), int(st.need), text]
+		job.text = text
+		job.add_theme_color_override("font_color", {"done": CYAN, "failed": RED, "ready": YELLOW, "open": TEXT}[st.state])
 
 
 ## What the player has left to stake in a currency: banked ore, or the amber
@@ -3098,6 +3258,7 @@ func _take_contracts() -> void:
 		else:
 			world.loadout.erase("amber")
 	contracts = picked
+	_show_jobs()
 	_save()
 
 
