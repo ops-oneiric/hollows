@@ -39,8 +39,9 @@ var signing_in := false
 var note := ""
 ## Today's place on the daily board: {day, rank, total}, or {}.
 var rank := {}
-## How today's daily score stands: "" (nothing to say), "sending", "sent",
-## "waiting" (no connection; it goes later) or "closed" (its day ended first).
+## How today's daily score stands: "" (nothing to say), "sending", "sent"
+## (Apple took it, but the board does not show it yet), "waiting" (no answer;
+## it goes later) or "closed" (its day ended first).
 var daily_state := ""
 
 var _task := -1
@@ -137,6 +138,10 @@ func _on_signed(good: bool, error: String) -> void:
 	note = "" if good else "Not signed in. Game Center can be turned on in the Settings app."
 	changed.emit()
 	if good:
+		if OS.is_debug_build() and OS.get_name() == "iOS":
+			for board: String in [data().daily, data().best]:
+				apple.call("place", board, func(place: Dictionary, trouble: String) -> void:
+					_log("%s: %s %s" % [board, place, trouble]))
 		send()
 
 
@@ -331,7 +336,6 @@ func _on_place_before(place: Dictionary, error: String, entry: Dictionary) -> vo
 		return
 	if int(place.get("rank", 0)) > 0:
 		_sending.erase("daily")
-		_daily_in(entry)
 		_set_rank(place, String(entry.day))
 		return
 	apple.call("submit", String(data().daily), int(entry.score), _on_daily.bind(entry))
@@ -344,18 +348,12 @@ func _on_daily(error: String, entry: Dictionary) -> void:
 		daily_state = "waiting"
 		changed.emit()
 		return
-	_daily_in(entry)
-	# Apple takes a moment to place a new score.
-	_ask_rank_in(1.5)
-
-
-## Today's score is on the board.
-func _daily_in(entry: Dictionary) -> void:
-	if book.daily == entry:
-		book.daily = {}
-		book_changed.emit()
+	# Apple also says yes to a score for a board that is not running, and
+	# keeps nothing. So it stays in the book, to be sent again, until the
+	# board shows it. Apple takes a moment to place a new score.
 	daily_state = "sent"
 	changed.emit()
+	_ask_rank_in(1.5)
 
 
 func _drop_daily() -> void:
@@ -393,7 +391,11 @@ func _on_rank(place: Dictionary, error: String, day: String) -> void:
 		_set_rank(place, day)
 
 
+## The board shows a score for the day, so that day's is done with.
 func _set_rank(place: Dictionary, day: String) -> void:
+	if not book.daily.is_empty() and String(book.daily.day) == day:
+		book.daily = {}
+		book_changed.emit()
 	rank = {"day": day, "rank": int(place.rank), "total": maxi(int(place.rank), int(place.get("total", 0)))}
 	daily_state = "sent"
 	changed.emit()
@@ -409,7 +411,7 @@ func daily_line() -> String:
 		"sending":
 			return "Sending to today's leaderboard…"
 		"sent":
-			return "On today's leaderboard"
+			return "Sent. Your rank shows once Game Center has it."
 		"waiting":
 			return "Not sent yet. It goes when Game Center answers."
 		"closed":

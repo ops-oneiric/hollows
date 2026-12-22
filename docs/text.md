@@ -946,17 +946,17 @@ How to read the text:
 
 | Line | Text |
 | --- | --- |
-| 137 | Not signed in. Game Center can be turned on in the Settings app. |
+| 138 | Not signed in. Game Center can be turned on in the Settings app. |
 
 ### `daily_line` — One line about today's daily score, or "" when there is nothing to say.
 
 | Line | Text |
 | --- | --- |
-| 407 | Rank %d of %d today |
-| 410 | Sending to today's leaderboard… |
-| 412 | On today's leaderboard |
-| 414 | Not sent yet. It goes when Game Center answers. |
-| 416 | Finished after midnight UTC, so it is not ranked. |
+| 409 | Rank %d of %d today |
+| 412 | Sending to today's leaderboard… |
+| 414 | Sent. Your rank shows once Game Center has it. |
+| 416 | Not sent yet. It goes when Game Center answers. |
+| 418 | Finished after midnight UTC, so it is not ranked. |
 
 <a id="code-sim-world"></a>
 ## Why a tap was refused, shown as a toast

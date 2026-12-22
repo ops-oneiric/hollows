@@ -15,6 +15,8 @@ var others := {}
 ## The date the daily board started on; "" for today.
 var board_day := ""
 var shown := 0
+## A daily board that is not running: takes scores, and keeps none.
+var asleep := false
 ## Each thing sent, in order.
 var sent: Array = []
 
@@ -40,7 +42,8 @@ func report(ids: Array, done: Callable) -> void:
 
 func submit(board: String, score: int, done: Callable) -> void:
 	if not offline:
-		scores[board] = maxi(score, int(scores.get(board, 0)))
+		if not asleep:
+			scores[board] = maxi(score, int(scores.get(board, 0)))
 		sent.append([board, score])
 	done.call("offline" if offline else "")
 

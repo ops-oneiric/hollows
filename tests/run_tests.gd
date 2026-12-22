@@ -2287,6 +2287,19 @@ func test_center_sends_what_waited() -> void:
 	ok(not late.book.daily.is_empty() and not board.scores.has(ids.daily), "nor is one from a phone whose date is ahead of the board's")
 	late.free()
 
+	# A board that is not running says yes and keeps nothing.
+	var early := Center.new()
+	var idle := FakeApple.new()
+	early.apple = idle
+	idle.asleep = true
+	early.book.daily = {"day": today, "score": 60}
+	early.sign_in()
+	ok(not early.book.daily.is_empty() and early.daily_line().begins_with("Sent."), "a score the board does not show is kept")
+	idle.asleep = false
+	early.send()
+	ok(early.book.daily.is_empty() and early.daily_line() == "Rank 1 of 1 today", "and sent again until it does")
+	early.free()
+
 	# Turned down.
 	var out := Center.new()
 	var no := FakeApple.new()

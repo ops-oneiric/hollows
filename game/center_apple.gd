@@ -78,8 +78,10 @@ func submit(board: String, score: int, done: Callable) -> void:
 			done.call_deferred(_text(e))))
 
 
-## done(place, error): {rank, total, score, day}. Rank 0 is no score there
-## yet; day is the UTC date a daily board started on, "" for a plain board.
+## done(place, error): {rank, total, score, day, about}. Rank 0 is no score
+## there yet; day is the UTC date a daily board started on, "" for a plain
+## board or one that is not running; about is the board's own account of
+## itself, for the log.
 func place(board: String, done: Callable) -> void:
 	_board(board, func(b: Object, error: String) -> void:
 		if b == null:
@@ -87,8 +89,10 @@ func place(board: String, done: Callable) -> void:
 			return
 		var from := float(b.get("start_date"))
 		var day := Time.get_date_string_from_unix_time(int(from)) if from > 0.0 else ""
+		var about := "%s, type %s, from %s, next %s, lasts %s s" % [b.get("title"), b.get("type"),
+			_when(from), _when(float(b.get("next_start_date"))), b.get("duration")]
 		b.call("load_local_player_entries", GLOBAL, ALL_TIME, 1, 1, func(mine: Variant, _list: Variant, total: Variant, e: Variant) -> void:
-			var out := {"rank": 0, "score": 0, "total": int(total) if total != null else 0, "day": day}
+			var out := {"rank": 0, "score": 0, "total": int(total) if total != null else 0, "day": day, "about": about}
 			if mine is Object and mine != null:
 				out.rank = int(mine.get("rank"))
 				out.score = int(mine.get("score"))
@@ -107,6 +111,10 @@ func _board(id: String, then: Callable) -> void:
 		if found == null and why == "":
 			why = "no leaderboard %s" % id
 		then.call_deferred(found, why))
+
+
+static func _when(unix: float) -> String:
+	return Time.get_datetime_string_from_unix_time(int(unix)) if unix > 0.0 else "never"
 
 
 ## An error as text; "" for none.
