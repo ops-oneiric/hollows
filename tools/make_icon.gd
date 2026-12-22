@@ -1,6 +1,6 @@
 extends SceneTree
-## Renders the App Store icon: the Prospector rig standing on its rock under
-## a field of stars, drawn with the game's own sprites. 1024 x 1024, square
+## Renders the App Store icon: the Prospector rig taking off through a field
+## of stars, drawn with the game's own sprites. 1024 x 1024, square
 ## (iOS rounds the corners itself) and with no alpha channel, which App
 ## Store Connect requires. Needs a renderer, so not --headless:
 ##
@@ -16,14 +16,14 @@ const Rng = preload("res://sim/rng.gd")
 
 const SIZE := 1024
 ## The look the app ships with.
-const ICON := "caw"
+const ICON := "fly"
 ## Each look: the rig's pose keys, plus `fly` (lifted off, thrusters lit).
 const LOOKS := {
 	"open": {"look": Vector2(0.0, 0.15)},
 	"smile": {"look": Vector2(0.0, 0.1), "smile": 1.0, "tilt": -0.06},
 	"wave": {"look": Vector2(0.35, 0.05), "smile": 1.0, "wave": 1.0, "leg": 1, "wag": 0.6, "tilt": -0.08},
 	"caw": {"look": Vector2(0.0, -0.5), "caw": 0.85, "tilt": 0.05, "pad": true},
-	"fly": {"look": Vector2(0.0, -0.6), "smile": 1.0, "fly": true, "tilt": 0.12},
+	"fly": {"look": Vector2(0.0, -0.6), "smile": 1.0, "fly": true, "tilt": 0.12, "gun": false},
 }
 
 const TOP := Color("#0c0e22")

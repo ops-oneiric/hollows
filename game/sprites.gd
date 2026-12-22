@@ -172,7 +172,8 @@ static func _build_hull() -> void:
 ## the rig's id: each has its own paint and fittings. The app icon also uses
 ## `smile` (0..1, a grin under the eye), `wave` (0..1, leg `leg` raised high
 ## and waving), `wag` (-1..1, the waving stroke), `sparkle` (a glint in
-## the eye) and `pad` (a foot on the gun, so it stands like a third leg).
+## the eye), `pad` (a foot on the gun, so it stands like a third leg) and
+## `gun` (false leaves the gun off).
 static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	if _hull.is_empty():
 		_build_hull()
@@ -217,7 +218,7 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 		]), METAL)
 	# Gun under the hull, pointing into the shaft: a heavy twin gun on the
 	# Bastion, none at all on the Ghost.
-	if kind != "ghost":
+	if kind != "ghost" and pose.get("gun", true):
 		p.push()
 		p.move(0, -1.05)
 		p.turn(pose.gun_angle)
