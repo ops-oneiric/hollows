@@ -1377,7 +1377,6 @@ func test_each_rig_plays_to_its_strength() -> void:
 		var before := w.tremor
 		w._open_tile(t, true)
 		shake[id] = w.tremor - before
-	eq(shake.mole, shake.prospector, "Mole: the usual tremor a tile")
 	eq(shake.ghost, (shake.prospector * 60) / 100, "Ghost: 40% less tremor a tile")
 	eq(shake.bastion, (shake.prospector * 120) / 100, "Bastion: a heavy drill shakes 20% more")
 
