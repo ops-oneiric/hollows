@@ -220,7 +220,7 @@ These are decisions the document left open. Each is a starting point and easy to
 - **Only contracts the player can afford.** A contract is offered only if its stake fits the player's ore or starting amber, and amber is the stake about one time in three when both fit. Ticked rows count against what is left, and a row the rest cannot cover is greyed out and cannot be ticked. With nothing to stake no contract fits, the card is skipped and the run has none. The offer takes three different kinds of job, one from each tier where it can, and while upgrades are still locked one of them pays an upgrade.
 - **The upgrade pool.** A new player's runs draw from 13 of the 27 upgrades (the plain stat ones: dig speed, quiet bit, armor, deep scan, haulers, overcharge, long barrels, capacitors, doors, plating, field repairs). The other 14 come from contracts met. The document's split is 16 of 40.
 - **"Lift off with" means it.** Contracts about the hold, the hull or the clock count only if the rig lifts off; ejecting or being stranded misses them. Contracts about kills, digging or nests count the moment they are met and stay met, even if, say, a device is lost after the second nest falls.
-- **Tiers follow measured rates.** A contract pays for itself when it is met more often than its stake over its payout: 50% of the time for Easy, 40% for Medium and 25% for Hard. The tiers and targets were set from bot runs on all six rocks at hazard 1, which play for ore and not for the contract. By accident the Easy ones are met in about 65 to 85% of runs, the Medium ones in about 30 to 55% and the Hard ones in 2 to 30%. A few the bots never try (charges, digging into a nest, gathering amber, no sentries, frozen tiles, the last half minute) are placed by judgment. A player who plays for a contract does better: "lift off with 100 ore and 150 seconds to spare" was open at some point in about half the runs, though the bots stayed on and ended 17% of them that way. Targets are the same at every hazard level: on Iron at hazard 3 and Tide at hazard 4 the kill contracts are met more often and the ones about losing nothing less often, and most stay near their tier.
+- **Tiers follow measured rates.** A contract pays for itself when it is met more often than its stake over its payout: 50% of the time for Easy, 40% for Medium and 25% for Hard. The tiers and targets were set from bot runs on all six rocks at hazard 1, which play for ore and not for the contract. By accident the Easy ones are met in about 63 to 87% of runs, the Medium ones in about 32 to 55% and the Hard ones in 5 to 23%. (Measured again when the tremor marks came down: "Clear 3 nests" had gone from 45% to 77%, so it and its no-doors twin now ask for 4, and the amber one asks for 6 instead of 4.) A few the bots never try (charges, digging into a nest, gathering amber, no sentries, frozen tiles, the last half minute) are placed by judgment. A player who plays for a contract does better: "lift off with 100 ore and 150 seconds to spare" was open at some point in about half the runs, though the bots stayed on and ended 17% of them that way. Targets are the same at every hazard level: on Iron at hazard 3 and Tide at hazard 4 the kill contracts are met more often and the ones about losing nothing less often, and most stay near their tier.
 - **The core shows from the start.** A broken green ring marks the core's chamber before any scan, so there is something to aim for or keep away from. It is drawn on the board only: the simulation still counts the core as hidden, and what is in it stays unknown.
 - **A run carries its loadout and its terms.** The devices, bonuses, hazard level and modifiers a run started with are saved with its seed and log, so a saved run resumes, and a recorded run replays, with the loadout it had even after the player buys more.
 
@@ -484,10 +484,10 @@ The baseline costs about four seconds per asteroid; `--no-baseline` skips it and
 **Passed.** All 70 checks pass, Tide's included. Run it with:
 
 ```bash
-godot --headless --path . --script res://tools/gate2.gd -- --seeds 20 --trials 80
+godot --headless --path . --script res://tools/gate2.gd -- --seeds 40 --trials 80
 ```
 
-It plays the reactive bots in three parts, about 2,200 runs and trials, in about 20 minutes on four cores, and prints every check with pass or FAIL. The conditions are written at the top of `tools/gate2.gd`.
+It plays the reactive bots in three parts, about 4,300 runs and trials, in about 17 minutes on eight cores, and prints every check with pass or FAIL. The conditions are written at the top of `tools/gate2.gd`.
 
 - **Rocks.** Every rock with every layout at hazards 1 and 3. Fair: each rock lifts off in 85% of runs or more at hazard 1, with no layout under 75%; at hazard 3 the rocks lie within 20 points of each other and none is both 10 points safer and 10% richer than another; no layout leads both lift-off (by 10 points) and ore (by 10%). Different: each rock's twist shows in play (Ice freezes tunnels, Lava floods them, Tide's water rises 10 rows or more, Hollow's nests wake sooner, Hive banks most and its stages come quickly), and any two rocks differ by 20% on two measures of how a run goes.
 - **Rigs.** Every rig on every rock at hazard 2. Fair: each within 10 points and 20% ore of the Prospector. Different: the Mole digs 15% more, the Bastion ends with 15% more hull, the Ghost wakes 15% fewer nests per tile.
@@ -523,34 +523,45 @@ Hollow with much bigger caverns (about 41% open) or with three nests was tried a
 | Too lean: with water from 45 seconds and a row every 14 seconds, the bots banked well short of Iron | Water from 60 seconds, a row every 20, and richer veins (14, 9 and 6, were 11, 7 and 5): now 107 ore at hazard 3 against Iron's 119 |
 | The undertow never healed: the bots meet it on dry rock near the rig, where their devices are, so the water never had a hurt undertow to mend | Its own thing is now measured as swimming: it swims 5 tiles or more in 70% of trials. Healing stays, as the cost of fighting it in the water, which the bots never do |
 
-**Where it stands** (20 seeds a layout, 80 boss trials a rock):
+**What the sooner marks changed.** A review found runs too quiet: about two waves and two upgrade picks against the design's four to six, with Iron's last two marks beyond the 210 tiles a run digs, and a core cleared in only one or two runs in a hundred at hazard 1. The marks now come sooner on every rock, and waves grow by 1 from one to the next (`WAVE_PER_WAVE`, was 5) so that more of them do not end more runs. The gate was run three times, the last two with 40 seeds a layout. The bots now meet about three waves a run on Iron and Ice, up to four on Hive, and clear a core in about 9% of runs at hazard 1 (was 2%) without aiming for it, though in only 5% on Iron and 1% on Ice: still under the design's four to six waves, as far as the marks can go before the bots start losing runs.
 
-| Rock | Lifted, hazard 1 | Lifted, hazard 3 | Ore, hazard 3 | Best layout, hazard 3 |
-| --- | --- | --- | --- | --- |
-| Iron | 98% | 84% | 119 | comb |
-| Ice | 99% | 95% | 94 | shaft |
-| Hollow | 99% | 84% | 129 | comb |
-| Hive | 96% | 82% | 142 | shaft |
-| Lava | 97% | 89% | 116 | comb |
-| Tide | 96% | 85% | 107 | comb |
+| Found | Change |
+| --- | --- |
+| With the old growth, sooner marks cost Iron 15 points of lift-off at hazard 1 and Ice 10, and Iron's weakest layout lost half its runs | Growth of 1 a wave |
+| Iron's and Ice's bosses woke too often at hazard 3 | Their last marks stay later: 360 and 370 |
+| Iron and Ice differed by 20% only in tiles frozen | Iron's marks are 60, 140, 220 and 360: it now also banks more a tile |
+| The Mole met the marks soonest: 11 points less lift-off than the Prospector | It shakes the rock 85% as much a tile (was 100%): now 2 points less |
+| Lava's loop lifted off in 70% of runs at hazard 1 | Marks of 50, 105, 160, 220 and 290 |
+| Tide at hazard 3 was both less safe and poorer than Hive and Lava | Marks of 50, 110, 170, 240 and 315 |
+
+**Where it stands** (40 seeds a layout, 80 boss trials a rock):
+
+| Rock | Lifted, hazard 1 | Lifted, hazard 3 | Ore, hazard 3 | Nests woken a run, hazard 1 | Best layout, hazard 3 |
+| --- | --- | --- | --- | --- | --- |
+| Iron | 96% | 91% | 129 | 2.8 | comb |
+| Ice | 98% | 92% | 83 | 2.8 | comb |
+| Hollow | 94% | 84% | 123 | 3.2 | spiral |
+| Hive | 96% | 92% | 155 | 4.3 | shaft |
+| Lava | 94% | 94% | 117 | 3.9 | comb |
+| Tide | 98% | 85% | 105 | 3.1 | shaft |
 
 | Rig (hazard 2) | Lifted | Ore | Tiles dug | Hull at the end | Waves per 100 tiles |
 | --- | --- | --- | --- | --- | --- |
-| Prospector | 98% | 129 | 195 | 95 | 1.41 |
-| Mole | 93% | 123 | 256 | 64 | 1.33 |
-| Bastion | 98% | 133 | 170 | 115 | 1.72 |
-| Ghost | 96% | 134 | 196 | 73 | 0.93 |
+| Prospector | 95% | 119 | 187 | 96 | 1.78 |
+| Mole | 93% | 125 | 258 | 65 | 1.46 |
+| Bastion | 97% | 127 | 165 | 118 | 2.14 |
+| Ghost | 90% | 119 | 194 | 71 | 1.19 |
 
 | Boss (hazard 2) | Beaten or held, moving / still | First reaches the hull | Its own thing |
 | --- | --- | --- | --- |
-| Matriarch, Iron | 44% / 15% | 47 s | brood of 64 |
-| Rime queen, Ice | 36% / 8% | 48 s | 30 tiles frozen |
-| Bore worm, Hollow | 38% / 7% | 44 s | 69 tiles dug |
-| Matriarch, Hive | 39% / 15% | 41 s | brood of 68 |
-| Cinder mother, Lava | 58% / 27% | 46 s | 5 pockets burst |
-| Undertow, Tide | 36% / 9% | 50 s | 11 tiles swum |
+| Matriarch, Iron | 61% / 19% | 47 s | brood of 60 |
+| Rime queen, Ice | 47% / 21% | 50 s | 31 tiles frozen |
+| Bore worm, Hollow | 49% / 13% | 46 s | 70 tiles dug |
+| Matriarch, Hive | 68% / 33% | 43 s | brood of 58 |
+| Cinder mother, Lava | 79% / 57% | 39 s | 6 pockets burst |
+| Undertow, Tide | 65% / 30% | 54 s | 12 tiles swum |
 
-These are bot numbers, and the bots defend crudely: they move one device every half second and never dig to meet a boss. Passing says no rock, rig or boss is a trap or a gift for a bot that plays reasonably; how they feel in a person's hands is the next thing to learn. Some passes are thin: Iron and Ice differ by 20% only in tiles frozen, and their second difference is the best layout, which a few runs could flip; Iron's comb lead is above. Iron and Tide differ only in nests woken and the water itself. A change to any rock should be followed by a rerun.
+These are bot numbers, and the bots defend crudely: they move one device every half second and never dig to meet a boss. Passing says no rock, rig or boss is a trap or a gift for a bot that plays reasonably; how they feel in a person's hands is the next thing to learn. Some passes are thin: Hive and Lava are 7 and 9 points safer than Tide at hazard 3 and richer than it, just inside the 10-point rule, and Iron's comb still leads its other layouts by a few points. A change to any rock should be followed by a rerun.
 
 ## Building for iPhone and iPad
 
