@@ -75,8 +75,8 @@ Yes: tap **?** on the home screen. Your drops are guided until you first lift
 off, and you can replay the guided drop from there at any time.
 
 **Can I change how the game plays or looks?**
-Settings has switches for sound, haptics, the magnifier that shows the tiles
-under your finger, a slower game, left-handed controls, steady routes, less
+Settings has switches for sound, music, haptics, the magnifier that
+shows the tiles under your finger, a slower game, left-handed controls, steady routes, less
 motion, high contrast and larger text. What each one does is under **?** on
 the home screen.
 

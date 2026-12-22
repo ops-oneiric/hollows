@@ -27,6 +27,9 @@ const Contracts = preload("res://sim/contracts.gd")
 const Voice = preload("res://game/voice.gd")
 const Center = preload("res://game/center.gd")
 const FakeApple = preload("res://tests/fake_apple.gd")
+const Music = preload("res://game/music.gd")
+const Sound = preload("res://game/sound.gd")
+const Haptics = preload("res://game/haptics.gd")
 
 const W := C.W
 const TPS := C.TPS
@@ -2419,3 +2422,77 @@ func test_center_sends_what_waited() -> void:
 
 func test_the_daily_day_is_utc() -> void:
 	eq(Progress.today(), Time.get_datetime_string_from_unix_time(int(Time.get_unix_time_from_system())).left(10), "today is the UTC date")
+
+
+func test_music_follows_the_dig() -> void:
+	var w := World.new(5, "iron")
+	eq(Music.mix_for(w), {"base": 1.0, "groove": 0.0, "danger": 0.0, "boss": 0.0, "color": 1.0}, "a quiet rock has the bed and the tune")
+	w.tremor = w.thresholds()[0] * 100 / 2
+	var half: float = Music.mix_for(w).groove
+	ok(half > 0.0 and half < 0.7, "the bass creeps in on the way to the first mark")
+	w.tremor = w.thresholds()[0] * 100
+	ok(absf(Music.mix_for(w).groove - 0.7) < 0.001, "and is well up when it is reached")
+	var plain: World.Nest = null
+	var core: World.Nest = null
+	for nest in w.nests:
+		if nest.core:
+			core = nest
+		else:
+			plain = nest
+	plain.state = World.AWAKE
+	w.waves_woken = 1
+	var out := Music.mix_for(w)
+	ok(out.groove == 1.0 and out.danger == 1.0 and out.boss == 0.0 and out.color < 1.0, "a brood brings the drums, and the tune steps back")
+	core.state = World.AWAKE
+	eq(Music.mix_for(w).boss, 1.0, "the core brings the brass")
+	core.state = World.CLEARED
+	plain.state = World.CLEARED
+	eq(Music.mix_for(w).danger, 0.0, "and it calms when they are dead")
+	w.apply({"k": "liftoff"})
+	ok(w.liftoff >= 0 and Music.mix_for(w).danger > 0.5, "leaving is tense")
+
+
+func test_every_sound_is_there() -> void:
+	for id in Sound.FILES:
+		for path in Sound._paths(id):
+			ok(ResourceLoader.exists(path), "%s exists" % path)
+	var drill: AudioStreamWAV = load(Sound.MOTOR)
+	eq(drill.loop_mode, AudioStreamWAV.LOOP_FORWARD, "the drill's motor loops")
+	ok(not drill.stereo, "and sits in the middle")
+	var long := 0.0
+	for id: String in ["dig_base", "dig_groove", "dig_danger", "dig_boss"] + Content.asteroids.map(func(a: Content.AsteroidDef) -> String: return "color_" + a.id):
+		var song: AudioStreamOggVorbis = load(Music._song(id))
+		ok(song.loop, "%s loops" % id)
+		if long == 0.0:
+			long = song.get_length()
+		eq(song.get_length(), long, "%s is as long as the rest" % id)
+	for a in Content.asteroids:
+		ok((load(Music._place_sound(a.id)) as AudioStreamOggVorbis).loop, "%s has its ambience" % a.id)
+		for kind: String in Music.FAR[a.id]:
+			for i in Music.FAR_KINDS:
+				ok(ResourceLoader.exists("res://audio/sfx/far_%s_%d.ogg" % [kind, i]), "far off: %s %d" % [kind, i])
+	ok((load(Music._song("home")) as AudioStreamOggVorbis).loop, "the home piece loops")
+
+
+class Taptic extends RefCounted:
+	var starts := 0
+	func start_haptic_engine() -> void:
+		starts += 1
+
+
+func test_haptic_engine_is_started_ahead() -> void:
+	var h := Haptics.new()
+	var apple := Taptic.new()
+	h._apple = apple
+	var w := World.new(5, "iron")
+	h.reset()
+	eq(apple.starts, 1, "a run starts it before the first tap")
+	for i in 61 * 10:
+		h.update(0.1, w)
+	eq(apple.starts, 4, "and it is nudged every twenty seconds")
+	h.on = false
+	h.update(30.0, w)
+	eq(apple.starts, 4, "but not with haptics off")
+	h.on = true
+	h.update(0.1, w)
+	eq(apple.starts, 5, "and at once when they are turned on")

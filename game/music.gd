@@ -1,0 +1,268 @@
+extends Node
+## The music and the sound of the place. Two pieces: one for the home screen,
+## and the dig's, which is five layers of one length playing in step so any of
+## them can come and go. A slow bed is always there; bass and percussion join
+## as the rock stirs, drums while a brood is out, brass while the core is
+## awake, and each rock has its own instrument for the tune. Under it lies the
+## rock's own ambience, with small noises from far off now and then.
+##
+## All of it is rendered by tools/make_audio.py into audio/. The game says what
+## is going on each frame with `follow()`; `mix_for()` turns that into levels.
+
+const World = preload("res://sim/world.gd")
+const C = preload("res://sim/consts.gd")
+
+const LAYERS: Array[String] = ["base", "groove", "danger", "boss", "color"]
+## Seconds a layer takes to come all the way in, and to go.
+const FADE_IN := {"base": 2.0, "groove": 4.0, "danger": 1.0, "boss": 1.0, "color": 3.0}
+const FADE_OUT := {"base": 1.5, "groove": 5.0, "danger": 4.0, "boss": 3.0, "color": 4.0}
+## The tune rests now and then: it is dealt in or out every eight bars.
+const SECTION := 19.2
+const TUNE_ODDS := 0.65
+## Which far-off noises each rock makes, and how often, in seconds.
+const FAR := {
+	"iron": ["creak", "pebbles"], "ice": ["ice", "creak"], "lava": ["blub", "creak"],
+	"hollow": ["drip", "pebbles"], "tide": ["drip", "blub"], "hive": ["chitter", "creak"],
+}
+const FAR_KINDS := 3
+const FAR_GAP := Vector2(7.0, 17.0)
+## Behind a card the music sounds as if through a wall.
+const WALL_HZ := 750.0
+const OPEN_HZ := 20000.0
+const WALL_DB := -5.0
+## Quieter than this is silence.
+const FLOOR := 0.001
+
+## The Music switch, and the Sound switch, which has the ambience.
+var music_on := true:
+	set(v):
+		music_on = v
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), not v)
+var sound_on := true:
+	set(v):
+		sound_on = v
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Ambience"), not v)
+
+var _home := AudioStreamPlayer.new()
+var _dig := AudioStreamPlayer.new()
+var _beds: Array[AudioStreamPlayer] = [AudioStreamPlayer.new(), AudioStreamPlayer.new()]
+var _bed := 0
+var _far := AudioStreamPlayer.new()
+var _sync: AudioStreamSynchronized
+var _rock := ""
+var _place := ""
+## Each layer's level now, 0 to 1, and the two pieces' own.
+var level := {"base": 0.0, "groove": 0.0, "danger": 0.0, "boss": 0.0, "color": 0.0}
+var _home_level := 0.0
+var _dig_level := 0.0
+var _bed_level: Array[float] = [0.0, 0.0]
+var _wall := 0.0
+var _section := -1
+var _tune := true
+var _far_in := 10.0
+var _filters: Array[AudioEffectLowPassFilter] = []
+
+
+## The buses, made once: Music, Ambience and Effects, and a limiter over all
+## of them so a loud moment never crackles.
+static func set_up_buses() -> void:
+	if AudioServer.get_bus_index("Effects") >= 0:
+		return
+	for name: String in ["Music", "Ambience", "Effects"]:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, name)
+		AudioServer.set_bus_send(i, "Master")
+		if name != "Effects":
+			var filter := AudioEffectLowPassFilter.new()
+			filter.cutoff_hz = OPEN_HZ
+			filter.resonance = 0.3
+			AudioServer.add_bus_effect(i, filter)
+			AudioServer.set_bus_effect_enabled(i, 0, false)
+	var limit := AudioEffectHardLimiter.new()
+	limit.ceiling_db = -0.5
+	AudioServer.add_bus_effect(0, limit)
+
+
+func _ready() -> void:
+	set_up_buses()
+	for name: String in ["Music", "Ambience"]:
+		_filters.append(AudioServer.get_bus_effect(AudioServer.get_bus_index(name), 0))
+	for p: AudioStreamPlayer in [_home, _dig]:
+		p.bus = "Music"
+		add_child(p)
+	for p: AudioStreamPlayer in [_beds[0], _beds[1], _far]:
+		p.bus = "Ambience"
+		add_child(p)
+	music_on = music_on
+	sound_on = sound_on
+	# Read from storage off the main thread, so the first run starts smoothly.
+	for id: String in ["home", "dig_base", "dig_groove", "dig_danger", "dig_boss"]:
+		ask(_song(id))
+	for rock: String in FAR:
+		ask(_song("color_" + rock))
+		ask(_place_sound(rock))
+	ask(_place_sound("space"))
+
+
+static func _song(id: String) -> String:
+	return "res://audio/music/%s.ogg" % id
+
+
+static func _place_sound(id: String) -> String:
+	return "res://audio/ambience/%s.ogg" % id
+
+
+## Every sound file read so far, by path.
+static var _read := {}
+
+
+## Starts reading a sound file, for file() to hand over later.
+static func ask(path: String) -> void:
+	if not _read.has(path):
+		_read[path] = null
+		ResourceLoader.load_threaded_request(path)
+
+
+## A sound file, waiting for it if it is still being read.
+static func file(path: String) -> AudioStream:
+	if _read.get(path) == null:
+		_read[path] = ResourceLoader.load_threaded_get(path) if _read.has(path) else load(path)
+	return _read[path]
+
+
+## What the dig sounds like now: how far each layer is in, 0 to 1.
+static func mix_for(w: World) -> Dictionary:
+	var stirring := false
+	var out := false
+	var boss := false
+	for nest in w.nests:
+		stirring = stirring or nest.state == World.STIRRING
+		if nest.state == World.AWAKE:
+			out = true
+			boss = boss or nest.core
+	# The bass creeps in on the way to the first wake, and then stays.
+	var first := float(w.thresholds()[0])
+	var groove := 1.0 if w.waves_woken > 0 else clampf((w.tremor / 100.0 / first - 0.25) / 0.75, 0.0, 1.0) * 0.7
+	var danger := 1.0 if out else (0.35 if stirring else 0.0)
+	# Leaving, or running out of time, is trouble too.
+	if w.liftoff >= 0 or w.window_left < 30 * C.TPS:
+		groove = 1.0
+		danger = maxf(danger, 0.6)
+	return {"base": 1.0, "groove": groove, "danger": danger, "boss": 1.0 if boss else 0.0, "color": 0.55 if out else 1.0}
+
+
+## Called every frame. `place` is "home", "dig" or "" for neither; `loud` is
+## how loud the home piece should be; `wall` is how far behind a card things
+## are, 0 to 1.
+func follow(dt: float, place: String, w: World, wall: float, loud: float = 1.0) -> void:
+	if place == "dig" and (_place != "dig" or w.asteroid.id != _rock):
+		_start_dig(w.asteroid.id)
+	elif place == "home" and _place != "home":
+		_start_bed("space")
+	elif place == "" and _place != "":
+		_start_bed("")
+	_place = place
+	_home_level = move_toward(_home_level, loud if place == "home" else 0.0, dt / (2.5 if place == "home" else 1.2))
+	_dig_level = move_toward(_dig_level, 1.0 if place == "dig" else 0.0, dt / 1.5)
+	_run(_home, _home_level, func() -> AudioStream: return file(_song("home")))
+	_run(_dig, _dig_level, func() -> AudioStream: return _sync)
+	if place == "dig":
+		_layers(dt, w)
+		_noises(dt, wall)
+	for i in 2:
+		_bed_level[i] = move_toward(_bed_level[i], 1.0 if i == _bed and _beds[i].stream != null else 0.0, dt / 2.0)
+		_run(_beds[i], _bed_level[i], func() -> AudioStream: return _beds[i].stream)
+	_set_wall(move_toward(_wall, wall, dt / 0.35))
+
+
+## Keeps a player going while it can be heard, at its level.
+func _run(p: AudioStreamPlayer, at: float, stream: Callable) -> void:
+	if at <= FLOOR:
+		if p.playing:
+			p.stop()
+		return
+	p.volume_db = linear_to_db(at)
+	if not p.playing:
+		var s: AudioStream = stream.call()
+		if s != null:
+			p.stream = s
+			p.play()
+
+
+func _start_dig(rock: String) -> void:
+	_rock = rock
+	_dig.stop()
+	_dig_level = 0.0
+	_sync = AudioStreamSynchronized.new()
+	_sync.stream_count = LAYERS.size()
+	for i in LAYERS.size():
+		var id := "color_" + rock if LAYERS[i] == "color" else "dig_" + LAYERS[i]
+		_sync.set_sync_stream(i, file(_song(id)))
+		level[LAYERS[i]] = 0.0
+		_sync.set_sync_stream_volume(i, linear_to_db(FLOOR * 0.1))
+	_section = -1
+	_tune = true
+	_far_in = randf_range(FAR_GAP.x, FAR_GAP.y)
+	_start_bed(rock)
+
+
+func _start_bed(id: String) -> void:
+	_bed = 1 - _bed
+	_beds[_bed].stop()
+	_bed_level[_bed] = 0.0
+	_beds[_bed].stream = null if id == "" else file(_place_sound(id))
+
+
+func _layers(dt: float, w: World) -> void:
+	var section := int(_dig.get_playback_position() / SECTION)
+	if section != _section:
+		# Never silent for two sections running.
+		_tune = _section < 0 or not _tune or randf() < TUNE_ODDS
+		_section = section
+	var mix := mix_for(w)
+	if not _tune:
+		mix.color = 0.0
+	for i in LAYERS.size():
+		var id := LAYERS[i]
+		var to: float = mix[id]
+		var secs: float = FADE_IN[id] if to > level[id] else FADE_OUT[id]
+		var now := move_toward(float(level[id]), to, dt / secs)
+		if now != level[id]:
+			level[id] = now
+			_sync.set_sync_stream_volume(i, linear_to_db(maxf(now, FLOOR * 0.1)))
+
+
+## Now and then something shifts, drips or skitters a long way off.
+func _noises(dt: float, wall: float) -> void:
+	if wall > 0.0 or not sound_on:
+		return
+	_far_in -= dt
+	if _far_in > 0.0:
+		return
+	_far_in = randf_range(FAR_GAP.x, FAR_GAP.y)
+	var kinds: Array = FAR.get(_rock, FAR.iron)
+	_far.stream = file("res://audio/sfx/far_%s_%d.ogg" % [kinds.pick_random(), randi() % FAR_KINDS])
+	_far.pitch_scale = randf_range(0.88, 1.12)
+	_far.volume_db = randf_range(-5.0, 0.0)
+	_far.play()
+
+
+func _set_wall(to: float) -> void:
+	if to == _wall:
+		return
+	_wall = to
+	for i in 2:
+		var bus := AudioServer.get_bus_index(["Music", "Ambience"][i])
+		_filters[i].cutoff_hz = OPEN_HZ * pow(WALL_HZ / OPEN_HZ, to)
+		AudioServer.set_bus_effect_enabled(bus, 0, to > 0.0)
+		AudioServer.set_bus_volume_db(bus, WALL_DB * to)
+
+
+func _exit_tree() -> void:
+	for p: AudioStreamPlayer in [_home, _dig, _beds[0], _beds[1], _far]:
+		p.stop()
+		p.stream = null
+	_sync = null
+	_read.clear()
+	_set_wall(0.0)

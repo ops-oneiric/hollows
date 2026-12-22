@@ -1,16 +1,19 @@
 extends Node
-## Placeholder sound: a few synthesized cues so the prototype can be played by
-## ear. Every cue has a visual twin, so the game is fully playable muted.
-## Final audio is a contracted job (about 80 effects); this is a stand-in.
+## The effects. All but the rig's caws are rendered by tools/make_audio.py into
+## audio/sfx/; the caws are synthesized here on worker threads after launch.
+## Every cue has a visual twin, so the game is fully playable muted. Music and
+## ambience are game/music.gd's.
 
 const C = preload("res://sim/consts.gd")
+const Music = preload("res://game/music.gd")
 
 const RATE := 22050
-const VOICES := 10
-## Overall loudness of the placeholder cues.
+const VOICES := 16
+## Overall loudness of the caws.
 const GAIN := 3.0
 ## Least time between two plays of the same cue, in milliseconds.
-const GAPS := {"spark": 150, "tick": 35, "dig": 60, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 500, "tide": 400, "drown": 300}
+const GAPS := {"spark": 150, "tick": 35, "dig": 60, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 500, "tide": 400, "drown": 300,
+	"devhit": 500, "spit": 150, "amber": 300}
 
 ## The rig's caw when ore comes in: seconds long, and how many times its beak
 ## opens.
@@ -18,7 +21,28 @@ const CALL: Array = [0.32, 1]
 ## Cues played below full volume, as a share of it.
 const VOLUME := {"call": 0.75}
 
-var on := true
+## The cues kept in audio/sfx/. Those heard over and over have several takes.
+const FILES: Array[String] = ["dig_rock", "dig_soft", "dig_hard", "ore", "amber", "wake", "connect", "cleared", "shot", "shot_gun",
+	"zap", "flame", "lure", "freeze", "mend", "die", "hull", "devhit", "spit", "boom", "lava", "lost", "tide", "surge", "drown",
+	"scan", "upgrade", "liftoff", "beep", "built", "fill", "shock", "spark", "lull", "count", "count_last", "engine", "pod",
+	"tick", "tally", "ding"]
+const TAKES := {"dig_rock": 4, "dig_soft": 4, "dig_hard": 4}
+## How far a cue's pitch wanders from one play to the next.
+const WANDER := {"dig_rock": 0.07, "dig_soft": 0.07, "dig_hard": 0.05, "shot": 0.05, "shot_gun": 0.05, "zap": 0.06, "die": 0.12,
+	"flame": 0.06, "devhit": 0.06, "spit": 0.08, "spark": 0.1, "hull": 0.04, "drown": 0.08, "ore": 0.03, "tide": 0.06}
+
+## The drill's motor: runs while a drill bites, so a new tunnel is heard from
+## its first moment, not when its first tile breaks. Its pitch follows the rock.
+const MOTOR := "res://audio/sfx/drill.wav"
+const MOTOR_PITCH := {C.HARD: 0.82, C.REGOLITH: 1.16, C.FROST: 1.2}
+## Seconds it idles on after a bite, which carries it from tile to tile.
+const MOTOR_IDLE := 0.22
+
+var on := true:
+	set(v):
+		on = v
+		if not v:
+			_motor.stop()
 ## Cues made so far, by id. The rest are made on worker threads after launch,
 ## or on the spot if one is wanted before its turn.
 var _cues := {}
@@ -30,52 +54,26 @@ var _making := -1
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 var _last := {}
+var _motor := AudioStreamPlayer.new()
+var _motor_level := 0.0
+var _motor_for := 0.0
 
 
 func _ready() -> void:
+	Music.set_up_buses()
 	for i in VOICES:
 		var player := AudioStreamPlayer.new()
+		player.bus = "Effects"
 		add_child(player)
 		_players.append(player)
-	# Each tone is [frequency, seconds, wave, volume, slide to, delay].
-	_cue("dig_hard", [[90, 0.07, "square", 0.03, 60]])
-	_cue("dig_soft", [[220, 0.07, "square", 0.03, 60]])
-	_cue("dig_rock", [[150, 0.07, "square", 0.03, 60]])
-	_cue("ore", [[660, 0.08, "triangle", 0.05]])
-	_cue("wake", [[140, 0.5, "sawtooth", 0.09, 50], [900, 0.25, "square", 0.04, 300, 0.12]])
-	_cue("connect", [[300, 0.3, "sawtooth", 0.05, 600]])
-	_cue("cleared", [[523, 0.12, "triangle", 0.07], [659, 0.12, "triangle", 0.07, 0, 0.1], [784, 0.2, "triangle", 0.07, 0, 0.2]])
-	_cue("shot_gun", [[500, 0.05, "square", 0.025, 200]])
-	_cue("shot", [[720, 0.05, "square", 0.025, 200]])
-	_cue("zap", [[1200, 0.1, "sawtooth", 0.03, 300]])
-	_cue("flame", [[110, 0.3, "noise", 0.06, 70]])
-	_cue("lure", [[990, 0.08, "square", 0.04], [990, 0.08, "square", 0.04, 0, 0.16], [990, 0.08, "square", 0.04, 0, 0.32]])
-	_cue("freeze", [[1800, 0.25, "triangle", 0.025, 2600], [2400, 0.2, "triangle", 0.02, 3200, 0.08]])
-	_cue("mend", [[700, 0.12, "sine", 0.03, 900]])
-	_cue("die", [[400, 0.09, "sine", 0.05, 90]])
-	_cue("hull", [[180, 0.18, "square", 0.07, 120]])
-	_cue("boom", [[80, 0.5, "sawtooth", 0.12, 30]])
-	_cue("lava", [[55, 1.1, "sawtooth", 0.1, 35], [300, 0.9, "noise", 0.05, 120, 0.05, "swell"]])
-	_cue("lost", [[300, 0.3, "square", 0.06, 60]])
-	# The tide: a low swell for a row, a bigger one and a slosh for a surge,
-	# and a gurgle as something goes under.
-	_cue("tide", [[70, 0.9, "noise", 0.04, 140, 0.0, "swell"]])
-	_cue("surge", [[48, 1.4, "noise", 0.09, 160, 0.0, "swell"], [65, 1.2, "sine", 0.08, 40, 0.1, "swell"]])
-	_cue("drown", [[420, 0.12, "sine", 0.05, 220], [360, 0.12, "sine", 0.045, 180, 0.12], [300, 0.18, "sine", 0.04, 120, 0.24]])
-	_cue("scan", [[500, 0.4, "sine", 0.05, 1500]])
-	_cue("upgrade", [[660, 0.1, "triangle", 0.06], [990, 0.2, "triangle", 0.06, 0, 0.09]])
-	_cue("liftoff", [[60, 1.5, "sawtooth", 0.08, 200]])
-	_cue("beep", [[880, 0.08, "square", 0.04]])
-	_cue("fill", [[130, 0.2, "noise", 0.06, 60]])
-	_cue("shock", [[90, 0.6, "sawtooth", 0.1, 40], [1400, 0.35, "square", 0.03, 200, 0.02]])
-	_cue("spark", [[1600, 0.05, "square", 0.018, 900]])
-	_cue("lull", [[392, 0.3, "sine", 0.05], [330, 0.3, "sine", 0.05, 0, 0.28], [262, 0.5, "sine", 0.05, 0, 0.56]])
-	# The last five seconds of a lift-off, then the engines at full burn.
-	_cue("count", [[660, 0.12, "square", 0.05], [1320, 0.05, "sine", 0.02]])
-	_cue("count_last", [[990, 0.22, "square", 0.06], [1980, 0.08, "sine", 0.03]])
-	_cue("engine", [[48, 3.6, "noise", 0.2, 140, 0.0, "swell"], [62, 3.4, "sawtooth", 0.07, 260, 0.0, "swell"],
-		[31, 3.0, "sine", 0.12, 45, 0.0, "swell"]])
-	_cue("pod", [[160, 1.6, "noise", 0.12, 420, 0.0, "swell"]])
+	_motor.bus = "Effects"
+	add_child(_motor)
+	for id in FILES:
+		for path in _paths(id):
+			Music.ask(path)
+	Music.ask(MOTOR)
+	# The caws are made here. Each tone is [frequency, seconds, wave, volume,
+	# slide to, delay].
 	# The rig on the home screen, squawking like a robotic crow somewhere off
 	# across the rock: soft, dulled and with a faint echo.
 	var kraa := [[760, 0.3, "rasp", 0.075, 470, 0.0, "swell"], [1520, 0.28, "square", 0.012, 900, 0.0, "swell"],
@@ -92,10 +90,6 @@ func _ready() -> void:
 	# The same crow, further off still and crunched down like an old speaker,
 	# for ore coming in mid-run. It is the only sound a deposit makes.
 	_cue("call", _softer(kraa, 0.7), true, true)
-	# Results: a counter ticking up, a line finished, the total landing.
-	_cue("tick", [[1500, 0.022, "square", 0.022]])
-	_cue("tally", [[784, 0.09, "triangle", 0.06], [1175, 0.12, "triangle", 0.05, 0, 0.06]])
-	_cue("ding", [[988, 0.3, "triangle", 0.08], [1319, 0.5, "triangle", 0.07, 0, 0.1], [1976, 0.6, "sine", 0.03, 0, 0.18]])
 	_making = WorkerThreadPool.add_group_task(_make_nth, _order.size(), 2, false, "sound cues")
 
 
@@ -221,6 +215,39 @@ static func _synth(tones: Array, far: bool, robot: bool) -> AudioStreamWAV:
 	return stream
 
 
+static func _paths(id: String) -> Array[String]:
+	var out: Array[String] = []
+	for i in int(TAKES.get(id, 1)):
+		out.append("res://audio/sfx/%s.wav" % (id + "_%d" % i if TAKES.has(id) else id))
+	return out
+
+
+## Called every frame with the kind of tile a drill is biting, or -1 for none.
+func drill(kind: int, dt: float) -> void:
+	if not on:
+		return
+	if kind >= 0:
+		_motor_for = MOTOR_IDLE
+		var pitch: float = MOTOR_PITCH.get(kind, 1.0)
+		if not _motor.playing:
+			_motor.stream = Music.file(MOTOR)
+			_motor.pitch_scale = pitch
+			# In at once: a slow start would sound late.
+			_motor_level = 0.7
+			_motor.volume_db = linear_to_db(_motor_level)
+			_motor.play()
+		_motor.pitch_scale = move_toward(_motor.pitch_scale, pitch, dt * 2.0)
+	else:
+		_motor_for -= dt
+	if not _motor.playing:
+		return
+	_motor_level = move_toward(_motor_level, 1.0 if _motor_for > 0.0 else 0.0, dt / 0.12)
+	if _motor_level <= 0.0:
+		_motor.stop()
+	else:
+		_motor.volume_db = linear_to_db(_motor_level)
+
+
 func cue(id: String, gate: String = "", pitch: float = 1.0) -> void:
 	if not on:
 		return
@@ -231,8 +258,9 @@ func cue(id: String, gate: String = "", pitch: float = 1.0) -> void:
 		_last[gate] = now
 	var player := _players[_next]
 	_next = (_next + 1) % VOICES
-	player.stream = _made(id)
-	player.pitch_scale = pitch
+	player.stream = _made(id) if _recipes.has(id) else Music.file(_paths(id).pick_random())
+	var wander: float = WANDER.get(id, 0.0)
+	player.pitch_scale = pitch * randf_range(1.0 - wander, 1.0 + wander)
 	player.volume_db = linear_to_db(float(VOLUME.get(id, 1.0)))
 	player.play()
 
@@ -247,6 +275,14 @@ func play(ev: Dictionary) -> void:
 			cue("dig_hard" if ev.was == C.HARD else ("dig_soft" if ev.was == C.REGOLITH or ev.was == C.FROST else "dig_rock"), "dig")
 		"ore":
 			cue("ore")
+		"amber":
+			cue("amber", "amber")
+		"built":
+			cue("built")
+		"devhit":
+			cue("devhit", "devhit")
+		"spit":
+			cue("spit", "spit")
 		"wake", "roused":
 			cue("wake")
 		"connect":

@@ -285,6 +285,10 @@ func _run() -> void:
 	ok(_game.settings.sound != sound_on and _game._overlay_kind == "settings", "a toggle flips and stays in settings")
 	ok(flipped != null and (flipped.get_child(0) as Widgets.Switch).on == _game.settings.sound, "and its switch shows the new state")
 	await _press(flipped)
+	await _press(_find_meta(_game._card, "setting", "music"))
+	ok(AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")) and not AudioServer.is_bus_mute(AudioServer.get_bus_index("Ambience")) \
+		and _game.sound.on, "music turns off by itself")
+	await _press(_find_meta(_game._card, "setting", "music"))
 	ok(not _game.board.calm, "less motion starts off")
 	await _press(_find_meta(_game._card, "setting", "calm"))
 	ok(_game.settings.calm and _game.board.calm, "less motion stills the rock")
@@ -334,6 +338,26 @@ func _run() -> void:
 	await _frames(2)
 	ok(_game.board.demo.is_empty(), "and the ghost finger goes once a tunnel is planned")
 	ok(_game.hints.has("plan") and _game._toast_label.text.contains("Tap a dotted tile"), "the first plan brings a one-time tip on calling it off")
+
+	# The drill is heard from its first bite, before a tile breaks, and in
+	# both ears alike.
+	var ears := AudioEffectCapture.new()
+	ears.buffer_length = 2.0
+	AudioServer.add_bus_effect(AudioServer.get_bus_index("Effects"), ears)
+	var biting := func() -> bool: return w.bots.any(func(b: Object) -> bool: return b.drill and b.dig >= 0)
+	ok(_advance(600, biting), "the drill gets to work")
+	var dug: int = w.stat_dug
+	await _frames(2)
+	ok(_game.sound._motor.playing and w.stat_dug == dug, "its motor runs from the first bite")
+	await _wait(0.6)
+	var peak := 0.0
+	var apart := 0.0
+	for v in ears.get_buffer(ears.get_frames_available()):
+		peak = maxf(peak, absf(v.x))
+		apart = maxf(apart, absf(v.x - v.y))
+	ok(peak > 0.02 and apart < 0.0001, "and is as loud on the left as on the right (peak %.3f, apart %.6f)" % [peak, apart])
+	AudioServer.remove_bus_effect(AudioServer.get_bus_index("Effects"), AudioServer.get_bus_effect_count(AudioServer.get_bus_index("Effects")) - 1)
+	ok(_game.music._dig.playing and _game.music.level.base > 0.0 and _game.music._rock == w.asteroid.id, "the rock's music plays")
 
 	# Ore coming into the hold: the rig calls out, beak open, but a second
 	# load straight after does not set it off again.

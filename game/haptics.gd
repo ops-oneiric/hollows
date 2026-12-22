@@ -5,12 +5,39 @@ extends RefCounted
 
 const C = preload("res://sim/consts.gd")
 
-var on := true
+## Apple's haptic engine stops itself after about two minutes without a tap,
+## and starting it again disturbs whatever sound is playing: the first dig of a
+## new tunnel came out late and on one side. So it is started ahead of time,
+## and nudged this often during a run, and is never started by a tap.
+const WARM_EVERY := 20.0
+
+var on := true:
+	set(v):
+		if v and not on:
+			_warm_in = 0.0
+		on = v
+## Godot's own handle on the engine, on iPhones; null elsewhere.
+var _apple: Object = null
+var _warm_in := 0.0
 var _queue: Array[Array] = []  # [seconds from now, duration ms, amplitude]
 var _last_dig := -1.0
 var _last_devhit := -1.0
 var _last_count := -1
 var _now := 0.0
+
+
+func _init() -> void:
+	if Engine.has_singleton("AppleEmbedded"):
+		var apple := Engine.get_singleton("AppleEmbedded")
+		if apple.has_method("start_haptic_engine") and apple.call("supports_haptic_engine"):
+			_apple = apple
+
+
+## Starts the engine if it has stopped. Does nothing if it is running.
+func warm() -> void:
+	_warm_in = WARM_EVERY
+	if on and _apple != null:
+		_apple.call("start_haptic_engine")
 
 
 func _tap(ms: int, amplitude: float) -> void:
@@ -51,6 +78,9 @@ func play(ev: Dictionary) -> void:
 ## Plays queued taps and the countdown: one tap every ten seconds in the last minute.
 func update(dt: float, w: RefCounted) -> void:
 	_now += dt
+	_warm_in -= dt
+	if w != null and _warm_in <= 0.0:
+		warm()
 	var i := 0
 	while i < _queue.size():
 		_queue[i][0] -= dt
@@ -71,3 +101,4 @@ func update(dt: float, w: RefCounted) -> void:
 func reset() -> void:
 	_queue.clear()
 	_last_count = -1
+	warm()

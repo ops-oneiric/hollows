@@ -14,6 +14,7 @@ const Sound = preload("res://game/sound.gd")
 const Voice = preload("res://game/voice.gd")
 const Widgets = preload("res://game/widgets.gd")
 const Haptics = preload("res://game/haptics.gd")
+const Music = preload("res://game/music.gd")
 const RunLog = preload("res://game/runlog.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
@@ -53,9 +54,10 @@ var center := Center.new()
 var _store_note := ""
 var _store_note_ok := true
 var haptics := Haptics.new()
+var music: Music
 var meta := Progress.fresh()
 var settings := {
-	"sound": true, "haptics": true, "loupe": true, "slow": false, "lefty": false,
+	"sound": true, "music": true, "haptics": true, "loupe": true, "slow": false, "lefty": false,
 	"sticky": false, "calm": false, "contrast": false, "big_text": false,
 }
 ## One-time tips already shown, by key, so each appears once per save.
@@ -202,6 +204,8 @@ func _ready() -> void:
 
 	sound = Sound.new()
 	add_child(sound)
+	music = Music.new()
+	add_child(music)
 	store.unlocked.connect(_on_unlocked)
 	store.said.connect(func(text: String, good: bool) -> void:
 		_store_note = text
@@ -231,6 +235,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		# Back from the Settings app, or back online.
 		center.check()
+		haptics.warm()
 		if not Progress.full_game(meta):
 			store.check()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -781,6 +786,7 @@ func _process(dt: float) -> void:
 			_acc = 0.0
 	_drain()
 	haptics.update(dt, w if screen == "play" and _overlay_kind == "" else null)
+	_listen(dt)
 
 	if screen == "play":
 		if _overlay_kind == "":
@@ -826,6 +832,25 @@ func _process(dt: float) -> void:
 	if board.selected >= 0 and w.tiles[board.selected] != C.OPEN:
 		board.selected = -1
 	_update_hud(dt)
+
+
+## Keeps the drill's motor, the music and the ambience in step with the game.
+func _listen(dt: float) -> void:
+	var going := screen == "play" and _overlay_kind == "" and not paused and world.phase == "play"
+	var biting := -1
+	if going:
+		for b in world.bots:
+			if b.drill and b.alive and b.dig >= 0:
+				biting = maxi(biting, world.tiles[b.dig])
+	sound.drill(biting, dt)
+	# Muffled behind a card, half so while Plan holds the clock. Off the rock
+	# the engines have the air to themselves until the results are up.
+	if screen == "play" and world.phase != "over":
+		music.follow(dt, "dig", world, 1.0 if _overlay_kind != "" else (0.5 if paused else 0.0))
+	elif screen == "home":
+		music.follow(dt, "home", world, 0.0)
+	else:
+		music.follow(dt, "home" if _overlay_kind != "" else "", world, 0.0, 0.7)
 
 
 ## Passes simulation events to the board, the speaker and the assistant.
@@ -2267,6 +2292,7 @@ func _show_help() -> void:
 		]],
 		["Rigs", _rig_help()],
 		["Settings", [
+			"[color=#ffd23f]Sound[/color] is the effects and the rock around you; [color=#ffd23f]Music[/color] is on its own switch. The music tells you things: drums come in while a brood is out, brass while the core is awake.",
 			"[color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left.",
 			"[color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger.",
 		]],
@@ -2452,16 +2478,16 @@ func _rich(text: String) -> RichTextLabel:
 ## its name on the left and a switch on the right. `redraw` rebuilds the card
 ## they sit on.
 const SETTING_NAMES := {
-	"sound": "Sound", "haptics": "Haptics", "loupe": "Magnifier", "slow": "Slower game", "lefty": "Left-handed",
+	"sound": "Sound", "music": "Music", "haptics": "Haptics", "loupe": "Magnifier", "slow": "Slower game", "lefty": "Left-handed",
 	"sticky": "Steady routes", "calm": "Less motion", "contrast": "High contrast", "big_text": "Larger text",
 }
 ## How the settings card groups them.
 const SETTING_GROUPS := [
-	["Play", ["sound", "haptics", "loupe", "slow", "lefty"]],
+	["Play", ["sound", "music", "haptics", "loupe", "slow", "lefty"]],
 	["Seeing", ["sticky", "calm", "contrast", "big_text"]],
 ]
 ## The ones the pause menu offers mid-run.
-const PAUSE_SETTINGS: Array[String] = ["sound", "haptics", "loupe", "slow", "sticky", "calm"]
+const PAUSE_SETTINGS: Array[String] = ["sound", "music", "haptics", "loupe", "slow", "sticky", "calm"]
 ## "Slower game": the rock runs at this fraction of its speed.
 const SLOW_RATE := 0.75
 
@@ -2514,6 +2540,8 @@ func _settings(redraw: Callable, keys: Array = SETTING_NAMES.keys()) -> void:
 
 func _apply_settings() -> void:
 	sound.on = settings.sound
+	music.sound_on = settings.sound
+	music.music_on = settings.music
 	haptics.on = settings.haptics
 	board.sticky_routes = settings.sticky
 	board.calm = settings.calm
