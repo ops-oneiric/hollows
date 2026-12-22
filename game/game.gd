@@ -1223,7 +1223,7 @@ func _build() -> void:
 	_job_row.visible = false
 	strip_rows.add_child(_job_row)
 	for i in 3:
-		var job := _label("", 11, DIM, true)
+		var job := _label("", 12, DIM, true)
 		job.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		job.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_job_row.add_child(job)
@@ -3186,7 +3186,7 @@ func _show_jobs() -> void:
 		var text := Contracts.short(c)
 		# Said in words as well as colour. "Ready" counts on lift-off.
 		if st.state != "open":
-			text = String({"done": "Done: %s", "failed": "Missed: %s", "ready": "Ready: %s"}[st.state]) % text
+			text = String({"done": "Done: %s", "failed": "Lost: %s", "ready": "Ready: %s"}[st.state]) % text
 		elif st.counted:
 			text = "%d/%d %s" % [mini(int(st.have), int(st.need)), int(st.need), text]
 		job.text = text

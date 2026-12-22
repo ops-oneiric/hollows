@@ -246,7 +246,7 @@ How to read the text:
 | big_dig | goal | Dig {n} tiles |
 | big_dig | short | tiles |
 | haulers_home | goal | Clear {n} nests and lift off without losing a hauler |
-| haulers_home | short | no hauler lost |
+| haulers_home | short | haulers safe |
 | hull_proud | goal | Clear {m} nests and lift off with {n}% hull |
 | hull_proud | short | {n}% hull |
 | core_job | goal | Clear the core nest |
@@ -262,15 +262,15 @@ How to read the text:
 | field_notes | goal | Kill {n} sleepers |
 | field_notes | short | sleepers |
 | open_nest | goal | Dig into a sleeping nest and lift off |
-| open_nest | short | dig into a nest |
+| open_nest | short | open nest |
 | core_ice | goal | Dig through {n} frozen tiles |
 | core_ice | short | frozen tiles |
 | no_write_offs | goal | Clear {n} nests without losing a device |
-| no_write_offs | short | no device lost |
+| no_write_offs | short | devices safe |
 | drill_home | goal | Clear {n} nests and lift off without losing the drill |
 | drill_home | short | drill safe |
 | light_touch | goal | Lift off with {m} ore having dug no more than {n} tiles |
-| light_touch | short | ore, {n} tiles |
+| light_touch | short | ≤{n} tiles |
 | use_charges | goal | Set off {n} seismic charges and lift off |
 | use_charges | short | charges |
 | cobalt_run | goal | Lift off with {n} cobalt |
@@ -286,13 +286,13 @@ How to read the text:
 | no_sentries | goal | Clear {n} nests without placing a sentry |
 | no_sentries | short | no sentries |
 | few_devices | goal | Clear {n} nests with never more than 3 devices |
-| few_devices | short | max {m} devices |
+| few_devices | short | ≤{m} devices |
 | dig_blind | goal | Lift off with {m} ore without scanning |
-| dig_blind | short | ore, no scan |
+| dig_blind | short | no scan |
 | early_out | goal | Lift off with {m} ore and {n} seconds to spare |
-| early_out | short | ore, leave early |
+| early_out | short | early |
 | last_minute | goal | Lift off with under {n} seconds left |
-| last_minute | short | last {n} seconds |
+| last_minute | short | last {n} s |
 | three_nests | goal | Clear {n} nests |
 | three_nests | short | nests |
 | big_bank | goal | Bank {n} ore |
@@ -690,7 +690,7 @@ How to read the text:
 | Line | Text |
 | --- | --- |
 | 3189 | Done: %s |
-| 3189 | Missed: %s |
+| 3189 | Lost: %s |
 | 3189 | Ready: %s |
 
 ### `_show_contracts` — The card at the start of a run: contracts to take or leave. A tap ticks one; Start digging stakes the ticked ones.

@@ -186,6 +186,8 @@ func _picks_and_jobs() -> void:
 	var long: Array = Content.upgrades.duplicate()
 	long.sort_custom(func(a, b) -> bool: return a.text.length() > b.text.length())
 	var words: Array = Contracts.all().duplicate()
+	# The longest together first: the worst three a run could hold.
+	words.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return Contracts.short(x).length() + str(int(x.get("m", x.get("n", 0)))).length() * 2 > Contracts.short(y).length() + str(int(y.get("m", y.get("n", 0)))).length() * 2)
 	for big: bool in [false, true]:
 		_game.settings.big_text = big
 		_game._apply_settings()
@@ -216,11 +218,14 @@ func _picks_and_jobs() -> void:
 		_game.contracts.clear()
 		for c: Dictionary in words.slice(i, i + 3):
 			_game.contracts.append({"id": c.id, "cur": "ore", "stake": 25, "back": 50})
-		for missed: bool in [false, true]:
+		for worded: bool in [false, true]:
 			_game._show_jobs()
-			if missed:
-				for j in _game.contracts.size():
-					_game._job_labels[j].text = "Missed: " + Contracts.short(Contracts.find(_game.contracts[j].id))
+			# At its longest: the count full, or a word before it.
+			for j in _game.contracts.size():
+				var c := Contracts.find(_game.contracts[j].id)
+				var st := Contracts.status(w, c)
+				_game._job_labels[j].text = ("Ready: %s" % Contracts.short(c)) if worded \
+					else ("%d/%d %s" % [st.need, st.need, Contracts.short(c)]) if st.counted else Contracts.short(c)
 			await _frames(3)
 			if _game._job_row.get_global_rect().end.x > _game._pause_button.get_parent().get_global_rect().end.x + 0.5 or _game._column.size.x > 390.5:
 				for l in _game._job_labels:

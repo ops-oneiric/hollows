@@ -35,9 +35,11 @@ one back with its power, tap it and choose Remove, or hold it until its ring
 fills.
 
 **Why did something wake up?**
-Every tile you dig shakes the rock. At each mark on the tremor meter a nest
-wakes, and its brood climbs your tunnels toward the rig. Your tunnels are
-their roads, so make them long and lead them past your devices.
+Every tile you dig shakes the rock. At each mark on the tremor meter the
+nest nearest your drill wakes, and its brood climbs your tunnels toward the
+rig. Your tunnels are their roads, so make them long and lead them past your
+devices. Sleepers run faster down long straight tunnels, so add bends. Your
+own bots pass through a blast door; most sleepers have to chew through it.
 
 **How do I leave?**
 Hold **Lift off**. The rig needs a few seconds to launch and must survive
