@@ -61,7 +61,9 @@ keep the game balanced.
 ## 5. Your data
 
 The App doesn't require an account and doesn't collect personal data. Your
-progress and settings are stored only on your device. Our
+progress and settings are stored only on your device. If you choose to use
+Apple's Game Center, your scores and achievements are sent to Apple, whose own
+terms apply to it. Our
 [Privacy Policy]({{PRIVACY_POLICY_URL}}) explains this in full.
 
 ## 6. Maintenance and support

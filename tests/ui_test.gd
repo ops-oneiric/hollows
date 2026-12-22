@@ -7,6 +7,7 @@ extends SceneTree
 ## Exits with status 1 if any check fails.
 
 const C = preload("res://sim/consts.gd")
+const FakeApple = preload("res://tests/fake_apple.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
 const Content = preload("res://sim/content.gd")
@@ -971,6 +972,73 @@ func _run() -> void:
 	_game._hide_overlay()
 	root.size = tall_was
 	await _frames(4)
+
+	print("game center")
+	_game._quit_to_home()
+	_game._saved_run = null
+	_game.meta.full = true
+	_game._show_home()
+	await _frames(3)
+	var center = _game.center
+	ok(_find_meta(_game._home, "icon", "cup") == null, "without the library nothing mentions Game Center")
+	var apple := FakeApple.new()
+	var boards: Dictionary = center.data()
+	apple.others[boards.daily] = [900, 800]
+	apple.lets_in = false
+	center.apple = apple
+	_game._show_home()
+	await _frames(3)
+	var cup := _find_meta(_game._home, "icon", "cup")
+	ok(cup != null and cup.get_global_rect().size.x >= 44.0, "with it, the home screen has a Game Center button")
+	await _press(cup)
+	ok(_game._overlay_kind == "center" and apple.shown == 0, "signed out, it opens a card that explains")
+	await _press(_find(_game._card, "Sign in"))
+	await _frames(3)
+	ok(_find_label(_game._card, "Not signed in.") != null and _find(_game._card, "Sign in") != null, "a declined sign-in says so and can be tried again")
+	apple.lets_in = true
+	await _press(_find(_game._card, "Sign in"))
+	await _frames(3)
+	ok(center.signed_in and _find(_game._card, "Open Game Center") != null, "signing in works from the card")
+	await _press(_find(_game._card, "Open Game Center"))
+	ok(apple.shown == 1, "and leads to Apple's screen")
+	await _press(_find(_game._card, "Back"))
+	await _press(_find_meta(_game._home, "icon", "cup"))
+	ok(apple.shown == 2 and _game._overlay_kind == "", "signed in, the button goes straight there")
+	# A whole daily, to its place on the board.
+	_game._saved_run = null
+	_game.meta.daily = Progress.fresh_daily()
+	_game._start_daily()
+	await _frames(3)
+	_game.world.apply({"k": "liftoff"})
+	_advance(2000, func() -> bool: return _game.world.phase == "over")
+	for i in 100:
+		await _wait(0.1)
+		if _game._overlay_kind == "over" and not center.rank.is_empty():
+			break
+	ok(apple.sent.has([boards.daily, _game.world.banked]), "a finished daily is checked and sent")
+	ok(_find_label(_game._card, "Rank 3 of 3 today") != null, "and the results card shows its rank")
+	ok(apple.has.has("com.helix.drillbot.first_liftoff"), "the lift-off's achievement goes too")
+	ok(Storage.read_save().center == JSON.parse_string(JSON.stringify(center.book)) and center.book.check.is_empty(), "what was sent is saved as sent")
+	await _wait(2.0)
+	_game.board.reset()
+	_game._show_home()
+	await _frames(3)
+	await _press(_find_meta(_game._home, "daily", true))
+	ok(_find_label(_game._card, "Rank 3 of 3 today") != null, "as does the daily card")
+	await _press(_find(_game._card, "Back"))
+	# What the test unlock opens does not count.
+	var waiting: int = center.book.check.size()
+	Progress.test_unlock(_game.meta)
+	_game.new_run(5, "iron")
+	_game._hide_overlay()
+	_game.world.apply({"k": "liftoff"})
+	_advance(2000, func() -> bool: return _game.world.phase == "over")
+	await _frames(3)
+	ok(_game.screen == "over" and center.book.check.size() == waiting, "a run with everything unlocked for testing is not sent")
+	Progress.test_lock(_game.meta)
+	_game.board.reset()
+	_game._show_home()
+	await _frames(3)
 
 	print("reset")
 	_game._quit_to_home()

@@ -95,7 +95,7 @@ static func icon_texture(kind: String) -> Texture2D:
 
 
 ## A flat icon with the house outline: "hull", "ore", "amber", "power", "pause",
-## "gear", "help", "nest", "dot", or a tick box: "box" (empty) or "check".
+## "gear", "help", "cup", "nest", "dot", or a tick box: "box" (empty) or "check".
 class Icon extends Control:
 	var kind := "ore"
 
@@ -162,6 +162,23 @@ class Icon extends Control:
 					var a := float(j) / 5.0 * TAU - PI / 2.0
 					draw_circle(c + Vector2(cos(a), sin(a)) * size.x * 0.27, size.x * 0.1, Color("#5ff0c0"), true, -1.0, true)
 				draw_circle(c, size.x * 0.13, Color("#b4ffe6"), true, -1.0, true)
+				return
+			"cup":
+				# A trophy: two handles, a bowl, a stem and a foot.
+				var line := maxf(1.5, 1.6 * k)
+				for side: float in [-1.0, 1.0]:
+					var ear := Vector2(10.0 + side * 6.0, 6.5) * k
+					draw_arc(ear, 2.6 * k, 0.0, TAU, 20, INK, 1.6 * k + line * 1.6, true)
+					draw_arc(ear, 2.6 * k, 0.0, TAU, 20, Color("#ffd23f"), 1.6 * k, true)
+				var cup := PackedVector2Array([
+					Vector2(4.5, 2.5), Vector2(15.5, 2.5), Vector2(15, 7.5), Vector2(13.5, 10.5), Vector2(11.2, 12),
+					Vector2(11.2, 14.5), Vector2(14.5, 15.5), Vector2(14.5, 18), Vector2(5.5, 18), Vector2(5.5, 15.5),
+					Vector2(8.8, 14.5), Vector2(8.8, 12), Vector2(6.5, 10.5), Vector2(5, 7.5),
+				])
+				cup = Transform2D(0.0, Vector2(k, k), 0.0, Vector2.ZERO) * cup
+				draw_colored_polygon(cup, Color("#ffd23f"))
+				cup.append(cup[0])
+				draw_polyline(cup, INK, line, true)
 				return
 			"box", "check":
 				var r := Rect2(size * 0.08, size * 0.84)

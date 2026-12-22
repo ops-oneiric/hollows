@@ -5,6 +5,7 @@
 *.log
 .DS_Store
 /shots/
-# The StoreKit library, built on a Mac by tools/build_storekit.sh.
+# The StoreKit and Game Center libraries, built on a Mac by tools/build_apple.sh.
 /addons/GodotApplePluginsStoreKit/
+/addons/GodotApplePluginsGameCenter/
 /addons/GodotApplePluginsRuntime/

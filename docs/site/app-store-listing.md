@@ -123,9 +123,11 @@ which are earned with ore.
 ## App Privacy
 
 **Data Not Collected.** In App Store Connect, answer "No, we do not collect
-data from this app". DrillBot has no analytics, ads, accounts or network
-code of its own; the purchase is handled by Apple, which Apple covers
-itself.
+data from this app". DrillBot has no analytics, ads, accounts or servers of
+its own; the purchase and Game Center are handled by Apple, and Apple says
+developers aren't responsible for disclosing data Apple collects. Its privacy
+page doesn't name Game Center, so check the "Gameplay Content" and "User ID"
+questions when filling this in.
 
 ## Age rating
 
@@ -154,7 +156,8 @@ The expected result is 9+. Apple sets the final rating from the answers.
 > everything else. The full game is one non-consumable purchase
 > (com.helix.drillbot.unlock). Its card opens from Settings › Full game, from
 > a locked hazard level or "More rocks in the full game" on the drop card,
-> and from the daily rock. Settings › Restore purchases restores it. The app
+> and from the daily rock. Settings › Restore purchases restores it. Game
+> Center is optional and opens from the trophy on the home screen. The app
 > collects no data.
 
 ## Screenshots

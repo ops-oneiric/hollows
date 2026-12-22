@@ -27,6 +27,7 @@ DATA = [
     ("upgrades.json", "Upgrades and relics: the pick card", ["name", "text"]),
     ("hazards.json", "Hazard levels and modifiers: the drop card", ["name", "text"]),
     ("contracts.json", "Contracts: the contract card and results", ["name", "goal", "short"]),
+    ("center.json", "Game Center achievements, as entered in App Store Connect", ["name", "before", "after"]),
     ("unlocks.json", "Workshop items and rig feats", ["name", "text"]),
 ]
 
@@ -37,6 +38,7 @@ SCRIPTS = [
     ("game/board.gd", "Words drawn on the board during play"),
     ("game/progress.gd", "Lock reasons on the drop card and workshop"),
     ("game/store.gd", "Purchase and restore messages"),
+    ("game/center.gd", "How a daily score stands on its leaderboard, and sign-in trouble"),
     ("sim/world.gd", "Why a tap was refused, shown as a toast"),
 ]
 

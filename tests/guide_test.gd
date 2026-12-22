@@ -30,6 +30,7 @@ func _run() -> void:
 	await _pills()
 	await _picks_and_jobs()
 	await _results()
+	await _center()
 	print("\n%d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -274,3 +275,45 @@ func _results() -> void:
 	await _frames(4)
 	await _press(_find(_game._card, "Home"))
 	ok(_game.screen == "home", "and the buttons under the list still work")
+
+
+func _center() -> void:
+	print("the Game Center card, the home screen and the daily's rank")
+	var apple := FakeApple.new()
+	var today := Progress.today()
+	_game.center.apple = apple
+	_game.meta.full = true
+	for big: bool in [false, true]:
+		_game.settings.big_text = big
+		_game._apply_settings()
+		for size in SIZES:
+			await _resize(size)
+			var safe: Rect2 = _game.safe_area()
+			var where := "%dx%d%s" % [size.x, size.y, " with larger text" if big else ""]
+			_game.center.signed_in = false
+			_game.center.note = "Not signed in. Game Center can be turned on in the Settings app."
+			_game._show_home()
+			await _frames(4)
+			var cup := _find_meta(_game._home, "icon", "cup").get_global_rect()
+			var help := _find_meta(_game._home, "icon", "help").get_global_rect()
+			ok(cup.position.x >= safe.position.x and not cup.intersects(help) and help.end.x <= safe.end.x + 0.5, "the trophy sits beside the ? on %s" % where)
+			await _shot("home-%d%s" % [size.x, "-big" if big else ""])
+			_game._show_center()
+			await _frames(4)
+			var card: Rect2 = _game._card_panel.get_global_rect()
+			ok(card.position.y >= -0.5 and card.position.x >= -0.5 and card.end.x <= safe.end.x + 0.5
+				and _find(_game._card, "Back").get_global_rect().end.y <= safe.end.y, "the Game Center card fits %s" % where)
+			await _shot("center-%d%s" % [size.x, "-big" if big else ""])
+			# The daily, flown and ranked, at its widest.
+			_game.center.signed_in = true
+			_game.center.rank = {"day": today, "rank": 123456, "total": 1234567}
+			_game.meta.daily = {"day": today, "banked": 188, "result": "lifted", "streak": 7, "best_streak": 30}
+			_game._show_daily()
+			await _frames(4)
+			card = _game._card_panel.get_global_rect()
+			var line := _find_label(_game._card, "Rank 123456 of 1234567 today")
+			ok(line != null and line.get_global_rect().end.x <= card.end.x and card.end.x <= safe.end.x + 0.5 and card.position.y >= -0.5
+				and _find(_game._card, "Back").get_global_rect().end.y <= safe.end.y, "the daily card with its rank fits %s" % where)
+			await _shot("daily-%d%s" % [size.x, "-big" if big else ""])
+	_game.settings.big_text = false
+	_game._apply_settings()

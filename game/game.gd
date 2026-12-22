@@ -20,6 +20,7 @@ const Progress = preload("res://game/progress.gd")
 const Contracts = preload("res://sim/contracts.gd")
 const HomeArt = preload("res://game/home_art.gd")
 const Store = preload("res://game/store.gd")
+const Center = preload("res://game/center.gd")
 
 const INK := Color("#170d12")
 const PANEL := Color("#1d1a36")
@@ -47,6 +48,7 @@ var board: Board
 var sound: Sound
 var voice := Voice.new()
 var store := Store.new()
+var center := Center.new()
 ## The store's last word to the player, shown on the unlock card.
 var _store_note := ""
 var _store_note_ok := true
@@ -207,6 +209,9 @@ func _ready() -> void:
 		_store_note_ok = good
 		_refresh_store_card())
 	store.changed.connect(_refresh_store_card)
+	center.changed.connect(_on_center)
+	center.book_changed.connect(_save)
+	add_child(center)
 	big_text = settings.big_text
 	world = World.new(randi())
 	_build()
@@ -215,9 +220,17 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	_show_home()
+	center.add_streak(int(meta.daily.best_streak))
+	center.check()
+	# A first drop is not the moment for Apple's sign-in sheet.
+	if int(meta.runs) > 0:
+		center.sign_in()
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		# Back from the Settings app, or back online.
+		center.check()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		# A phone call must not end the run.
 		_save()
@@ -702,6 +715,7 @@ func _load() -> void:
 		for key: Variant in seen:
 			if key is String:
 				hints[key] = true
+	center.book = Center.read_book(data.get("center"))
 	var run: Variant = data.get("run")
 	if run is Dictionary and run.has("cfg") and run.has("log") and run.has("tick"):
 		if int(run.get("rules", 1)) == World.RULES:
@@ -715,7 +729,7 @@ func _save() -> void:
 	if _fresh:
 		return
 	# If it cannot be written, play on without saving.
-	Storage.write_save({"meta": meta, "settings": settings, "run": current_run(), "hints": hints.keys()})
+	Storage.write_save({"meta": meta, "settings": settings, "run": current_run(), "hints": hints.keys(), "center": center.book})
 
 
 # ----------------------------------------------------------------------- loop
@@ -841,9 +855,14 @@ func _finish() -> void:
 	_check_contracts(false)
 	_paid = Progress.pay_contracts(meta, contracts.filter(func(o: Dictionary) -> bool: return _contracts_met.has(o.id)))
 	_saved_run = null
-	_save()
 	if not _fresh:
-		RunLog.save(RunLog.finished(w))
+		var path := RunLog.save(RunLog.finished(w))
+		# What the test unlock opens was not earned, so it does not count.
+		if not Progress.test_unlocked(meta):
+			center.add_run(path, _daily)
+			center.add_streak(int(meta.daily.best_streak))
+	_save()
+	center.check()
 	# Off the rock: the rig itself, or after an ejection the escape pod.
 	var pod := w.result == "ejected"
 	board.start_flight("pod" if pod else "rig")
@@ -1938,6 +1957,16 @@ func _show_home() -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(gap)
+	if center.present():
+		var cup := _round_button("cup", "Game Center")
+		cup.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_open_center())
+		top.add_child(cup)
+		var space := Control.new()
+		space.custom_minimum_size.x = 8
+		space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_child(space)
 	var help := _round_button("help", "How to play")
 	help.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -2177,7 +2206,8 @@ func _show_help() -> void:
 			"Dig ore out of the asteroid and [color=#ffd23f]lift off[/color] with it before the window closes. Ore counts once a hauler carries it into the rig's hold.",
 		]],
 		["The daily rock", [
-			"Each day brings one rock, rig and twist, the same for everyone, flown with every device and no workshop parts. You get one try; the ore banks as usual. Fly it on days in a row to build a streak.",
+			"Each day brings one rock, rig and twist, the same for everyone, flown with every device and no workshop parts. You get one try; the ore banks as usual. Fly it on days in a row to build a streak. A new rock arrives at midnight UTC, the same moment everywhere.",
+			"Signed in to Game Center, your haul goes on that day's leaderboard. The trophy on the home screen opens it.",
 		]],
 		["Digging", [
 			"[color=#ffd23f]Drag[/color] from the shaft or any tunnel to plan a tunnel. The drill digs it, and the hauler fetches the ore behind it.",
@@ -2707,6 +2737,7 @@ func _show_results() -> void:
 	if _daily != "":
 		var streak := Progress.daily_streak(meta, Progress.today())
 		_card.add_child(_centered("Daily rock done  ·  %d-day streak" % streak if streak > 1 else "Daily rock done", 14, CYAN))
+		_add_rank_line()
 	if not contracts.is_empty():
 		_card.add_child(_label("Contracts", 13, DIM))
 		for o in contracts:
@@ -2968,6 +2999,8 @@ func _show_daily() -> void:
 		var how := {"lifted": "Lifted off with", "ejected": "Ejected with", "stranded": "Window closed with",
 			"abandoned": "Given up with", "flying": "Still on the rock with"}
 		_card.add_child(_icons("%s {ore}%d" % [how.get(String(meta.daily.result), "Done with"), int(meta.daily.banked)], 16, TEXT))
+		_add_rank_line()
+		center.ask_rank()
 		var left := _until_tomorrow()
 		_card.add_child(_centered("A new rock in %d h %02d min." % [left / 3600, (left % 3600) / 60], 13, DIM))
 	var back := _big_button("Back", true)
@@ -2977,10 +3010,80 @@ func _show_daily() -> void:
 	_card.add_child(back)
 
 
-## Seconds to local midnight.
+## Seconds to midnight UTC, when the daily rock and its board turn over.
 static func _until_tomorrow() -> int:
-	var t := Time.get_time_dict_from_system()
+	var t := Time.get_time_dict_from_system(true)
 	return 86400 - (int(t.hour) * 3600 + int(t.minute) * 60 + int(t.second))
+
+
+# ---------------------------------------------------------------- game center
+
+## A line that says how today's daily score stands on its leaderboard, kept
+## up to date by _on_center() while the card is open.
+func _add_rank_line() -> void:
+	if not center.signed_in:
+		return
+	var line := _centered(center.daily_line(), 14, YELLOW)
+	line.set_meta("rank", true)
+	line.visible = line.text != ""
+	_card.add_child(line)
+
+
+## Game Center has news: redraw only what shows it.
+func _on_center() -> void:
+	if _overlay_kind == "center":
+		_show_center()
+		return
+	for label in _card.find_children("*", "Label", true, false):
+		if label.has_meta("rank"):
+			(label as Label).text = center.daily_line()
+			label.visible = center.daily_line() != ""
+
+
+func _open_center() -> void:
+	if center.signed_in:
+		center.open()
+	else:
+		_show_center()
+
+
+## What Game Center adds, and a way in. Signed in, the button on the home
+## screen goes straight to Apple's own screen instead.
+func _show_center() -> void:
+	_open_overlay("center")
+	_card.add_child(_centered("Game Center", 28, YELLOW))
+	if center.signed_in:
+		_card.add_child(_centered("Signed in", 15, CYAN))
+	else:
+		_card.add_child(_centered("Optional. The game plays the same without it.", 13, DIM))
+	var list := _stack(8)
+	_card.add_child(list)
+	for line: String in [
+		"A new daily rock leaderboard every day.",
+		"A leaderboard for the best haul from a single drop.",
+		"%d achievements." % Center.data().achievements.size(),
+		"Drops you fly offline or signed out count when you sign in. A daily rock counts only on its own day.",
+	]:
+		var words := _label(line, 14)
+		words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		list.add_child(words)
+	if center.note != "":
+		_card.add_child(_centered(center.note, 13, ORANGE))
+	var go := _big_button("Open Game Center" if center.signed_in else ("Signing in…" if center.signing_in else "Sign in"))
+	go.set_meta("center_go", true)
+	go.disabled = center.signing_in
+	go.pressed.connect(func() -> void:
+		sound.cue("beep")
+		if center.signed_in:
+			center.open()
+		else:
+			center.sign_in())
+	_card.add_child(go)
+	var back := _big_button("Back", true)
+	back.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_home())
+	_card.add_child(back)
 
 
 func _workshop_button() -> Button:

@@ -19,7 +19,7 @@ When reporting a problem, it helps to include:
 - iPhone or iPad running iOS 17 or later
 - Played in portrait
 - No internet connection, account or sign-in needed to play. Buying or
-  restoring the full game needs a connection to the App Store.
+  restoring the full game, and Game Center, need a connection.
 
 ## Playing the game
 
@@ -67,7 +67,8 @@ contracts you can afford, and when you have nothing to stake there are none.
 Each day brings one rock, rig and twist, the same for everyone, flown with
 every device and no workshop parts. You get one try a day; the ore banks as
 usual, and flying on days in a row builds a streak. A new rock arrives at
-midnight, your local time. The daily rock is part of the full game.
+midnight UTC, the same moment everywhere; the daily rock's card counts down
+to it. The daily rock is part of the full game.
 
 **Is there a guide in the game?**
 Yes: tap **?** on the home screen. Your drops are guided until you first lift
@@ -79,11 +80,39 @@ under your finger, a slower game, left-handed controls, steady routes, less
 motion, high contrast and larger text. What each one does is under **?** on
 the home screen.
 
+## Game Center
+
+**Do I need Game Center?**
+No. It's optional and the game plays the same without it. With it, your
+scores go on two leaderboards and you earn achievements.
+
+**How do I sign in, and where are the leaderboards?**
+Tap the trophy on the home screen. If you've turned a sign-in down before,
+turn Game Center on in your device's **Settings** app, then open DrillBot
+again.
+
+**What are the leaderboards?**
+The **daily rock** board is new every day and ranks the ore banked on that
+day's one try. The **best haul** board ranks the most ore banked in a single
+drop, on any rock. Guided drops don't count for it.
+
+**My score isn't there.**
+Scores from drops flown offline are sent the next time the game is open with
+a connection. A daily rock score counts only on its own day: it's dropped if
+it can't be sent, or the drop isn't finished, before midnight UTC. Check too
+that your device's date and time are set automatically. The game replays
+every run before sending its score, so an altered one isn't sent.
+
+**Can I try the daily rock again on another device?**
+You can play it there, but your first score of the day is the one that
+counts.
+
 ## Progress and your data
 
 **Where is my progress saved?**
-On your device only. DrillBot doesn't use accounts, Game Center or iCloud
-syncing, so progress doesn't move between your devices. It is included in
+On your device only. DrillBot doesn't use iCloud syncing, so progress doesn't
+move between your devices (Game Center keeps only your scores and
+achievements). It is included in
 your device's iCloud or computer backup and comes back when you restore one.
 
 **If I delete the app, will I lose my progress?**

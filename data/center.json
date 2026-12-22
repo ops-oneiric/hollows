@@ -1,0 +1,16 @@
+{
+  "daily": "com.helix.drillbot.daily",
+  "best": "com.helix.drillbot.best",
+  "achievements": [
+    { "id": "com.helix.drillbot.first_liftoff", "need": "lift", "points": 40, "name": "Off the Rock", "before": "Lift off with your hold.", "after": "You lifted off with your hold." },
+    { "id": "com.helix.drillbot.first_core", "need": "core", "points": 60, "name": "Cored", "before": "Clear a rock's core nest.", "after": "You cleared a core nest." },
+    { "id": "com.helix.drillbot.matriarch", "need": "kill", "kind": "matriarch", "points": 100, "name": "Family Trouble", "before": "Beat the matriarch in an Iron or Hive core.", "after": "You beat the matriarch." },
+    { "id": "com.helix.drillbot.rime_queen", "need": "kill", "kind": "rime_queen", "points": 100, "name": "The Big Thaw", "before": "Beat the rime queen in an Ice core.", "after": "You beat the rime queen." },
+    { "id": "com.helix.drillbot.bore_worm", "need": "kill", "kind": "bore_worm", "points": 100, "name": "Bored Stiff", "before": "Beat the bore worm in a Hollow core.", "after": "You beat the bore worm." },
+    { "id": "com.helix.drillbot.cinder_mother", "need": "kill", "kind": "cinder_mother", "points": 100, "name": "Fire Drill", "before": "Beat the cinder mother in a Lava core.", "after": "You beat the cinder mother." },
+    { "id": "com.helix.drillbot.undertow", "need": "kill", "kind": "undertow", "points": 100, "name": "Turning the Tide", "before": "Beat the undertow in a Tide core.", "after": "You beat the undertow." },
+    { "id": "com.helix.drillbot.hazard_five", "need": "hazard", "count": 5, "points": 100, "name": "Hazard Pay", "before": "Lift off at hazard 5.", "after": "You lifted off at hazard 5." },
+    { "id": "com.helix.drillbot.big_haul", "need": "ore", "count": 250, "points": 100, "name": "Heavy Lifting", "before": "Bank 250 ore in one drop.", "after": "You banked 250 ore in one drop." },
+    { "id": "com.helix.drillbot.daily_week", "need": "streak", "count": 7, "points": 100, "name": "Seven Straight", "before": "Fly the daily rock seven days in a row.", "after": "You flew the daily rock seven days in a row." }
+  ]
+}

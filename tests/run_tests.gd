@@ -3,6 +3,10 @@ extends SceneTree
 ##
 ##   godot --headless --path . --script res://tests/run_tests.gd
 ##   godot --headless --path . --script res://tests/run_tests.gd -- --full
+##   godot --headless --path . --script res://tests/run_tests.gd -- --part 1/3
+##
+## `--part 1/3` runs every third test from the first, so three processes
+## (1/3, 2/3, 3/3) together run them all, side by side.
 ##
 ## Exits with status 1 if any test fails. `--full` checks every recorded run
 ## in tests/golden.txt instead of the first few.
@@ -19,6 +23,8 @@ const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
 const Contracts = preload("res://sim/contracts.gd")
 const Voice = preload("res://game/voice.gd")
+const Center = preload("res://game/center.gd")
+const FakeApple = preload("res://tests/fake_apple.gd")
 
 const W := C.W
 const TPS := C.TPS
@@ -33,12 +39,17 @@ func _init() -> void:
 	_full = args.has("--full")
 	# `--only tide` runs just the tests with "tide" in their names.
 	var only := args[args.find("--only") + 1] if args.find("--only") >= 0 and args.find("--only") + 1 < args.size() else ""
+	var part := (args[args.find("--part") + 1] if args.find("--part") >= 0 else "1/1").split("/")
 	Content.ensure()
 	var failed := 0
 	var count := 0
+	var seen := -1
 	for method in get_method_list():
 		var name: String = method.name
 		if not name.begins_with("test_") or (only != "" and not name.contains(only)):
+			continue
+		seen += 1
+		if seen % int(part[1]) != int(part[0]) - 1:
 			continue
 		count += 1
 		_failures.clear()
@@ -2143,3 +2154,154 @@ func test_smart_bot_runs_replay_exactly() -> void:
 	eq(a.state_hash(), b.state_hash(), "same seed, same smart run")
 	var again: World = World.replay(a.config(), a.history)
 	eq(again.state_hash(), a.state_hash(), "and its log replays to the same end")
+
+
+# ------------------------------------------------------------- game center
+
+## Plays every waiting run again, as the frames of the game would.
+func _settle(center: Center) -> void:
+	center.check()
+	while center._task >= 0:
+		OS.delay_msec(5)
+		center._process(0.0)
+
+
+## Today's daily rock, left alone until its window closes, or lifted off.
+func _daily_run(day: String, lift: bool) -> World:
+	var d := Progress.daily_for(day)
+	var w := World.new(int(d.seed), String(d.asteroid), String(d.rig), Progress.daily_loadout(), {"hazard": d.hazard, "mods": d.mods})
+	w.emit = false
+	if lift:
+		w.apply({"k": "liftoff"})
+	while w.phase == "play":
+		w.tick_once()
+	return w
+
+
+func test_center_data_fits_app_store_connect() -> void:
+	var d := Center.data()
+	var ids := [d.daily, d.best]
+	var points := 0
+	var killed: Array[String] = []
+	for a: Dictionary in d.achievements:
+		ok(not ids.has(a.id) and String(a.id).begins_with("com.helix.drillbot."), "%s: one id each" % a.id)
+		ids.append(a.id)
+		ok(int(a.points) >= 1 and int(a.points) <= 100, "%s: 1 to 100 points" % a.id)
+		points += int(a.points)
+		ok(String(a.name) != "" and String(a.before) != "" and String(a.after) != "", "%s: has its texts" % a.id)
+		if String(a.need) == "kill":
+			killed.append(String(a.kind))
+	ok(points <= 1000, "no more than 1000 points in all (%d)" % points)
+	for def in Content.enemies:
+		if def.boss:
+			ok(killed.has(def.id), "beating the %s is an achievement" % def.id)
+
+
+func test_center_reads_a_run_by_playing_it_again() -> void:
+	var w := Bots.play_bot(4, "comb")
+	var rec: Dictionary = JSON.parse_string(JSON.stringify(RunLog.finished(w)))
+	var facts := Center.judge(rec, "")
+	eq([facts.get("score"), facts.get("daily")], [w.banked, false], "the score is the replay's own")
+	eq(facts.earned.has("com.helix.drillbot.first_liftoff"), w.result == "lifted", "and so are the achievements")
+	var richer := rec.duplicate(true)
+	richer.banked = w.banked + 100
+	eq(Center.judge(richer, ""), {}, "a record that claims more ore is thrown out")
+	var shorter := rec.duplicate(true)
+	shorter.log = shorter.log.slice(0, shorter.log.size() / 2)
+	eq(Center.judge(shorter, ""), {}, "and so is one with moves missing")
+	eq(Center.judge({}, ""), {}, "and an unreadable one")
+	# The daily counts only as the daily.
+	var day := "2026-12-20"
+	var dw := _daily_run(day, false)
+	var daily: Dictionary = JSON.parse_string(JSON.stringify(RunLog.finished(dw)))
+	ok(Center.judge(daily, day).daily, "the day's rock with the day's kit is a daily score")
+	ok(not Center.judge(daily, "2026-12-21").daily, "but not on another day")
+	ok(not Center.judge(rec, day).daily, "and no other rock is")
+
+
+func test_center_book_survives_a_save() -> void:
+	var book := {"check": [{"file": "2026-12-20_10-00-00_seed5.json", "day": "2026-12-20"}], "best": 88,
+		"daily": {"day": "2026-12-20", "score": 31}, "earned": ["com.helix.drillbot.big_haul"]}
+	eq(Center.read_book(JSON.parse_string(JSON.stringify(book))), book, "what waits is kept")
+	eq(Center.read_book(null), Center.fresh_book(), "an older save has nothing waiting")
+	eq(Center.read_book({"check": [{"file": "../../save.json"}, {"file": "x.txt"}, 4], "best": -5,
+		"daily": {"day": "soon", "score": 9}, "earned": ["made_up"]}), Center.fresh_book(), "junk is dropped")
+
+
+func test_center_sends_what_waited() -> void:
+	var dir := "user://test_center"
+	var old_root := Storage._root
+	Storage._root = dir
+	DirAccess.make_dir_recursive_absolute(Storage.runs_dir())
+	for name in RunLog.list():
+		DirAccess.remove_absolute(Storage.runs_dir().path_join(name))
+	var ids := Center.data()
+	var today := Progress.today()
+	var center := Center.new()
+	var apple := FakeApple.new()
+	center.apple = apple
+	apple.others[ids.daily] = [500, 400]
+	var w := Bots.play_bot(4, "comb")
+	center.add_run(RunLog.save(RunLog.finished(w)), "")
+	var dw := _daily_run(today, true)
+	var rec := RunLog.finished(dw)
+	rec.ended = "2026-12-20T10:00:01"
+	center.add_run(RunLog.save(rec), today)
+	center.add_streak(7)
+	_settle(center)
+	eq(apple.sent, [], "signed out, nothing is sent")
+	eq([int(center.book.best), center.book.daily], [maxi(w.banked, dw.banked), {"day": today, "score": dw.banked}], "but the checked scores wait")
+	ok(center.book.earned.has("com.helix.drillbot.daily_week"), "and a streak needs no run to show for it")
+	eq(center.daily_line(), "", "nor is anything said about a leaderboard")
+	# Signing in with no connection, then with one.
+	apple.offline = true
+	center.sign_in()
+	eq(apple.sent, [], "offline, nothing goes")
+	ok(not center.book.daily.is_empty() and center.daily_line().begins_with("Not sent yet"), "the daily score waits, and says so")
+	apple.offline = false
+	center.send()
+	eq(int(apple.scores.get(ids.best, -1)), int(center.book.best), "back online, the best haul goes")
+	eq(int(apple.scores.get(ids.daily, -1)), dw.banked, "and the daily")
+	eq(apple.has.size(), center.book.earned.size(), "and every achievement")
+	ok(center.book.daily.is_empty(), "the daily is done with")
+	eq(center.daily_line(), "Rank 3 of 3 today", "and has its place")
+	var count := apple.sent.size()
+	center.send()
+	eq(apple.sent.size(), count, "nothing is sent twice")
+	# One try, one score: a second device's or a reinstalled game's is not sent.
+	center.book.daily = {"day": today, "score": 999}
+	center.send()
+	eq([int(apple.scores[ids.daily]), center.book.daily], [dw.banked, {}], "a score already on today's board stands")
+	center.free()
+
+	# The board turned over, or the phone's date is wrong.
+	var late := Center.new()
+	var board := FakeApple.new()
+	late.apple = board
+	late.book.daily = {"day": Progress.day_before(today), "score": 60}
+	late.sign_in()
+	ok(late.book.daily.is_empty() and not board.scores.has(ids.daily), "yesterday's score is not put on today's board")
+	late.book.daily = {"day": today, "score": 60}
+	board.board_day = Progress.day_before(today)
+	late.send()
+	ok(not late.book.daily.is_empty() and not board.scores.has(ids.daily), "nor is one from a phone whose date is ahead of the board's")
+	late.free()
+
+	# Turned down.
+	var out := Center.new()
+	var no := FakeApple.new()
+	no.lets_in = false
+	out.apple = no
+	out.sign_in()
+	ok(not out.signed_in and not out.signing_in and out.note != "", "a declined sign-in says how to turn it on")
+	no.lets_in = true
+	out.sign_in()
+	ok(out.signed_in and out.note == "", "and can be tried again")
+	out.free()
+	for name in RunLog.list():
+		DirAccess.remove_absolute(Storage.runs_dir().path_join(name))
+	Storage._root = old_root
+
+
+func test_the_daily_day_is_utc() -> void:
+	eq(Progress.today(), Time.get_datetime_string_from_unix_time(int(Time.get_unix_time_from_system())).left(10), "today is the UTC date")

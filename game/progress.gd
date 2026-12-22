@@ -130,9 +130,10 @@ static func _is_day(day: String) -> bool:
 	return re.search(day) != null
 
 
-## Today's date on this phone, as YYYY-MM-DD.
+## Today's date in UTC, as YYYY-MM-DD: the daily rock and its leaderboard
+## turn over at the same moment for everyone.
 static func today() -> String:
-	return Time.get_date_string_from_system(false)
+	return Time.get_date_string_from_system(true)
 
 
 ## Days since 1970-01-01 for a YYYY-MM-DD date.

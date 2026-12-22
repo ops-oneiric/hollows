@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds DrillBot for the App Store and, with "upload", sends it to App Store
 # Connect for TestFlight. Run on the Mac, from the project folder, with your
-# Team ID in export_presets.cfg and the StoreKit library built
-# (tools/build_storekit.sh):
+# Team ID in export_presets.cfg and the Apple libraries built
+# (tools/build_apple.sh):
 #
 #   tools/testflight.sh archive    # archive only, signed for development
 #   tools/testflight.sh            # archive and export an .ipa, no upload
@@ -22,8 +22,9 @@ MODE=${1:-export}
 BUILD=$(git rev-list --count HEAD)
 OUT=build/ios
 
-if [ ! -d addons/GodotApplePluginsStoreKit/bin/GodotApplePluginsStoreKit.xcframework ]; then
-	echo "The StoreKit library is missing: run tools/build_storekit.sh first." >&2
+if [ ! -d addons/GodotApplePluginsStoreKit/bin/GodotApplePluginsStoreKit.xcframework ] ||
+	[ ! -d addons/GodotApplePluginsGameCenter/bin/GodotApplePluginsGameCenter.xcframework ]; then
+	echo "The StoreKit or Game Center library is missing: run tools/build_apple.sh first." >&2
 	exit 1
 fi
 if grep -q 'app_store_team_id="0000000000"' export_presets.cfg; then

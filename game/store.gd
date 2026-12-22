@@ -2,7 +2,7 @@ extends Node
 ## The App Store: one non-consumable purchase, the full game.
 ##
 ## On iPhone this talks to StoreKit 2 through the GodotApplePlugins StoreKit
-## extension (built into addons/ on a Mac by tools/build_storekit.sh; not
+## extension (built into addons/ on a Mac by tools/build_apple.sh; not
 ## kept in the repository). Where that extension is missing (Linux, the tests,
 ## the tests) the store is "simulated": a purchase succeeds at once, so every
 ## screen can still be walked through. A release build without StoreKit sells
