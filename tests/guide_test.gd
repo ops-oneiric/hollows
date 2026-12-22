@@ -116,12 +116,12 @@ func _until_a_lift_off() -> void:
 	ok(_game.world.gentle and _game.voice.step >= 0, "and so is one resumed from a save")
 	_game.paused = false
 	# Something to choose from: the list comes back, the lessons stay on Iron.
-	_game.meta.asteroids.append("hollow")
+	Progress.own_full_game(_game.meta)
 	_game._show_drop()
 	ok(_game._overlay_kind == "drop", "with a second rock open the player picks")
 	_game.new_run(5, "hollow")
 	ok(_game.voice.step < 0, "and other rocks are not guided")
-	_game.meta.asteroids.erase("hollow")
+	Progress.disown_full_game(_game.meta)
 	_game._show_drop()
 	await _end("lifted")
 	ok(not Progress.learning(_game.meta) and _game.meta.asteroids.has("ice"), "lifting off ends them and opens Ice")

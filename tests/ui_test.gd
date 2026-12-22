@@ -10,6 +10,7 @@ const C = preload("res://sim/consts.gd")
 const FakeApple = preload("res://tests/fake_apple.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
+const World = preload("res://sim/world.gd")
 const Content = preload("res://sim/content.gd")
 const Widgets = preload("res://game/widgets.gd")
 
@@ -220,6 +221,40 @@ func _planned() -> int:
 		if v > 0:
 			n += 1
 	return n
+
+
+static func _kinds(offers: Array) -> Array:
+	return offers.map(func(o: Dictionary) -> String: return String(o.asteroid))
+
+
+## The rock must be drawn where the bots, ore and fingers are after the board
+## changes size: the picture may not differ from one drawn afresh.
+func _check_resize() -> void:
+	# On a plain sheet over the whole screen, so nothing behind it moves.
+	var sheet := CanvasLayer.new()
+	sheet.layer = 100
+	root.add_child(sheet)
+	var plain := ColorRect.new()
+	plain.color = Color.BLACK
+	plain.size = Vector2(2000, 2000)
+	sheet.add_child(plain)
+	var b: Control = load("res://game/board.gd").new()
+	b.position = Vector2(0, 100)
+	b.size = Vector2(390, 600)
+	b.calm = true
+	b.world = World.new(7, "iron", "prospector", {}, {})
+	sheet.add_child(b)
+	await _frames(6)
+	b.size = Vector2(390, 560)
+	await _frames(6)
+	b.still = true
+	await _frames(2)
+	var got := root.get_texture().get_image().get_region(Rect2i(0, 100, 390, 560))
+	b._terrain_view.queue_redraw()
+	await _frames(3)
+	var want := root.get_texture().get_image().get_region(Rect2i(0, 100, 390, 560))
+	ok(got.get_data() == want.get_data(), "the rock stays in line with everything on it when the board changes size")
+	sheet.free()
 
 
 func _run() -> void:
@@ -813,6 +848,7 @@ func _run() -> void:
 		await _press(daily_b)
 	ok(_find(_game._card, "Drop on it") == null, "and the card offers no second try")
 	await _press(_find(_game._card, "Back"))
+	await _check_resize()
 
 	print("hazard")
 	_game.meta.hazard = 3
@@ -829,6 +865,34 @@ func _run() -> void:
 	ok(_game._overlay_kind == "unlock" and int(_game.meta.level) == level_was, "the hazard 3 chip opens the unlock card and keeps the level")
 	await _press(_find(_game._card, "Back"))
 	ok(_game._overlay_kind == "drop", "Back returns to the drop")
+	# The test lock holds against what the App Store account owns, and the
+	# rocks and rigs bought with ore are shut with it.
+	var rocks_were: Array = _game.meta.asteroids.duplicate()
+	var rigs_were: Array = _game.meta.rigs.duplicate()
+	_game.meta.asteroids = ["iron", "ice", "lava"]
+	_game.meta.rigs = ["prospector", "mole"]
+	_game.meta.test_closed = true
+	_game.store.unlocked.emit(false)
+	ok(not Progress.full_game(_game.meta), "locked for testing, the App Store does not open the game by itself")
+	_game._show_drop()
+	await _frames(3)
+	ok(_kinds(_game._dropping) == ["iron", "ice"] and _find_meta(_game._card, "rig", "mole") == null, "locked, only the free rocks and rig are offered")
+	var seed_was := int(_game._dropping[0].seed)
+	await _press(_find(_game._card, "More rocks in the full game"))
+	await _press(_find_meta(_game._card, "buy_full", true))
+	ok(Progress.full_game(_game.meta) and not _game.meta.has("test_closed"), "buying it opens the game")
+	await _press(_find(_game._card, "Back"))
+	ok(_kinds(_game._dropping) == ["iron", "ice", "lava", "hollow"] and int(_game._dropping[0].seed) == seed_was,
+		"back on the drop card its rocks are there at once, the others unchanged")
+	Progress.disown_full_game(_game.meta)
+	_game._show_drop()
+	await _frames(2)
+	_game.store.unlocked.emit(false)
+	await _frames(2)
+	ok(_kinds(_game._dropping).size() == 4 and _find(_game._card, "More rocks in the full game") == null,
+		"a purchase approved elsewhere opens them on the card that is showing")
+	_game.meta.asteroids = rocks_were
+	_game.meta.rigs = rigs_were
 	_game.meta.full = true
 	_game._show_drop()
 	await _frames(3)

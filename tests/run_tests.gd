@@ -21,6 +21,8 @@ const Gate1 = preload("res://tools/gate1.gd")
 const RunLog = preload("res://game/runlog.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
+const Store = preload("res://game/store.gd")
+const FakeStore = preload("res://tests/fake_store.gd")
 const Contracts = preload("res://sim/contracts.gd")
 const Voice = preload("res://game/voice.gd")
 const Center = preload("res://game/center.gd")
@@ -1545,6 +1547,105 @@ func test_hollow_comes_with_the_full_game_and_the_other_rocks_cost_ore() -> void
 	ok(old.asteroids.has("hollow"), "a save that owned the full game before it came with a rock gets the rock")
 	Progress.disown_full_game(old)
 	ok(not Progress.full_game(old) and not old.asteroids.has("hollow"), "the test switch takes both back")
+
+
+func test_the_full_game_shuts_and_opens_again() -> void:
+	var m := Progress.read({"full": true, "ore": 50, "asteroids": ["iron", "ice", "lava"], "rigs": ["prospector", "mole"],
+		"feats": ["mole"], "rig": "mole", "hazard": 5, "level": 4})
+	ok(Progress.can_fly_rock(m, "lava") and Progress.can_fly_rock(m, "hollow") and Progress.can_fly_rig(m, "mole"), "owned, all of it flies")
+	Progress.disown_full_game(m)
+	ok(not Progress.can_fly_rock(m, "lava") and not Progress.can_fly_rock(m, "hollow"), "shut, its rocks do not, even one bought with ore")
+	ok(Progress.can_fly_rock(m, "iron") and Progress.can_fly_rock(m, "ice"), "Iron and Ice are free")
+	ok(not Progress.can_fly_rig(m, "mole") and Progress.rig_lock(m, "mole") == "Full game", "nor do its rigs")
+	ok(m.rig == "prospector" and int(m.level) == 2, "the picks fall back to free ones")
+	eq(Progress.price(m, "asteroid/lava"), 0, "nothing is sold twice")
+	m = Progress.read(JSON.parse_string(JSON.stringify(m)))
+	Progress.own_full_game(m)
+	ok(Progress.can_fly_rock(m, "lava") and Progress.can_fly_rock(m, "hollow") and Progress.can_fly_rig(m, "mole") and int(m.ore) == 50,
+		"owned again, everything is back")
+	# Both test switches, in either order.
+	Progress.test_unlock(m)
+	Progress.disown_full_game(m)
+	Progress.test_lock(m)
+	ok(not Progress.full_game(m), "the full game locked while everything is open stays locked")
+	Progress.test_unlock(m)
+	Progress.own_full_game(m)
+	Progress.test_lock(m)
+	ok(Progress.full_game(m) and Progress.can_fly_rock(m, "hollow"), "and one bought meanwhile stays owned")
+
+
+func test_a_purchase_always_arrives() -> void:
+	var store := Store.new()
+	var kit := FakeStore.new()
+	store._kit = kit
+	store.mode = "storekit"
+	var heard: Array = []
+	store.unlocked.connect(func(asked: bool) -> void: heard.append(asked))
+	store.said.connect(func(text: String, good: bool) -> void: heard.append([text, good]))
+	var hear := func() -> Array:
+		var out := heard.duplicate()
+		heard.clear()
+		return out
+
+	store.buy()
+	ok(kit.bought == 0, "nothing can be bought before Apple has the product")
+	hear.call()
+	store._product = RefCounted.new()
+	store.buy()
+	store.buy()
+	ok(kit.bought == 1 and store.busy, "two taps make one purchase")
+	var t := FakeStore.Transaction.new()
+	t.on_finish = func() -> void: heard.append("finished")
+	store._on_purchase(t, 0, "")
+	eq(hear.call(), [true, "finished", ["Full game unlocked. Thank you!", true]], "a purchase opens the game, and only then is Apple told")
+	ok(not store.busy, "and the button works again")
+
+	for status in [1, 2, 3, 4, 5, 6]:
+		store._on_purchase(null, status, "")
+		ok(not hear.call().has(true) and not store.busy, "answer %d opens nothing and frees the button" % status)
+
+	# Interrupted, approved later, or bought on another device.
+	t = FakeStore.Transaction.new()
+	store._on_transaction(t)
+	ok(hear.call() == [false] and t.finished == 1, "one that arrives late opens the game")
+	store.check()
+	store._on_entitlements([FakeStore.Transaction.new()])
+	eq(hear.call(), [false], "so does one found at start-up")
+	store.check()
+	store._on_entitlements([])
+	eq(hear.call(), [], "an empty answer takes nothing away")
+	t = FakeStore.Transaction.new()
+	t.productID = "something.else"
+	store._on_transaction(t)
+	eq(hear.call(), [], "another product opens nothing")
+
+	# Restore.
+	store.restore()
+	store._on_restore(0, "")
+	store._on_entitlements([FakeStore.Transaction.new()])
+	eq(hear.call(), [true, ["Full game restored.", true]], "a restore opens the game")
+	store._on_restore(0, "")
+	store._on_entitlements([])
+	eq(hear.call(), [["No full-game purchase on this Apple Account.", false]], "or says there is nothing")
+	store._on_restore(2, "No connection")
+	store._on_entitlements([FakeStore.Transaction.new()])
+	eq(hear.call(), [true, ["Full game restored.", true]], "offline, a purchase the phone knows of still counts")
+	store._on_restore(2, "No connection")
+	store._on_entitlements([])
+	eq(hear.call(), [["No connection", false]], "and otherwise the trouble is shown")
+	store.check()
+	store._on_restore(0, "")
+	store._on_entitlements([])
+	eq(hear.call(), [], "an older check does not answer for the restore")
+	store._on_entitlements([FakeStore.Transaction.new()])
+	eq(hear.call(), [true, ["Full game restored.", true]], "its own does")
+
+	# A refunded purchase opens nothing.
+	t = FakeStore.Transaction.new()
+	t.revocationDate = 1000.0
+	store._on_transaction(t)
+	ok(hear.call() == [] and t.finished == 1, "a refunded purchase opens nothing")
+	store.free()
 
 
 func test_rigs_open_with_a_feat_then_ore() -> void:

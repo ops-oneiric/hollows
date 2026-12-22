@@ -98,6 +98,9 @@ static func read(raw: Variant) -> Dictionary:
 	m.full = bool(raw.get("full", false))
 	if m.full:
 		own_full_game(m)  # Saves from before the full game came with a rock.
+	_settle(m)
+	if bool(raw.get("test_closed", false)):
+		m.test_closed = true
 	if raw.get("test_backup") is Dictionary and not raw.test_backup.has("test_backup"):
 		var b := read(raw.test_backup)
 		m.test_backup = {}
@@ -387,14 +390,14 @@ static func rig_unlock(id: String) -> Dictionary:
 	return data().get("rigs", {}).get(id, {})
 
 
-## Why a rig cannot be bought yet, or "" if it can (or is owned): the full
-## game, then its feat.
+## Why a rig cannot be bought or flown yet, or "" if it can: the full game,
+## then its feat.
 static func rig_lock(m: Dictionary, id: String) -> String:
-	if m.rigs.has(id):
+	if rig_unlock(id).is_empty():
 		return ""
 	if not full_game(m):
 		return "Full game"
-	if not m.feats.has(id):
+	if not m.rigs.has(id) and not m.feats.has(id):
 		return "Feat first"
 	return ""
 
@@ -431,6 +434,8 @@ static func full_game_rocks() -> Array[String]:
 ## that are new to the player.
 static func own_full_game(m: Dictionary) -> Array[String]:
 	m.full = true
+	if test_unlocked(m):
+		own_full_game(m.test_backup)
 	var given: Array[String] = []
 	for id in full_game_rocks():
 		if not m.asteroids.has(id):
@@ -439,11 +444,43 @@ static func own_full_game(m: Dictionary) -> Array[String]:
 	return given
 
 
-## Debug builds only: takes the full game back, with the rocks it gave.
+## Debug builds only: takes the full game back, with the rocks it gave. What
+## was bought with ore stays the player's, shut until the full game is owned
+## again.
 static func disown_full_game(m: Dictionary) -> void:
 	m.full = false
 	for id in full_game_rocks():
 		m.asteroids.erase(id)
+	if test_unlocked(m):
+		m.test_backup.full = false
+		for id in full_game_rocks():
+			m.test_backup.asteroids.erase(id)
+	_settle(m)
+
+
+## Whether a rock can be flown: opened, and, for one that is part of the full
+## game, with the full game owned.
+static func can_fly_rock(m: Dictionary, id: String) -> bool:
+	return m.asteroids.has(id) and (full_game(m) or not data().get("asteroids", {}).has(id))
+
+
+## The same for a rig.
+static func can_fly_rig(m: Dictionary, id: String) -> bool:
+	return m.rigs.has(id) and (full_game(m) or rig_unlock(id).is_empty())
+
+
+## The rigs that can be flown, in the order they were opened.
+static func open_rigs(m: Dictionary) -> Array:
+	return m.rigs.filter(func(id: String) -> bool: return can_fly_rig(m, id))
+
+
+## Moves a rig or hazard level picked for the next drop back to an open one.
+static func _settle(m: Dictionary) -> void:
+	if not can_fly_rig(m, String(m.rig)):
+		m.rig = "prospector"
+	m.level = clampi(int(m.level), 1, int(m.hazard))
+	while int(m.level) > 1 and level_lock(m, int(m.level)) != "":
+		m.level = int(m.level) - 1
 
 
 ## Price of a purchase key: "device/<id>", "workshop/<id>" or "asteroid/<id>".
@@ -532,9 +569,7 @@ static func test_lock(m: Dictionary) -> void:
 	for k: String in TEST_KEYS:
 		m[k] = b[k]
 	m.erase("test_backup")
-	m.level = clampi(int(m.level), 1, int(m.hazard))
-	if not m.rigs.has(m.rig):
-		m.rig = "prospector"
+	_settle(m)
 
 
 ## Whether the player owns the full game: hazards 3 to 5, the Hollow rock at

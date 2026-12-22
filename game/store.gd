@@ -4,7 +4,7 @@ extends Node
 ## On iPhone this talks to StoreKit 2 through the GodotApplePlugins StoreKit
 ## extension (built into addons/ on a Mac by tools/build_apple.sh; not
 ## kept in the repository). Where that extension is missing (Linux, the tests,
-## the tests) the store is "simulated": a purchase succeeds at once, so every
+## the editor) the store is "simulated": a purchase succeeds at once, so every
 ## screen can still be walked through. A release build without StoreKit sells
 ## nothing.
 
@@ -13,9 +13,10 @@ const UNLOCK_ID := "com.helix.drillbot.unlock"
 ## Shown until StoreKit says otherwise.
 const FALLBACK_PRICE := "$4.99"
 
-## The full game is owned (a purchase, a restore, or an entitlement found at
-## start-up).
-signal unlocked
+## The full game is owned. `asked` is true when the player just bought or
+## restored it, false when the App Store says so by itself (at start-up, from
+## another device, Ask to Buy).
+signal unlocked(asked: bool)
 ## Something to tell the player: a cancelled, pending or failed purchase, or
 ## the outcome of a restore. `ok` is false for a failure.
 signal said(text: String, ok: bool)
@@ -38,8 +39,12 @@ var _product: Object = null
 var _answer := ""
 ## A product request is out.
 var _asking := false
-## A restore is waiting on the entitlement check to say how it went.
+## A restore is waiting on the entitlement check to say how it went, and what
+## Apple said if it could not finish.
 var _restore_pending := false
+var _restore_trouble := ""
+## Entitlement checks not answered yet.
+var _checks := 0
 
 
 func _ready() -> void:
@@ -52,7 +57,7 @@ func _ready() -> void:
 		_kit.connect("current_entitlements_fetch_completed", _on_entitlements)
 		_kit.connect("restore_completed", _on_restore)
 		_kit.call("start")
-		_kit.call("fetch_current_entitlements")
+		check()
 		refresh()
 	elif not OS.has_feature("template_release"):
 		mode = "simulated"
@@ -67,6 +72,16 @@ func refresh() -> void:
 	_asking = true
 	_log("requesting product %s" % UNLOCK_ID)
 	_kit.call("request_products", PackedStringArray([UNLOCK_ID]))
+
+
+## Asks which purchases this Apple Account owns. Done at start-up, on coming
+## back to the app and on opening the unlock card, so nobody is asked to pay
+## for what they have.
+func check() -> void:
+	if mode != "storekit":
+		return
+	_checks += 1
+	_kit.call("fetch_current_entitlements")
 
 
 ## Debug builds keep a log of what the App Store says, in the app's data
@@ -95,7 +110,7 @@ func buy() -> void:
 			refresh()
 		return
 	if mode == "simulated":
-		unlocked.emit()
+		unlocked.emit(true)
 		said.emit("Full game unlocked (simulated store).", true)
 		return
 	busy = true
@@ -174,7 +189,8 @@ func _on_purchase(t: Object, status: int, message: String) -> void:
 	busy = false
 	changed.emit()
 	if status == 0 and _is_unlock(t):
-		unlocked.emit()
+		# The game saves the unlock before Apple is told it was delivered.
+		unlocked.emit(true)
 		t.call("finish")
 		said.emit("Full game unlocked. Thank you!", true)
 		return
@@ -191,7 +207,7 @@ func _on_purchase(t: Object, status: int, message: String) -> void:
 ## and ones left unfinished last time.
 func _on_transaction(t: Object) -> void:
 	if _is_unlock(t):
-		unlocked.emit()
+		unlocked.emit(false)
 	if t != null:
 		t.call("finish")
 
@@ -202,12 +218,15 @@ func _on_entitlements(entitlements: Array) -> void:
 	for t: Object in entitlements:
 		if _is_unlock(t):
 			owned = true
+	_checks = maxi(0, _checks - 1)
 	if owned:
-		unlocked.emit()
-	if _restore_pending:
+		unlocked.emit(_restore_pending)
+	if _restore_pending and (owned or _checks == 0):
 		_restore_pending = false
 		if owned:
 			said.emit("Full game restored.", true)
+		elif _restore_trouble != "":
+			said.emit(_restore_trouble, false)
 		else:
 			said.emit("No full-game purchase on this Apple Account.", false)
 
@@ -216,9 +235,10 @@ func _on_restore(status: int, message: String) -> void:
 	_log("restore answer: status %d, %s" % [status, message])
 	busy = false
 	changed.emit()
+	# A finished sync refreshes the entitlements, which unlock if owned. Even
+	# with no connection the phone may already know of the purchase.
+	_restore_trouble = ""
 	if status != 0:
-		said.emit(message if message != "" else "Restore did not finish.", false)
-		return
-	# A finished sync refreshes the entitlements, which unlock if owned.
+		_restore_trouble = message if message != "" else "Restore did not finish."
 	_restore_pending = true
-	_kit.call("fetch_current_entitlements")
+	check()

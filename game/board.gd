@@ -200,6 +200,9 @@ func _layout() -> void:
 		_band_hi[b] = mini(H - 1, floori((_band_y[b + 1] - 1 - origin.y) / tile_px) + BAND_SPILL)
 	_keys = PackedByteArray()
 	_gfx_seen = -1
+	# The bands' places and sizes are kept from the last draw, so without this
+	# the new picture is stretched over the old places.
+	_terrain_view.queue_redraw()
 
 
 ## Tile coordinates (fractional) under a point on the board.

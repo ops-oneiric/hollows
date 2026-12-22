@@ -202,13 +202,13 @@ func _ready() -> void:
 
 	sound = Sound.new()
 	add_child(sound)
-	add_child(store)
 	store.unlocked.connect(_on_unlocked)
 	store.said.connect(func(text: String, good: bool) -> void:
 		_store_note = text
 		_store_note_ok = good
 		_refresh_store_card())
 	store.changed.connect(_refresh_store_card)
+	add_child(store)
 	center.changed.connect(_on_center)
 	center.book_changed.connect(_save)
 	add_child(center)
@@ -231,6 +231,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		# Back from the Settings app, or back online.
 		center.check()
+		if not Progress.full_game(meta):
+			store.check()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		# A phone call must not end the run.
 		_save()
@@ -248,7 +250,7 @@ func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary 
 	var guided := _guide_again or _only_guided() or _still_learning(asteroid, int(terms.get("hazard", 1)))
 	_guide_again = false
 	_daily = ""
-	var rig := String(meta.rig) if meta.rigs.has(meta.rig) and not guided else "prospector"
+	var rig := String(meta.rig) if Progress.can_fly_rig(meta, String(meta.rig)) and not guided else "prospector"
 	if guided:
 		terms = {"gentle": true}
 	world = World.new(randi() if seed_value < 0 else seed_value, asteroid, rig, Progress.loadout(meta), terms)
@@ -277,7 +279,7 @@ const DROP_TYPES: Array[String] = ["iron", "ice", "lava", "hollow", "tide", "hiv
 func drop_types() -> Array[String]:
 	var out: Array[String] = []
 	for id in DROP_TYPES:
-		if meta.asteroids.has(id):
+		if Progress.can_fly_rock(meta, id):
 			out.append(id)
 	if out.is_empty():
 		out.append("iron")
@@ -286,10 +288,15 @@ func drop_types() -> Array[String]:
 
 ## One rock of each type the player has opened, each with its own seed and
 ## two modifiers it would carry at a hazard level that has them. Fresh every
-## time the drop opens; switching hazard or rig keeps them.
-func drop_offers() -> Array[Dictionary]:
+## time the drop opens; switching hazard or rig keeps them (`keep`), with any
+## rock opened since added.
+func drop_offers(keep: Array[Dictionary] = []) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for type in drop_types():
+		var had := keep.filter(func(o: Dictionary) -> bool: return String(o.asteroid) == type)
+		if not had.is_empty():
+			out.append(had[0])
+			continue
 		var pool: Array = Content.modifiers.map(func(m: Dictionary) -> String: return String(m.id))
 		var a: String = pool.pop_at(randi() % pool.size())
 		var b: String = pool.pop_at(randi() % pool.size())
@@ -347,7 +354,7 @@ static func offer_terms(offer: Dictionary, level: int) -> Dictionary:
 ## after that until the first lift-off, as long as there is nothing to choose.
 func _only_guided() -> bool:
 	return int(meta.runs) == 0 or (Progress.learning(meta) and drop_types().size() == 1
-		and meta.rigs.size() == 1 and int(meta.hazard) == 1)
+		and Progress.open_rigs(meta).size() == 1 and int(meta.hazard) == 1)
 
 
 ## True when a drop still gets the guided prompts: a plain Iron rock with the
@@ -359,6 +366,9 @@ func _still_learning(asteroid: String, hazard: int) -> bool:
 ## The drop: pick a hazard level, a rig and one of the open rocks. A player's
 ## very first drop skips the choice and goes to the guided Iron rock, and so
 ## does every one after it until a lift-off opens a second rock.
+var _dropping: Array[Dictionary] = []
+
+
 func _show_drop(offers: Array[Dictionary] = []) -> void:
 	if _only_guided():
 		_start_drop(-1, "iron")
@@ -366,6 +376,10 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 	if offers.is_empty():
 		offers = _hand_of_rocks()
 		_hand = []
+	else:
+		# The full game may have been bought from this card.
+		offers = drop_offers(offers)
+	_dropping = offers
 	var level := int(meta.level)
 	_open_overlay("drop")
 	_card.add_child(_centered("Pick a rock", 28, YELLOW))
@@ -402,12 +416,12 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 	if _saved_run != null:
 		_card.add_child(_centered("Picking a rock gives up the run you left.", 13, RED))
 	# The rig picker, once there is more than one rig to fly.
-	if meta.rigs.size() > 1:
+	if Progress.open_rigs(meta).size() > 1:
 		var rigs := _row(6)
 		rigs.alignment = BoxContainer.ALIGNMENT_CENTER
 		rigs.add_child(_label("Rig", 13, DIM))
 		for rig in Content.rigs:
-			if not meta.rigs.has(rig.id):
+			if not Progress.can_fly_rig(meta, rig.id):
 				continue
 			var pick := _option(rig.name, rig.id == String(meta.rig))
 			pick.set_meta("rig", rig.id)
@@ -2102,10 +2116,14 @@ func _show_settings() -> void:
 			if _dragged:
 				return
 			sound.cue("beep")
+			# Locked stays locked, though the App Store account owns it, until
+			# this switch, Buy or Restore opens it again.
 			if Progress.full_game(meta):
 				Progress.disown_full_game(meta)
+				meta.test_closed = true
 			else:
 				Progress.own_full_game(meta)
+				meta.erase("test_closed")
 			_save()
 			_redraw_settings())
 		_card.add_child(flip)
@@ -2180,10 +2198,13 @@ func reset_progress() -> void:
 	if _saved_run != null and not _fresh:
 		RunLog.save(RunLog.abandoned(_saved_run))
 	# The full game was paid for, so it outlives a fresh start.
-	var owned := Progress.full_game(meta)
+	var owned := Progress.full_game(meta.test_backup if Progress.test_unlocked(meta) else meta)
+	var closed: bool = meta.get("test_closed", false)
 	meta = Progress.fresh()
 	if owned:
 		Progress.own_full_game(meta)
+	if closed:
+		meta.test_closed = true
 	_saved_run = null
 	_save_rejected = false
 	_save()
@@ -2825,6 +2846,8 @@ func _show_unlock(back: Callable) -> void:
 	# Opening the card (not redrawing it) asks again for a price not yet known.
 	if _overlay_kind != "unlock":
 		store.refresh()
+		if not Progress.full_game(meta):
+			store.check()
 	_unlock_back = back
 	_open_overlay("unlock")
 	var owned := Progress.full_game(meta)
@@ -2938,8 +2961,16 @@ func _refresh_store_card() -> void:
 		_show_unlock(_unlock_back)
 
 
-func _on_unlocked() -> void:
-	if bool(meta.get("full", false)):
+func _on_unlocked(asked: bool) -> void:
+	if OS.is_debug_build() and meta.get("test_closed", false):
+		if not asked:
+			return
+		meta.erase("test_closed")
+	if Progress.full_game(meta):
+		# With everything open for testing, what is put back later owns it too.
+		if Progress.test_unlocked(meta) and not Progress.full_game(meta.test_backup):
+			Progress.own_full_game(meta)
+			_save()
 		return
 	Progress.own_full_game(meta)
 	_save()
@@ -2947,7 +2978,12 @@ func _on_unlocked() -> void:
 	haptics.pulse(60, 0.8)
 	# A purchase can land at any moment (Ask to Buy, another device), so
 	# redraw whatever card shows what it opens.
-	if _overlay_kind == "unlock":
+	if _overlay_kind == "drop":
+		_show_drop(_dropping)
+	elif _overlay_kind == "workshop":
+		_shop_keep = _shop_scroll.scroll_vertical if is_instance_valid(_shop_scroll) else 0
+		_show_workshop(_shop_back)
+	elif _overlay_kind == "unlock":
 		_show_unlock(_unlock_back)
 	elif _overlay_kind == "settings":
 		_show_settings()
@@ -3105,7 +3141,11 @@ func _workshop_button() -> Button:
 
 ## Spend banked ore: new devices, and small rig bonuses. `back` redraws the
 ## card the player came from.
+var _shop_back := Callable()
+
+
 func _show_workshop(back: Callable) -> void:
+	_shop_back = back
 	_open_overlay("workshop")
 	_card.add_child(_centered("Workshop", 26, YELLOW))
 	var purse := _row(1)
