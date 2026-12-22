@@ -39,7 +39,7 @@
     "palette": { "rock": "#2e1d1c", "rockAlt": "#36221f", "hard": "#1f1414", "regolith": "#5c3a2c", "rim": "#ff8a4a", "tunnel": "#7c3a24", "glow": "#ffb070", "lava": "#ff6a1a" } },
   { "id": "tide", "name": "Tide", "nests": 4,
     "twist": "Water rises from below.",
-    "thresholds": [50, 100, 150, 210, 280],
+    "thresholds": [50, 110, 170, 240, 315],
     "veins": { "iron": 14, "cobalt": 9, "lumen": 6 },
     "caverns": 3, "gasPockets": 4, "hardBias": 0, "boss": "undertow",
     "tide": { "startSeconds": 60, "riseSeconds": 20, "surgeRows": 2, "dryRows": 12 },
