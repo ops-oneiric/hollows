@@ -2144,7 +2144,7 @@ func _show_help() -> void:
 			"[color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.",
 		]],
 		["Between drops", [
-			"Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level.",
+			"Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level; hazard 2 also opens if you clear 3 nests and lift off.",
 		]],
 		["Rigs", _rig_help()],
 		["Settings", [
@@ -2595,7 +2595,7 @@ func _show_results() -> void:
 					paid = p
 			_card.add_child(_contract_row(o, _contract_status(o.id), paid))
 	if _news.has("hazard"):
-		_card.add_child(_centered("Core cleared. Hazard %d is open: %s." % [int(meta.hazard), String(Content.hazard(int(meta.hazard)).text).to_lower()], 13, ORANGE))
+		_card.add_child(_centered("%s Hazard %d is open: %s." % ["Core cleared." if w.core_cleared() else "%d nests cleared." % w.stat_waves, int(meta.hazard), String(Content.hazard(int(meta.hazard)).text).to_lower()], 13, ORANGE))
 	if _news.has("ice"):
 		_card.add_child(_centered("New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut.", 13, CYAN))
 	for item: String in _news:

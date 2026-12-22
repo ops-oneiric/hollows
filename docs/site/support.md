@@ -50,7 +50,8 @@ calls the bots home. **2×** speeds up the quiet stretches.
 
 **How do I open new rocks, rigs and hazard levels?**
 Lifting off for the first time brings Ice rocks in range. Clearing a core
-nest opens the next hazard level. Devices, workshop fittings, rocks and rigs
+nest opens the next hazard level; hazard 2 also opens when you clear three
+nests in one run and lift off. Devices, workshop fittings, rocks and rigs
 are bought in the **Workshop** with the ore you bank; each new rig first asks
 for a feat, shown in the workshop.
 

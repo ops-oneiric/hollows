@@ -2,7 +2,7 @@
   "levels": [
     { "level": 1, "text": "Baseline" },
     { "level": 2, "text": "Waves +40% · deeper first nest · ore +10%",
-      "wavePct": 140, "firstNestDepth": 2, "orePct": 10 },
+      "wavePct": 140, "firstNestDepth": 2, "orePct": 10, "openNests": 3 },
     { "level": 3, "text": "Waves +50% · 1 modifier · 9 min · ore +20%",
       "wavePct": 150, "firstNestDepth": 2, "orePct": 20, "modifiers": 1, "windowSeconds": 540, "fullGame": true },
     { "level": 4, "text": "Waves +60% · 2 modifiers · 9 min · ore +30%",

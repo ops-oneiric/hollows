@@ -694,12 +694,21 @@ func test_banked_ore_buys_unlocks_and_workshop_tiers() -> void:
 	# Hazard levels open one at a time, by clearing a core at the level below.
 	var h := Progress.fresh()
 	eq([int(h.hazard), int(h.level)], [1, 1], "hazard 1 to start")
-	eq(Progress.level_lock(h, 2), "Clear a core at hazard 1", "level 2 says what opens it")
+	eq(Progress.level_lock(h, 2), "Clear a core, or 3 nests and lift off, at hazard 1", "level 2 says what opens it")
 	eq(Progress.bank_run(h, 50, "lifted", 1, false), ["ice"], "no core, no new level")
 	eq(Progress.bank_run(h, 50, "ejected", 1, true), ["hazard"], "a cleared core opens the next level, lift-off or not")
 	eq(int(h.hazard), 2, "hazard 2 open")
 	eq(Progress.level_lock(h, 2), "", "and pickable")
 	ok(Progress.bank_run(h, 50, "lifted", 1, true).is_empty() and int(h.hazard) == 2, "a core at a lower level opens nothing more")
+	# Hazard 2 also opens for three nests and a lift-off; the others do not.
+	var by_nests := Progress.fresh()
+	eq(Progress.bank_run(by_nests, 50, "ejected", 1, false, {"waves": 4}), [], "nests without the lift-off open nothing")
+	eq(Progress.bank_run(by_nests, 50, "lifted", 1, false, {"waves": 2}), ["ice"], "nor do two nests")
+	eq(Progress.bank_run(by_nests, 50, "lifted", 1, false, {"waves": 3}), ["hazard", "feat/bastion"], "three nests and a lift-off open hazard 2")
+	eq(Progress.bank_run(by_nests, 50, "lifted", 1, false, {"waves": 5}), [], "and nothing more at hazard 1")
+	eq(Progress.bank_run(by_nests, 50, "lifted", 2, false, {"waves": 5}), [], "hazard 3 still asks for a core")
+	eq(Progress.level_lock(by_nests, 3), "Clear a core at hazard 2", "and says so")
+	eq(Progress.bank_run(by_nests, 50, "lifted", 2, true, {"waves": 5}), ["hazard"], "which opens it")
 	h.hazard = 5
 	ok(Progress.bank_run(h, 50, "lifted", 5, true).is_empty() and int(h.hazard) == 5, "5 is the top")
 	eq(int(Progress.read({"hazard": 9, "level": 7}).hazard), 5, "saved levels are clamped")

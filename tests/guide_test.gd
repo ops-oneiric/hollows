@@ -191,6 +191,7 @@ func _results() -> void:
 			await _resize(size)
 			_game._show_results()
 			await _frames(4)
+			ok(_game.world.core_cleared() or _find_label_in(_game._card, "nests cleared. Hazard") != null, "it says what opened the hazard level")
 			var again := _find(_game._card, "Drop again")
 			var home := _find(_game._card, "Home")
 			var bottom: float = _game.safe_area().end.y

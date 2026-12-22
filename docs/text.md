@@ -18,10 +18,10 @@ How to read the text:
 - [Hazard levels and modifiers: the drop card](#data-hazards) (`data/hazards.json`, 21)
 - [Contracts: the contract card and results](#data-contracts) (`data/contracts.json`, 31)
 - [Workshop items and rig feats](#data-unlocks) (`data/unlocks.json`, 13)
-- [Every screen and card: home, settings, help, drop, workshop, results, toasts](#code-game-game) (`game/game.gd`, 216)
+- [Every screen and card: home, settings, help, drop, workshop, results, toasts](#code-game-game) (`game/game.gd`, 218)
 - [The rig's spoken lines and the guided first drop](#code-game-voice) (`game/voice.gd`, 51)
 - [Words drawn on the board during play](#code-game-board) (`game/board.gd`, 12)
-- [Lock reasons on the drop card and workshop](#code-game-progress) (`game/progress.gd`, 4)
+- [Lock reasons on the drop card and workshop](#code-game-progress) (`game/progress.gd`, 5)
 - [Purchase and restore messages](#code-game-store) (`game/store.gd`, 13)
 - [Why a tap was refused, shown as a toast](#code-sim-world) (`sim/world.gd`, 17)
 
@@ -490,7 +490,7 @@ How to read the text:
 | 2143 | Buttons |
 | 2144 | [color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build. |
 | 2146 | Between drops |
-| 2147 | Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level. |
+| 2147 | Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level; hazard 2 also opens if you clear 3 nests and lift off. |
 | 2149 | Rigs |
 | 2150 | Settings |
 | 2151 | [color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left. |
@@ -561,7 +561,9 @@ How to read the text:
 | 2588 | Daily rock done  ·  %d-day streak |
 | 2588 | Daily rock done |
 | 2590 | Contracts |
-| 2598 | Core cleared. Hazard %d is open: %s. |
+| 2598 | %s Hazard %d is open: %s. |
+| 2598 | Core cleared. |
+| 2598 | %d nests cleared. |
 | 2600 | New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut. |
 | 2604 | Feat done: %s. The %s is in the workshop. |
 | 2615 | nests cleared |
@@ -781,8 +783,9 @@ How to read the text:
 
 | Line | Text |
 | --- | --- |
-| 549 | Clear a core at hazard %d |
-| 551 | Full game |
+| 551 | Clear a core, or %d nests and lift off, at hazard %d |
+| 552 | Clear a core at hazard %d |
+| 554 | Full game |
 
 <a id="code-game-store"></a>
 ## Purchase and restore messages

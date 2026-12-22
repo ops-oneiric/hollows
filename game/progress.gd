@@ -546,10 +546,23 @@ static func full_game(m: Dictionary) -> bool:
 ## Why a hazard level cannot be picked, or "" if it can.
 static func level_lock(m: Dictionary, level: int) -> String:
 	if level > int(m.hazard):
+		var nests := int(Content.hazard(level).get("openNests", 0))
+		if nests > 0:
+			return "Clear a core, or %d nests and lift off, at hazard %d" % [nests, level - 1]
 		return "Clear a core at hazard %d" % (level - 1)
 	if bool(Content.hazard(level).get("fullGame", false)) and not full_game(m):
 		return "Full game"
 	return ""
+
+
+## Whether a run opens the level above the one it was flown at: by clearing the
+## core, whatever came after, or, for a level with `openNests` in
+## data/hazards.json, by clearing that many nests and lifting off.
+static func opens_next(hazard: int, result: String, core: bool, nests: int) -> bool:
+	if hazard >= Content.hazards.size():
+		return false
+	var enough := int(Content.hazard(hazard + 1).get("openNests", 0))
+	return core or (enough > 0 and nests >= enough and result == "lifted")
 
 
 ## True until the player's first lift-off, which opens Ice.
@@ -572,7 +585,7 @@ static func bank_run(m: Dictionary, banked: int, result: String, hazard: int = 1
 		m.asteroids.append("ice")
 		news.append("ice")
 	Content.ensure()
-	if core and hazard == int(m.hazard) and hazard < Content.hazards.size():
+	if hazard == int(m.hazard) and opens_next(hazard, result, core, int(stats.get("waves", 0))):
 		m.hazard = hazard + 1
 		news.append("hazard")
 	var numbers := stats.duplicate()
