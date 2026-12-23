@@ -1,10 +1,10 @@
 extends Node
-## The music and the sound of the place. Two pieces: one for the home screen,
-## and the dig's, which is five layers of one length playing in step so any of
-## them can come and go. A slow bed is always there; bass and percussion join
-## as the rock stirs, drums while a brood is out, brass while the core is
-## awake, and each rock has its own instrument for the tune. Under it lies the
-## rock's own ambience, with small noises from far off now and then.
+## The music and the sound of the place. The home screen has one piece, and each
+## rock has its own: five layers of one length playing in step so any of them
+## can come and go. A slow bed is always there, with the rock's tune over it; a
+## low sequence joins as the rock stirs, drums while a brood is out, and brass
+## while the core is awake. Under it lies the rock's own ambience, with small
+## noises from far off now and then.
 ##
 ## All of it is rendered by tools/make_audio.py into audio/. The game says what
 ## is going on each frame with `follow()`; `mix_for()` turns that into levels.
@@ -18,7 +18,7 @@ const FADE_IN := {"base": 2.0, "groove": 4.0, "danger": 1.0, "boss": 1.0, "color
 const FADE_OUT := {"base": 1.5, "groove": 5.0, "danger": 4.0, "boss": 3.0, "color": 4.0}
 ## The tune rests now and then: it is dealt in or out every eight bars.
 const SECTION := 19.2
-const TUNE_ODDS := 0.65
+const TUNE_ODDS := 0.8
 ## Which far-off noises each rock makes, and how often, in seconds.
 const FAR := {
 	"iron": ["creak", "pebbles"], "ice": ["ice", "creak"], "lava": ["blub", "creak"],
@@ -97,16 +97,19 @@ func _ready() -> void:
 	music_on = music_on
 	sound_on = sound_on
 	# Read from storage off the main thread, so the first run starts smoothly.
-	for id: String in ["home", "dig_base", "dig_groove", "dig_danger", "dig_boss"]:
-		ask(_song(id))
+	ask(_song("home"))
 	for rock: String in FAR:
-		ask(_song("color_" + rock))
 		ask(_place_sound(rock))
 	ask(_place_sound("space"))
 
 
 static func _song(id: String) -> String:
 	return "res://audio/music/%s.ogg" % id
+
+
+## One layer of a rock's music.
+static func _layer(rock: String, id: String) -> String:
+	return _song("%s_%s" % [rock, id])
 
 
 static func _place_sound(id: String) -> String:
@@ -129,6 +132,11 @@ static func file(path: String) -> AudioStream:
 	if _read.get(path) == null:
 		_read[path] = ResourceLoader.load_threaded_get(path) if _read.has(path) else load(path)
 	return _read[path]
+
+
+## Whether a sound file asked for can be had without waiting.
+static func has_read(path: String) -> bool:
+	return _read.get(path) != null or ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
 
 
 ## What the dig sounds like now: how far each layer is in, 0 to 1.
@@ -158,6 +166,8 @@ static func mix_for(w: World) -> Dictionary:
 func follow(dt: float, place: String, w: World, wall: float, loud: float = 1.0) -> void:
 	if place == "dig" and (_place != "dig" or w.asteroid.id != _rock):
 		_start_dig(w.asteroid.id)
+	if place == "dig" and _sync == null and LAYERS.all(func(id: String) -> bool: return has_read(_layer(_rock, id))):
+		_line_up()
 	elif place == "home" and _place != "home":
 		_start_bed("space")
 	elif place == "" and _place != "":
@@ -168,7 +178,8 @@ func follow(dt: float, place: String, w: World, wall: float, loud: float = 1.0) 
 	_run(_home, _home_level, func() -> AudioStream: return file(_song("home")))
 	_run(_dig, _dig_level, func() -> AudioStream: return _sync)
 	if place == "dig":
-		_layers(dt, w)
+		if _sync != null:
+			_layers(dt, w)
 		_noises(dt, wall)
 	for i in 2:
 		_bed_level[i] = move_toward(_bed_level[i], 1.0 if i == _bed and _beds[i].stream != null else 0.0, dt / 2.0)
@@ -191,20 +202,32 @@ func _run(p: AudioStreamPlayer, at: float, stream: Callable) -> void:
 
 
 func _start_dig(rock: String) -> void:
-	_rock = rock
 	_dig.stop()
+	_dig.stream = null
 	_dig_level = 0.0
+	_sync = null
+	# Only the music of the rock being dug is kept; it is read from storage off
+	# the main thread, and starts when all of it is there.
+	if rock != _rock and _rock != "":
+		for id in LAYERS:
+			_read.erase(_layer(_rock, id))
+	_rock = rock
+	for id in LAYERS:
+		ask(_layer(rock, id))
+	_far_in = randf_range(FAR_GAP.x, FAR_GAP.y)
+	_start_bed(rock)
+
+
+## Sets the rock's layers going together, all silent.
+func _line_up() -> void:
 	_sync = AudioStreamSynchronized.new()
 	_sync.stream_count = LAYERS.size()
 	for i in LAYERS.size():
-		var id := "color_" + rock if LAYERS[i] == "color" else "dig_" + LAYERS[i]
-		_sync.set_sync_stream(i, file(_song(id)))
+		_sync.set_sync_stream(i, file(_layer(_rock, LAYERS[i])))
 		level[LAYERS[i]] = 0.0
 		_sync.set_sync_stream_volume(i, linear_to_db(FLOOR * 0.1))
 	_section = -1
 	_tune = true
-	_far_in = randf_range(FAR_GAP.x, FAR_GAP.y)
-	_start_bed(rock)
 
 
 func _start_bed(id: String) -> void:

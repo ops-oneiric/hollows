@@ -2459,14 +2459,14 @@ func test_every_sound_is_there() -> void:
 	var drill: AudioStreamWAV = load(Sound.MOTOR)
 	eq(drill.loop_mode, AudioStreamWAV.LOOP_FORWARD, "the drill's motor loops")
 	ok(not drill.stereo, "and sits in the middle")
-	var long := 0.0
-	for id: String in ["dig_base", "dig_groove", "dig_danger", "dig_boss"] + Content.asteroids.map(func(a: Content.AsteroidDef) -> String: return "color_" + a.id):
-		var song: AudioStreamOggVorbis = load(Music._song(id))
-		ok(song.loop, "%s loops" % id)
-		if long == 0.0:
-			long = song.get_length()
-		eq(song.get_length(), long, "%s is as long as the rest" % id)
 	for a in Content.asteroids:
+		var long := 0.0
+		for id in Music.LAYERS:
+			var song: AudioStreamOggVorbis = load(Music._layer(a.id, id))
+			ok(song.loop, "%s %s loops" % [a.id, id])
+			if long == 0.0:
+				long = song.get_length()
+			eq(song.get_length(), long, "%s %s is as long as the rest" % [a.id, id])
 		ok((load(Music._place_sound(a.id)) as AudioStreamOggVorbis).loop, "%s has its ambience" % a.id)
 		for kind: String in Music.FAR[a.id]:
 			for i in Music.FAR_KINDS:

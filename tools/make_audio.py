@@ -7,14 +7,15 @@ nothing to license. The same code gives the same files.
     python3 -m venv /tmp/audio && /tmp/audio/bin/pip install numpy scipy soundfile
     /tmp/audio/bin/python tools/make_audio.py [name ...]
 
-With names (a file's name without its ending, or music, ambience, sfx) only
-those are rendered. Loops are written into a ring: a note or an echo that runs
-past the end carries on at the start, so they repeat without a seam. The dig
-music's layers are all the same length and share one set of chords, so the
-game can bring any of them in at any time (game/music.gd).
+With names (a file's name without its ending, a rock, or music, ambience, sfx)
+only those are rendered. Loops are written into a ring: a note or an echo that runs
+past the end carries on at the start, so they repeat without a seam. A rock's
+music is five layers of the same length on one set of chords, so the game can
+bring any of them in at any time (game/music.gd).
 
 The rig's caws are not here: game/sound.gd still makes those itself.
 """
+import functools
 import multiprocessing
 import os
 import sys
@@ -224,32 +225,6 @@ def keys(note, dur=2.0, bite=1.0):
 
 
 @kept
-def whistle(note, dur=0.6, breath=0.05, scoop=0.7, late_vibrato=0.25):
-    """The rig whistling to itself: a round tone that scoops up to its note."""
-    n = int((dur + 0.08) * SR)
-    t = np.arange(n) / SR
-    bend = -scoop * np.exp(-t * 38)
-    vib = 0.16 * np.sin(TAU * 5.4 * t) * np.clip((t - late_vibrato) / 0.2, 0, 1)
-    ph = np.cumsum(TAU * hz(note) * 2 ** ((bend + vib) / 12) / SR)
-    x = np.sin(ph) + 0.16 * np.sin(2 * ph) + 0.07 * np.sin(3 * ph)
-    rng = np.random.default_rng(note)
-    air = band(rng.standard_normal(n), hz(note) * 0.8, min(9000, hz(note) * 3))
-    return (x + breath * air * 2) * adsr(n, 0.018, 0.08)
-
-
-@kept
-def bass(note, dur=0.5, grit=1.6):
-    n = int((dur + 0.06) * SR)
-    t = np.arange(n) / SR
-    f = hz(note)
-    x = np.zeros(n)
-    for k in range(1, 9):
-        x += np.sin(TAU * f * k * t) / k ** 1.25 * np.exp(-t * (0.8 + 0.9 * k))
-    # A little drive, so it is still there on a phone's small speaker.
-    return np.tanh(x * grit) * adsr(n, 0.004, 0.06)
-
-
-@kept
 def growl(note, dur=0.5, open_=1400.0, swell=0.02):
     """Low brass for trouble."""
     n = int((dur + 0.08) * SR)
@@ -342,229 +317,6 @@ def clank(note, dur=0.35, dull=1.0):
 
 # --------------------------------------------------------------------- music
 
-# The dig music: 32 bars at 100 to the minute, in D dorian, as A A B A.
-DIG_BPM = 100
-CHORDS = {
-    "Dm9": ("D2", "F3 A3 C4 E4"), "G9": ("G2", "F3 A3 B3 D4"), "Bbmaj7": ("Bb1", "F3 A3 C4 D4"),
-    "C6": ("C2", "E3 G3 A3 D4"), "A7sus": ("A1", "E3 G3 A3 D4"), "A7": ("A1", "E3 G3 A3 C#4"),
-    "Fmaj7": ("F2", "E3 A3 C4 G4"), "C/E": ("E2", "E3 G3 C4 D4"), "Gm9": ("G2", "F3 A3 Bb3 D4"),
-}
-A_PART = ["Dm9", "Dm9", "G9", "G9", "Bbmaj7", "Bbmaj7", "C6", "A7sus"]
-B_PART = ["Fmaj7", "Fmaj7", "C/E", "C/E", "Gm9", "Gm9", "A7sus", "A7"]
-DIG = A_PART + A_PART + B_PART + A_PART
-
-# The tune: per bar, (beat, note, length).
-TUNE_A = [
-    [(0, "A4", 1.5), (1.5, "C5", 0.5), (2, "D5", 2)], [(0.5, "E5", 0.5), (1, "D5", 1), (2, "A4", 2)],
-    [(0, "B4", 1.5), (1.5, "D5", 0.5), (2, "G4", 1.5), (3.5, "A4", 0.5)], [(0, "B4", 3)],
-    [(0, "D5", 1.5), (1.5, "C5", 0.5), (2, "A4", 1), (3, "F4", 1)], [(0, "C5", 2), (2, "D5", 2)],
-    [(0, "E5", 1), (1, "D5", 0.5), (1.5, "C5", 1.5), (3, "G4", 1)], [(0, "A4", 3)],
-]
-TUNE_A2 = list(TUNE_A)
-TUNE_A2[1] = [(0.5, "F5", 0.5), (1, "E5", 1), (2, "C5", 1), (3, "A4", 1)]
-TUNE_A2[7] = [(0, "D5", 1), (1, "E5", 2)]
-TUNE_B = [
-    [(0, "C5", 1), (1, "A4", 1), (2, "E5", 2)], [(0, "D5", 0.5), (0.5, "C5", 0.5), (1, "A4", 3)],
-    [(0, "G4", 1), (1, "C5", 1), (2, "D5", 1), (3, "E5", 1)], [(0, "G5", 1.5), (1.5, "E5", 0.5), (2, "D5", 2)],
-    [(0, "D5", 1), (1, "Bb4", 1), (2, "A4", 2)], [(0, "G4", 0.5), (0.5, "A4", 0.5), (1, "Bb4", 1), (2, "D5", 2)],
-    [(0, "E5", 2), (2, "D5", 2)], [(0, "C#5", 3)],
-]
-TUNE = TUNE_A + TUNE_A2 + TUNE_B + TUNE_A2
-
-
-def root(chord):
-    return m(CHORDS[chord][0])
-
-
-def voicing(chord):
-    return [m(x) for x in CHORDS[chord][1].split()]
-
-
-def tune():
-    for bar, notes in enumerate(TUNE):
-        for beat, name, length in notes:
-            yield bar, bar * 4 + beat, m(name), length
-
-
-def dig_base():
-    """Always there: a slow chord, a deep note, a few keys."""
-    r = Ring(128, DIG_BPM)
-    rng = np.random.default_rng(11)
-    bar = 0
-    while bar < 32:
-        chord = DIG[bar]
-        span = 2 if bar + 1 < 32 and DIG[bar + 1] == chord and bar % 2 == 0 else 1
-        r.add(bar * 4, pad(voicing(chord), span * 4 * r.spb, bar, 950), 0.62, 0, 0.35)
-        r.add(bar * 4, bass(root(chord) + 12, span * 3.4 * r.spb, 1.1), 0.17, 0, 0.1)
-        bar += span
-    for bar, chord in enumerate(DIG):
-        v = voicing(chord)
-        # Keys answer on the off beats, never the same way twice in a row.
-        shape = [[(1.5, 2), (2.5, 3)], [(0.5, 1), (3, 3)], [(1.5, 3), (2, 2), (3.5, 1)], [(2.5, 3)]][(bar * 3 + bar // 4) % 4]
-        for beat, i in shape:
-            r.add(bar * 4 + beat, keys(v[i] + 12, 1.8, 0.7), 0.075 * rng.uniform(0.75, 1), rng.uniform(-0.45, 0.45), 0.5, rng.uniform(0, 0.012))
-    return r.out(2.6, 21)
-
-
-def dig_groove():
-    """Comes in as the rock stirs: bass, shaker, pick and marimba."""
-    r = Ring(128, DIG_BPM)
-    rng = np.random.default_rng(12)
-    for bar, chord in enumerate(DIG):
-        b = bar * 4
-        lo = root(chord)
-        lo = lo + 12 if lo < m("C2") else lo
-        for beat, step, length in [(0, 0, 0.45), (0.75, 0, 0.2), (1.5, 12, 0.3), (2.5, 7, 0.3), (3, 10 if chord != "Bbmaj7" else 11, 0.25), (3.5, 12, 0.2)]:
-            if beat == 3 and bar % 2:
-                continue
-            step = {"Fmaj7": {10: 9}, "C6": {10: 9}, "C/E": {10: 8, 7: 3}}.get(chord, {}).get(step, step)
-            r.add(b + beat, bass(lo + step, length), 0.2, 0, 0.05)
-        for k in range(16):
-            r.add(b + k / 4, shaker(k % 5), (0.052 if k % 4 == 2 else 0.026) * rng.uniform(0.7, 1), 0.35, 0.12, rng.uniform(0, 0.006))
-        for beat in (0, 2.5) if bar % 2 else (0, 2):
-            r.add(b + beat, kick(52), 0.26, 0, 0.04)
-        r.add(b + 1, clank(m("D6")), 0.07, -0.3, 0.4)
-        r.add(b + 3, clank(m("A5")), 0.08, -0.3, 0.4)
-        if bar % 4 == 3:
-            r.add(b + 3.5, clank(m("F6")), 0.05, 0.3, 0.5)
-        v = voicing(chord)
-        climb = [v[0], v[2], v[1], v[3], v[2], v[0] + 12, v[3], v[2]]
-        for k in range(8):
-            if (k + bar) % 8 in (0, 5) and bar % 4 != 2:
-                continue
-            r.add(b + k / 2 + (0.25 if k % 4 == 3 else 0), marimba(climb[k] + 12), 0.075 * rng.uniform(0.7, 1), 0.25 * (-1) ** k, 0.35, rng.uniform(0, 0.008))
-    return r.out(1.5, 22)
-
-
-def dig_danger():
-    """While a brood is out: drums, a low drive and a nagging high string."""
-    r = Ring(128, DIG_BPM)
-    rng = np.random.default_rng(13)
-    for bar, chord in enumerate(DIG):
-        b = bar * 4
-        for beat in (0, 0.75, 1.5, 2, 2.75, 3.5):
-            r.add(b + beat, kick(50, 1.4), 0.3 if beat in (0, 2) else 0.2, 0, 0.05)
-        for beat in (1, 3):
-            r.add(b + beat, brush(int(beat)), 0.17, 0.05, 0.3)
-        fill = bar % 4 == 3
-        for k, beat in enumerate([0.5, 1.25, 1.75, 2.5, 3.25, 3.75] if not fill else np.arange(2, 4, 0.25)):
-            note = m("D3") - [0, 0, 3, 5, 5, 7, 7, 10][k]
-            r.add(b + beat, tom(note), (0.13 if fill else 0.1) * rng.uniform(0.8, 1), -0.4 + 0.11 * k, 0.3)
-        lo = root(chord) + (12 if root(chord) < m("C2") else 0)
-        for k in range(8):
-            r.add(b + k / 2, growl(lo + (12 if k in (3, 6) else 0), 0.16, 900), 0.085 if k % 2 == 0 else 0.06, 0, 0.12)
-        top = voicing(chord)[3] + 12
-        for k in range(16):
-            # Leans a half step up and falls back.
-            n = top + (1 if k % 8 == 3 else 0) - (0 if k % 4 < 2 else 5)
-            r.add(b + k / 4, pluck(n, 0.25, 1.2, 1.0), 0.07 * (1.25 if k % 4 == 0 else 0.8), 0.45 * (-1) ** (k // 2), 0.3)
-    return r.out(1.3, 23)
-
-
-def dig_boss():
-    """While the core is awake, on top of the danger layer."""
-    r = Ring(128, DIG_BPM)
-    for bar, chord in enumerate(DIG):
-        b = bar * 4
-        lo = root(chord) + 12
-        riff = [(0, 0, 0.7), (0.75, 0, 0.2), (1, 1 if chord in ("Dm9", "A7", "A7sus") else 2, 0.45), (1.5, 0, 0.8)] if bar % 2 == 0 \
-            else [(0, 0, 0.45), (0.5, -2 if chord != "Bbmaj7" else -1, 0.45), (1, 0, 1.4), (3, 7, 0.4), (3.5, 5, 0.4)]
-        for beat, step, length in riff:
-            for part, gain in ((0, 0.12), (12, 0.05)):
-                r.add(b + beat, growl(lo + step + part, length * r.spb, 1900, 0.03), gain, -0.12 if part else 0.12, 0.3)
-        r.add(b, tom(m("D2"), 0.8), 0.32, 0, 0.35)
-        if bar % 2:
-            for k in range(4):
-                r.add(b + 3 + k / 4, tom(m("D2") + k, 0.4), 0.13 + 0.035 * k, 0.1, 0.3)
-        # An alarm bell, far off.
-        if bar % 4 == 0:
-            r.add(b + 2, bell(m("D5"), 3.0, 1.4), 0.05, -0.5, 0.9)
-            r.add(b + 2.5, bell(m("Eb5"), 3.0, 1.4), 0.04, -0.5, 0.9)
-    return r.out(2.2, 24)
-
-
-def color_iron():
-    """The tune on a muted string, with its echo."""
-    r = Ring(128, DIG_BPM)
-    for bar, beat, note, length in tune():
-        r.add(beat, pluck(note, max(0.7, length * r.spb + 0.3), 0.9, 0.12), 0.17, -0.15, 0.35)
-        if beat % 4 == 0:
-            r.add(beat, pluck(voicing(DIG[bar])[0], 1.6, 0.6, 0.1), 0.1, 0.25, 0.3)
-    r.echo(0.75, 0.34, 3)
-    return r.out(2.0, 31)
-
-
-def color_ice():
-    """Glass bells, high and slow, with a glitter of small ones."""
-    r = Ring(128, DIG_BPM)
-    rng = np.random.default_rng(32)
-    for bar, beat, note, length in tune():
-        if length >= 1:
-            r.add(beat, bell(note + 12, 3.0), 0.085, 0.3 * np.sin(beat), 0.8)
-    for bar, chord in enumerate(DIG):
-        v = voicing(chord)
-        for k in range(5):
-            if bar % 2:
-                r.add(bar * 4 + 2 + k / 4, bell(v[k % 4] + 24 + 12 * (k == 4), 1.4, 0.4), 0.022 * rng.uniform(0.6, 1), 0.6 - 0.28 * k, 0.9)
-    r.echo(1.5, 0.4, 3, 5000)
-    return r.out(3.4, 32, 6500)
-
-
-def color_lava():
-    """The tune down low on brass, over bubbling notes in threes."""
-    r = Ring(128, DIG_BPM)
-    rng = np.random.default_rng(33)
-    for bar, beat, note, length in tune():
-        r.add(beat, growl(note - 12, length * r.spb * 0.9, 1300, 0.05), 0.085, -0.1, 0.35)
-    for bar, chord in enumerate(DIG):
-        v = voicing(chord)
-        for k in range(12):
-            if (k * 5 + bar) % 7 < 3:
-                r.add(bar * 4 + k / 3, marimba(v[(k + bar) % 4], 0.5), 0.085 * rng.uniform(0.6, 1), 0.4 * np.sin(k * 2.1), 0.35)
-    return r.out(1.8, 33, 3000)
-
-
-def color_hollow():
-    """A lone whistle down a long cave."""
-    r = Ring(128, DIG_BPM)
-    for bar, beat, note, length in tune():
-        r.add(beat, whistle(note, length * r.spb, 0.16, 0.5), 0.07, 0.1, 1.1)
-    r.echo(1.0, 0.36, 4, 1800)
-    return r.out(4.0, 34)
-
-
-def color_tide():
-    """Marimba rolling like small waves, the tune floating on top."""
-    r = Ring(128, DIG_BPM)
-    for bar, chord in enumerate(DIG):
-        v = voicing(chord)
-        wave = [v[0], v[1], v[2], v[3], v[0] + 12, v[3], v[2], v[1]] * 2
-        for k in range(16):
-            swell = 0.45 + 0.55 * np.sin(np.pi * (k + 0.5) / 16)
-            r.add(bar * 4 + k / 4, marimba(wave[k], 0.8), 0.075 * swell, -0.5 + k / 15, 0.35)
-    for bar, beat, note, length in tune():
-        r.add(beat, keys(note, length * r.spb + 0.7, 0.45), 0.1, 0.1, 0.6)
-    return r.out(2.4, 35)
-
-
-def color_hive():
-    """Short nervous strings, crowding round every note of the tune."""
-    r = Ring(128, DIG_BPM)
-    rng = np.random.default_rng(36)
-    for bar, beat, note, length in tune():
-        k = 0
-        while k / 4 < length:
-            n = note + (1 if k % 4 == 1 and length > 1 else 0) - (12 if k % 2 else 0)
-            r.add(beat + k / 4, pluck(n, 0.3, 1.1, 0.9), 0.15 * 0.88 ** k, 0.5 * np.sin(k * 1.7 + bar), 0.3, rng.uniform(0, 0.014))
-            k += 1
-    for bar, chord in enumerate(DIG):
-        if bar % 2 == 0:
-            drone = growl(root(chord) + 12, 7.2 * r.spb, 500, 1.2)
-            t = np.arange(len(drone)) / SR
-            r.add(bar * 4, drone * (0.6 + 0.4 * np.sin(TAU * 11 * t)), 0.04, 0, 0.2)
-    return r.out(1.4, 36)
-
-
 # The home screen's: sixteen chords of two bars, just under 62 to the minute, in
 # a D minor that never quite comes home. Two minutes, at a length the FFT is
 # quick with. (bass, chord)
@@ -655,6 +407,364 @@ def home():
         call.add(c * 8 + beat, ping, 0.016, -0.35 if c % 2 else 0.35, 0.9)
     x = bed.out(4.5, 41, 2600) + db(4) * tune_.out(5.0, 42, 2600) + db(7) * call.out(5.0, 43, 2200)
     return ring_filter(x, None, 7000, 1)
+
+
+# The dig music: for each rock five layers of 32 bars at 100 to the minute, felt
+# at half that until a wave brings the drums. The rocks share a pool of notes
+# (the white keys, some with B flat), so the effects suit them all.
+DIG_BPM = 100
+WHITE = {0, 2, 4, 5, 7, 9, 11}
+FLAT = {0, 2, 4, 5, 7, 9, 10}
+
+def twice(xs):
+    """Chords held for four bars."""
+    return [x for x in xs for _ in range(2)]
+
+DM, BB_, FM, C6_, GM_, AS, CE = ("D2", "F3 A3 C4 E4"), ("Bb1", "F3 A3 C4 D4"), ("F2", "E3 A3 C4 G4"), ("C2", "E3 G3 A3 D4"), \
+    ("G2", "F3 A3 Bb3 D4"), ("A1", "E3 G3 A3 D4"), ("E2", "E3 G3 C4 D4")
+# Each rock's notes, and its sixteen chords of two bars: (bass, chord).
+ROCKS = {
+    # D minor, like home: the first rock is where the signal came from.
+    "iron": dict(scale=FLAT, prog=[("D2", "F3 A3 C4 D4"), DM, BB_, FM, DM, C6_, GM_, AS, BB_, FM, CE, DM, GM_, BB_, AS, AS]),
+    # F lydian: bright, still, nothing pulling anywhere.
+    "ice": dict(scale=WHITE, prog=twice([("F2", "A3 C4 E4 B4"), ("E2", "G3 C4 D4 G4"), ("A1", "G3 B3 C4 E4"), ("G2", "G3 B3 D4 E4"),
+        ("F2", "A3 C4 E4 G4"), ("D2", "A3 C4 E4 F4"), ("E2", "G3 B3 D4 E4"), ("A1", "G3 B3 D4 E4")])),
+    # A phrygian: the half step above the root leans on everything.
+    "lava": dict(scale=FLAT, prog=[("A1", "E3 A3 C4 G4"), ("A1", "F3 Bb3 D4 A4"), ("A1", "E3 A3 C4 G4"), ("G2", "G3 Bb3 D4 F4"),
+        ("A1", "E3 A3 C4 E4"), ("F2", "F3 A3 C4 E4"), ("Bb1", "F3 Bb3 D4 A4"), ("G2", "G3 Bb3 D4 F4"),
+        ("D2", "F3 A3 D4 E4"), ("D2", "F3 A3 C4 D4"), ("Bb1", "F3 Bb3 D4 A4"), ("F2", "F3 A3 C4 E4"),
+        ("G2", "G3 Bb3 D4 F4"), ("Bb1", "F3 Bb3 D4 F4"), ("A1", "E3 G3 Bb3 D4"), ("A1", "E3 G3 A3 D4")]),
+    # A minor in open fifths, four bars a chord.
+    "hollow": dict(scale=WHITE, prog=twice([("A1", "E3 A3 B3 E4"), ("F2", "E3 A3 C4 G4"), ("D2", "E3 A3 C4 F4"), ("E2", "D3 G3 B3 E4"),
+        ("A1", "E3 A3 C4 E4"), ("C2", "E3 G3 B3 D4"), ("F2", "E3 A3 B3 E4"), ("E2", "E3 A3 B3 D4")])),
+    # G dorian, rocking between two chords.
+    "tide": dict(scale=FLAT, prog=[("G2", "F3 A3 Bb3 D4"), ("C2", "E3 Bb3 D4 G4"), ("G2", "F3 A3 Bb3 D4"), ("C2", "E3 G3 Bb3 D4"),
+        ("D2", "F3 A3 C4 E4"), ("Bb1", "F3 A3 D4 F4"), ("F2", "F3 A3 C4 G4"), ("C2", "E3 G3 C4 D4"),
+        ("Bb1", "F3 A3 C4 D4"), ("A1", "F3 A3 C4 G4"), ("G2", "F3 Bb3 D4 A4"), ("D2", "F3 A3 C4 E4"),
+        ("Bb1", "F3 A3 D4 F4"), ("C2", "E3 G3 Bb3 D4"), ("G2", "F3 A3 Bb3 D4"), ("D2", "F3 A3 C4 G4")]),
+    # E phrygian, close and restless.
+    "hive": dict(scale=WHITE, prog=[("E2", "E3 G3 B3 D4"), ("E2", "F3 A3 C4 E4"), ("E2", "E3 G3 B3 D4"), ("D2", "F3 A3 C4 E4"),
+        ("E2", "E3 G3 B3 F4"), ("F2", "F3 A3 C4 E4"), ("G2", "F3 G3 B3 D4"), ("F2", "F3 A3 C4 E4"),
+        ("A1", "E3 G3 C4 E4"), ("G2", "D3 G3 B3 D4"), ("F2", "F3 A3 C4 E4"), ("C2", "E3 G3 B3 D4"),
+        ("D2", "F3 A3 C4 E4"), ("F2", "F3 A3 B3 E4"), ("E2", "E3 A3 B3 D4"), ("E2", "E3 G3 B3 F4")]),
+}
+# Their tunes, with long rests. (chord, beat, note, length)
+TUNES = {
+    "iron": [(0, 2, "D5", 1.5), (0, 3.5, "E5", 0.5), (0, 4, "F5", 4), (1, 2, "E5", 1), (1, 3, "D5", 1), (1, 4, "A4", 5),
+        (2, 2, "C5", 2), (2, 4, "D5", 4), (3, 2, "C5", 1), (3, 3, "A4", 1), (3, 4, "G4", 5),
+        (5, 1, "E5", 1), (5, 2, "D5", 2), (5, 4, "G4", 4), (6, 2, "A4", 1), (6, 3, "Bb4", 1), (6, 4, "D5", 5), (7, 4, "E5", 5),
+        (8, 2, "D5", 1.5), (8, 3.5, "E5", 0.5), (8, 4, "F5", 4), (9, 2, "E5", 1), (9, 3, "C5", 1), (9, 4, "A4", 5),
+        (11, 2, "F5", 1.5), (11, 3.5, "E5", 0.5), (11, 4, "D5", 5), (13, 2, "D5", 1), (13, 3, "C5", 1), (13, 4, "A4", 6)],
+    "ice": [(0, 2, "E5", 5), (0, 7, "B5", 7), (2, 2, "G5", 4), (2, 6, "D5", 8), (4, 2, "B4", 4), (4, 6, "E5", 8), (6, 4, "D5", 8),
+        (8, 2, "E5", 4), (8, 6, "G5", 3), (9, 1, "B5", 7), (10, 2, "A5", 4), (10, 6, "E5", 7), (12, 0, "G5", 4), (12, 4, "D5", 9), (14, 4, "B4", 9)],
+    "lava": [(0, 2, "A3", 2), (0, 4, "C4", 4), (1, 2, "Bb3", 2), (1, 4, "A3", 5), (3, 2, "D4", 2), (3, 4, "Bb3", 4), (4, 2, "C4", 1), (4, 3, "Bb3", 1), (4, 4, "A3", 5),
+        (6, 2, "D4", 2), (6, 4, "F4", 4), (7, 2, "D4", 2), (7, 4, "G3", 4), (8, 2, "A3", 2), (8, 4, "D4", 3), (8, 7, "E4", 1), (9, 0, "F4", 3), (9, 3, "E4", 5),
+        (10, 4, "D4", 4), (11, 2, "C4", 2), (11, 4, "A3", 4), (12, 4, "Bb3", 4), (13, 2, "D4", 4), (14, 2, "C4", 1), (14, 3, "Bb3", 5), (15, 2, "A3", 6)],
+    "hollow": [(0, 2, "E4", 3), (0, 5, "B4", 8), (3, 4, "A4", 2), (3, 6, "E4", 7), (6, 2, "D4", 2), (6, 4, "G4", 9),
+        (8, 2, "E4", 3), (8, 5, "C5", 8), (11, 0, "B4", 2), (11, 2, "G4", 8), (14, 2, "A4", 2), (14, 4, "E4", 10)],
+    "tide": [(0, 4, "D5", 2), (0, 6, "F5", 2), (1, 0, "E5", 6), (2, 4, "D5", 1.5), (2, 5.5, "C5", 0.5), (2, 6, "A4", 2), (3, 0, "G4", 6),
+        (4, 4, "A4", 2), (4, 6, "C5", 2), (5, 0, "D5", 6), (6, 4, "C5", 2), (6, 6, "A4", 2), (7, 0, "G4", 6),
+        (8, 4, "D5", 2), (8, 6, "F5", 2), (9, 0, "G5", 6), (10, 4, "F5", 1.5), (10, 5.5, "D5", 0.5), (10, 6, "A4", 2), (11, 0, "C5", 6),
+        (12, 4, "D5", 2), (12, 6, "C5", 2), (13, 0, "Bb4", 6), (14, 4, "A4", 2), (15, 0, "D5", 7)],
+    "hive": [(0, 2, "B4", 0.5), (0, 2.5, "D5", 0.5), (0, 3, "E5", 3), (1, 2, "F5", 0.5), (1, 2.5, "E5", 0.5), (1, 3, "C5", 3),
+        (3, 2, "A4", 0.5), (3, 2.5, "C5", 0.5), (3, 3, "D5", 3), (4, 3, "B4", 4), (6, 2, "D5", 0.5), (6, 2.5, "F5", 0.5), (6, 3, "D5", 3), (7, 2, "E5", 0.5), (7, 2.5, "C5", 4),
+        (8, 2, "C5", 0.5), (8, 2.5, "E5", 0.5), (8, 3, "G5", 3), (9, 3, "D5", 3), (11, 2, "B4", 0.5), (11, 2.5, "D5", 0.5), (11, 3, "E5", 3),
+        (13, 2, "F5", 0.5), (13, 2.5, "E5", 0.5), (13, 3, "B4", 3), (14, 3, "D5", 1), (14, 4, "E5", 5)],
+}
+
+
+def prog(rock):
+    return [(m(lo), [m(x) for x in ch.split()]) for lo, ch in ROCKS[rock]["prog"]]
+
+
+def spans(rock):
+    """Runs of the same chord: (first, how many, bass, chord)."""
+    p, i, out = prog(rock), 0, []
+    while i < 16:
+        k = 1
+        while i + k < 16 and p[i + k] == p[i]:
+            k += 1
+        out.append((i, k, *p[i]))
+        i += k
+    return out
+
+
+@kept
+def bowed(note, dur):
+    """A wet finger round a glass."""
+    t = times(dur + 1.6)
+    f = hz(note)
+    vib = 1 + 0.0025 * np.sin(TAU * 4.3 * t) * np.clip(t / 1.5, 0, 1)
+    ph = np.cumsum(TAU * f * vib / SR)
+    x = np.sin(ph) + 0.16 * np.sin(2 * ph + 0.4) * (0.7 + 0.3 * np.sin(TAU * 0.6 * t)) + 0.07 * np.sin(3.01 * ph)
+    return x * adsr(len(t), 0.55, 1.5)
+
+
+@kept
+def horn(note, dur):
+    """A call from the far end of a cave: more breath and room than note."""
+    t = times(dur + 1.0)
+    f = hz(note)
+    ph = np.cumsum(TAU * f * 2 ** ((-0.6 * np.exp(-t * 5) + 0.07 * np.sin(TAU * 4.4 * t) * np.clip((t - 0.8) / 1, 0, 1)) / 12) / SR)
+    x = np.sin(ph) + 0.42 * np.sin(2 * ph) + 0.2 * np.sin(3 * ph) + 0.07 * np.sin(4 * ph)
+    air = band(np.random.default_rng(note).standard_normal(len(t)), f * 0.9, f * 2.4)
+    return (x + 0.10 * air / air.std()) * adsr(len(t), 0.4, 1.0)
+
+
+@kept
+def ember(note, dur):
+    """Low synth brass opening like a door on a furnace."""
+    t = times(dur + 1.0)
+    f = hz(note)
+    swell = np.sin(np.pi * np.clip(t / len(t) * SR, 0, 1)) ** 0.8
+    lid = 260 + 900 * swell
+    x = np.zeros(len(t))
+    for det in (-0.08, 0.06):
+        ph = TAU * f * 2 ** (det / 12) * t
+        for k in range(1, 12):
+            x += np.sin(k * ph + k * det * 9) / k / (1 + (f * k / lid) ** 3)
+    return np.tanh(x * 0.8) * adsr(len(t), 0.35, 0.9)
+
+
+@kept
+def swarm(note, dur, rate):
+    """One note shivering."""
+    t = times(dur + 0.6)
+    f = hz(note)
+    x = np.sin(TAU * f * t) + 0.3 * np.sin(TAU * 2 * f * t) + 0.18 * np.sin(TAU * 3 * f * t)
+    shiver = (0.5 + 0.5 * np.sin(TAU * rate * t + note)) ** 1.6
+    return x * shiver * np.sin(np.pi * t / t[-1]) ** 1.3 * adsr(len(t), 0.2, 0.4)
+
+
+@kept
+def soft(note, dur=0.5, tone=900.0):
+    """A sequencer's note with the lid nearly shut."""
+    t = times(dur)
+    f = hz(note)
+    x = np.zeros(len(t))
+    for k in range(1, 12):
+        x += np.sin(TAU * f * k * t) / k / (1 + (f * k / (tone * (0.45 + np.exp(-t * 9)))) ** 3)
+    return x * np.exp(-t * 5) * adsr(len(t), 0.006, 0.1)
+
+
+@kept
+def struck(note, dur=3.0):
+    """A girder knocked, three halls away."""
+    t = times(dur)
+    f = hz(note)
+    x = sum(a * np.sin(TAU * f * r * t + r) * np.exp(-t * d) for r, a, d in [(1, 1, 1.8), (1.51, 0.6, 2.4), (2.3, 0.45, 3.4), (3.17, 0.22, 5)])
+    return x * adsr(len(t), 0.012, 0.6)
+
+
+@kept
+def blip(note):
+    """A slow bubble."""
+    t = times(0.5)
+    ph = np.cumsum(TAU * hz(note) * (0.8 + 0.5 * (t / 0.5) ** 0.6) / SR)
+    return np.sin(ph) * np.sin(np.pi * np.clip(t / 0.3, 0, 1)) ** 1.5
+
+
+BED = {  # pad tone and its swing, starlight, sub, pulse, drone, air, room, damp
+    "iron": (900, 280, 0.13, 0.15, 0.085, 0.05, 0.0035, 4.0, 2600),
+    "ice": (1050, 250, 0.26, 0.10, 0.035, 0.03, 0.0085, 5.0, 4800),
+    "lava": (560, 260, 0.04, 0.20, 0.15, 0.075, 0.0, 3.2, 1800),
+    "hollow": (480, 160, 0.10, 0.14, 0.0, 0.07, 0.006, 6.5, 1900),
+    "tide": (900, 420, 0.12, 0.14, 0.05, 0.035, 0.006, 4.2, 2800),
+    "hive": (760, 240, 0.07, 0.15, 0.09, 0.06, 0.003, 2.6, 2600),
+}
+DRONE = {"iron": (38, 45, 50), "ice": (45, 52, 64), "lava": (45, 52, 57), "hollow": (45, 52, 57), "tide": (43, 50, 55), "hive": (40, 47, 53)}
+
+
+def dig_base(rock):
+    """Always there: slow chords, a deep note, a drone, a pulse felt more than heard."""
+    tone, swing, star, sub, pulse, drone, air_, room, damp = BED[rock]
+    r = Ring(128, DIG_BPM)
+    t = np.arange(r.n) / SR
+    whole = r.n / SR
+    for i, k, lo, chord in spans(rock):
+        span = 8 * k * r.spb
+        slow = min(3.0, span * 0.45)
+        r.add(i * 8, pad(chord, span, 300 + i, tone + swing * np.sin(TAU * i / 16 - 1.2), slow, slow * 1.3), 0.8, 0, 0.5)
+        r.add(i * 8 + 2, ring_filter(pad([x + 12 for x in chord[1:]], span * 0.7, 400 + i, 1500, slow, slow * 1.3), lo=500), star, 0, 0.9)
+        f = hz(lo)
+        deep = times(span + 2)
+        r.add(i * 8, (np.sin(TAU * f * deep) + 0.4 * np.sin(TAU * 2 * f * deep) + 0.14 * np.sin(TAU * 3 * f * deep)) * adsr(len(deep), 1.2, 2.2), sub, 0, 0.1)
+        if pulse:
+            p = times(1.2)
+            thump = (np.sin(TAU * f * p) + 0.45 * np.sin(TAU * 2 * f * p)) * np.exp(-p * 3.6) * adsr(len(p), 0.04, 0.3)
+            for b in range(0, 8 * k, 2):
+                r.add(i * 8 + b, thump, pulse * (1 if b % 4 == 0 else 0.6), 0, 0.2)
+                if rock == "lava":
+                    r.add(i * 8 + b + 0.75, thump, pulse * 0.45, 0, 0.2)
+    for ch in range(2):
+        x = np.zeros(r.n)
+        for note, amp in zip(DRONE[rock], (0.5, 0.35, 0.16)):
+            for det in (-0.09, 0.09 + 0.03 * ch):
+                x += amp * np.sin(TAU * round((hz(note) + det * 2) * whole) / whole * t + ch * 0.8 + note)
+        r.dry[:, ch] += x * (0.75 + 0.25 * np.sin(TAU * 3 * t / whole + 1.5 * ch)) * drone
+    if air_:
+        a = np.random.default_rng(5).standard_normal((r.n, 2))
+        a[:, 1] = 0.4 * a[:, 0] + 0.92 * a[:, 1]
+        a = ring_filter(a, *{"ice": (4200, 8000), "hollow": (350, 1100), "tide": (500, 1800)}.get(rock, (2600, 5200)))
+        turns = (4, 5) if rock != "tide" else (8, 0)
+        gate = np.clip(0.4 + 0.6 * np.sin(TAU * turns[0] * t / whole) * np.sin(TAU * turns[1] * t / whole + 1 if turns[1] else np.pi / 2), 0, 1) ** 2
+        r.dry += a / a.std() * gate[:, None] * air_
+    if rock == "tide":
+        # The whole bed comes and goes like water, one side after the other.
+        for ch in range(2):
+            r.dry[:, ch] *= 0.8 + 0.2 * np.sin(TAU * 16 * t / whole - 1.2 + 0.8 * ch)
+    return ring_filter(r.out(room, 41, damp), None, 8000, 1)
+
+
+def dig_color(rock):
+    """The rock's own voice: its tune, what else lives there, and the old radio's reply."""
+    r, far = Ring(128, DIG_BPM), Ring(128, DIG_BPM)
+    rng = np.random.default_rng(77)
+    p = prog(rock)
+    for c, beat, name, length in TUNES[rock]:
+        n, at, secs = m(name), c * 8 + beat, length * r.spb
+        lean = 0.14 * np.sin(c + beat)
+        if rock in ("iron", "tide"):
+            r.add(at, glass(n, secs), 0.17, lean, 0.5)
+        elif rock == "ice":
+            r.add(at, bowed(n, secs), 0.10, lean * 1.5, 0.8)
+            r.add(at, bell(n, 3.0, 0.25), 0.05, -lean, 0.9)
+        elif rock == "lava":
+            r.add(at, ember(n, secs), 0.16, lean, 0.4)
+            r.add(at, ember(n - 12, secs), 0.08, -lean, 0.3)
+        elif rock == "hollow":
+            r.add(at, horn(n, secs), 0.13, lean, 0.9)
+        else:
+            r.add(at, glass(n, secs), 0.13, lean, 0.35)
+            if length >= 3:
+                r.add(at + 0.5, swarm(n + 12, secs, 12.5), 0.03, 0.4, 0.6)
+                r.add(at + 0.75, swarm(n, secs, 10.0), 0.045, -0.4, 0.6)
+    if rock == "iron":
+        for c, beat, name in ((1, 7, "D4"), (4, 5, "A3"), (7, 1, "E4"), (10, 6, "G3"), (12, 6, "D4"), (15, 1, "A3")):
+            r.add(c * 8 + beat, struck(m(name)), 0.05, 0.5 * (-1) ** c, 1.0)
+        calls = [(4, 3, "D5 A5 E5"), (10, 2, "G5 E5 D5 G4"), (15, 3, "E5 A5 D5")]
+    elif rock == "ice":
+        for c in (1, 3, 5, 7, 11, 13, 15):
+            v = p[c][1]
+            for k in range(6):
+                far.add(c * 8 + 4 + k * 0.5, bell(v[(3 - k) % 4] + 24, 2.2, 0.15), 0.02 * (1 - 0.1 * k) * rng.uniform(0.7, 1), 0.6 - 0.24 * k, 1.0)
+        calls = []
+    elif rock == "lava":
+        for k in range(34):
+            at = rng.integers(0, 256) / 2 + 0.25
+            v = p[int(at // 8) % 16][1]
+            far.add(at, blip(v[rng.integers(0, 4)] + rng.choice([0, 12])), 0.035 * rng.uniform(0.5, 1), rng.uniform(-0.6, 0.6), 0.5)
+        calls = [(5, 3, "A4 C5 A4 E4"), (13, 6, "F5 D5 Bb4")]
+    elif rock == "hollow":
+        q = times(2.4)
+        for c, beat, name in ((2, 5, "E6"), (5, 6, "B5"), (10, 3, "D6"), (13, 1, "A5")):
+            far.add(c * 8 + beat, np.sin(TAU * hz(m(name)) * q) * np.exp(-q * 3) * adsr(len(q), 0.004, 0.5), 0.03, 0.5 * (-1) ** c, 1.0)
+        calls = [(5, 2, "E5 B4"), (12, 5, "D5 A4 E4")]
+    elif rock == "tide":
+        # Notes washing up and drawing back, over two bars.
+        for c in range(16):
+            v = p[c][1]
+            roll = [v[0], v[1], v[2], v[3], v[1] + 12, v[2] + 12, v[3] + 12, v[2] + 12, v[1] + 12, v[3], v[2], v[1]]
+            for k in range(16):
+                r.add(c * 8 + k / 2, glass(roll[k % 12], 0.3), 0.055 * (0.25 + 0.75 * np.sin(np.pi * (k + 0.5) / 16) ** 1.5), -0.55 + 1.1 * k / 15, 0.5)
+        calls = [(3, 4, "D5 G5 E5"), (11, 5, "A5 F5 C5")]
+    else:
+        # The one voice that belongs to the hive: short, many, never quite together.
+        calls = [(2, 1, "E5 F5 E5 B4 E5"), (5, 4, "C5 E5 F5 E5"), (7, 6, "A5 E5 F5"), (10, 1, "C5 F5 E5 C5 A4"), (12, 3, "D5 F5 E5 A4"), (15, 2, "F5 E5 B4")]
+    q = Ring(128, DIG_BPM)
+    for c, beat, run in calls:
+        step = 0.25 if rock == "hive" else 0.5
+        for j, name in enumerate(run.split()):
+            q.add(c * 8 + beat + j * step, radio(m(name), 0.13 if rock == "hive" else 0.2), 0.11 * (1 - 0.1 * j), 0.35 if c % 2 else -0.35, 0.7)
+    q.echo(0.75 if rock == "hive" else 1.5, 0.5, 6, 1200)
+    r.echo({"iron": 1.5, "ice": 3, "lava": 1.5, "hollow": 3, "tide": 1.5, "hive": 0.75}[rock], {"hollow": 0.5, "ice": 0.4, "lava": 0.25, "tide": 0.25}.get(rock, 0.36), 4, {"ice": 3200, "hollow": 1100}.get(rock, 1500))
+    far.echo(1.5, 0.45, 4, 2600)
+    room = {"iron": 4.2, "ice": 5.5, "lava": 3.0, "hollow": 7.0, "tide": 4.2, "hive": 2.4}[rock]
+    return ring_filter(r.out(room, 42, 3200) + far.out(room, 44, 4200) + q.out(room, 43, 2200), None, 8000, 1)
+
+
+# Which eighths the sequence plays, and which chord note: a dot rests.
+SEQ = {"iron": "0.2.1.3. 0.2.13.2", "ice": "..3..1.. ..2..3..", "lava": "00.00.00 00.00.0.", "hollow": "0..0.... 0..2....", "tide": "0123.321 0123.32.", "hive": "01020103 01020313"}
+
+
+def dig_groove(rock):
+    """As the rock stirs: a low sequence, a heartbeat, a breath of hiss. No tune, no jingle."""
+    r = Ring(128, DIG_BPM)
+    rng = np.random.default_rng(12)
+    seq = SEQ[rock].split()
+    tone = {"ice": 1300, "lava": 520, "hollow": 600, "hive": 1150}.get(rock, 900)
+    up = {"ice": 24, "lava": 0, "hollow": 0}.get(rock, 12)
+    for bar in range(32):
+        lo, v = prog(rock)[bar // 2]
+        lo = lo + 12 if lo < m("C2") else lo
+        b = bar * 4
+        for k, amp in enumerate((1, 0.4, 0.6, 0.45, 0.85, 0.4, 0.6, 0.5)):
+            r.add(b + k / 2, soft(lo + (12 if k in (3, 6) and rock != "hollow" else 0), 0.42, 480), 0.2 * amp, 0, 0.08)
+        for k, c in enumerate(seq[bar % 2]):
+            if c != ".":
+                x = soft(v[int(c)] + up, 0.7, tone)
+                r.add(b + k / 2, x, 0.11 * rng.uniform(0.75, 1), 0.35 * (-1) ** k, 0.55, rng.uniform(0, 0.006))
+        r.add(b, kick(46, 0.4, 0.3), 0.24, 0, 0.06)
+        r.add(b + 0.5, kick(46, 0.3, 0.3), 0.10, 0, 0.06)
+        if bar % 2:
+            r.add(b + 2.5, kick(46, 0.4, 0.3), 0.15, 0, 0.06)
+        for k in range(8):
+            r.add(b + k / 2, shaker(k % 5, 0.12, 4200), (0.03 if k % 4 == 2 else 0.013) * rng.uniform(0.7, 1), 0.3, 0.3)
+    r.echo(0.75, 0.3, 3, 1400)
+    return ring_filter(r.out(2.6, 22, 3000), None, 7000, 1)
+
+
+def dig_danger(rock):
+    """While a brood is out: drums, a low drive and a nagging high string."""
+    r = Ring(128, DIG_BPM)
+    rng = np.random.default_rng(13)
+    for bar in range(32):
+        low, v = prog(rock)[bar // 2]
+        b = bar * 4
+        for beat in (0, 0.75, 1.5, 2, 2.75, 3.5):
+            r.add(b + beat, kick(50, 1.4), 0.3 if beat in (0, 2) else 0.2, 0, 0.05)
+        for beat in (1, 3):
+            r.add(b + beat, brush(int(beat)), 0.17, 0.05, 0.3)
+        fill = bar % 4 == 3
+        for k, beat in enumerate([0.5, 1.25, 1.75, 2.5, 3.25, 3.75] if not fill else np.arange(2, 4, 0.25)):
+            note = m("D3") - [0, 0, 3, 5, 5, 7, 7, 10][k]
+            r.add(b + beat, tom(note), (0.13 if fill else 0.1) * rng.uniform(0.8, 1), -0.4 + 0.11 * k, 0.3)
+        lo = low + (12 if low < m("C2") else 0)
+        for k in range(8):
+            r.add(b + k / 2, growl(lo + (12 if k in (3, 6) else 0), 0.16, 900), 0.085 if k % 2 == 0 else 0.06, 0, 0.12)
+        top = v[3] + 12
+        for k in range(16):
+            # Leans a half step up and falls back.
+            n = top + (1 if k % 8 == 3 else 0) - (0 if k % 4 < 2 else 5)
+            r.add(b + k / 4, pluck(n, 0.25, 1.2, 1.0), 0.07 * (1.25 if k % 4 == 0 else 0.8), 0.45 * (-1) ** (k // 2), 0.3)
+    return r.out(1.3, 23)
+
+
+def dig_boss(rock):
+    """While the core is awake, on top of the danger layer: brass, in the rock's own notes."""
+    r = Ring(128, DIG_BPM)
+    scale = ROCKS[rock]["scale"]
+    home_in = lambda n: n if n % 12 in scale else n + 1 if (n + 1) % 12 in scale else n - 1
+    for bar in range(32):
+        b = bar * 4
+        lo = prog(rock)[bar // 2][0] + 12
+        near = 1 if (lo + 1) % 12 in scale else 2
+        under = -1 if (lo - 1) % 12 in scale else -2
+        riff = [(0, 0, 0.7), (0.75, 0, 0.2), (1, near, 0.45), (1.5, 0, 0.8)] if bar % 2 == 0 \
+            else [(0, 0, 0.45), (0.5, under, 0.45), (1, 0, 1.4), (3, 7, 0.4), (3.5, 5, 0.4)]
+        for beat, step, length in riff:
+            for part, gain in ((0, 0.12), (12, 0.05)):
+                r.add(b + beat, growl(home_in(lo + step) + part, length * r.spb, 1900, 0.03), gain, -0.12 if part else 0.12, 0.3)
+        r.add(b, tom(m("D2"), 0.8), 0.32, 0, 0.35)
+        if bar % 2:
+            for k in range(4):
+                r.add(b + 3 + k / 4, tom(m("D2") + k, 0.4), 0.13 + 0.035 * k, 0.1, 0.3)
+        # An alarm bell, far off.
+        if bar % 4 == 0:
+            a = prog(rock)[bar // 2][1][3] + 12
+            r.add(b + 2, bell(a, 3.0, 1.4), 0.05, -0.5, 0.9)
+            r.add(b + 2.5, bell(a + 1, 3.0, 1.4), 0.04, -0.5, 0.9)
+    return r.out(2.2, 24)
 
 
 # ------------------------------------------------------------------ ambience
@@ -1193,9 +1303,13 @@ for v in range(3):
 
 # How loud each loop is on average, in decibels. The dig layers are balanced
 # against each other here, so the game plays them all at full.
-MUSIC = {"home": (home, -27.5), "dig_base": (dig_base, -27.0), "dig_groove": (dig_groove, -26.0), "dig_danger": (dig_danger, -24.0),
-    "dig_boss": (dig_boss, -25.5), "color_iron": (color_iron, -28.0), "color_ice": (color_ice, -29.0), "color_lava": (color_lava, -28.0),
-    "color_hollow": (color_hollow, -29.5), "color_tide": (color_tide, -28.0), "color_hive": (color_hive, -28.5)}
+DIG_LAYERS = {"base": (dig_base, -27.0), "color": (dig_color, -30.0), "groove": (dig_groove, -29.0), "danger": (dig_danger, -24.0), "boss": (dig_boss, -25.5)}
+# How far each rock's voice sits from the usual level.
+COLOR_LEAN = {"iron": -2.0, "ice": 0.0, "lava": 1.0, "hollow": -3.0, "tide": -1.0, "hive": 0.0}
+MUSIC = {"home": (home, -27.5)}
+for _rock in ROCKS:
+    for _layer, (_make, _level) in DIG_LAYERS.items():
+        MUSIC["%s_%s" % (_rock, _layer)] = (functools.partial(_make, _rock), _level + (COLOR_LEAN[_rock] if _layer == "color" else 0))
 AMBIENCE = {"iron": (amb_iron, -37.0), "ice": (amb_ice, -39.0), "lava": (amb_lava, -36.0), "hollow": (amb_hollow, -37.0),
     "tide": (amb_tide, -36.0), "hive": (amb_hive, -38.0), "space": (amb_space, -41.0)}
 
@@ -1249,7 +1363,7 @@ def main():
     want = set(sys.argv[1:])
     jobs = [("music", n) for n in MUSIC] + [("ambience", n) for n in AMBIENCE] + [("sfx", n) for n in SFX]
     if want:
-        jobs = [j for j in jobs if j[0] in want or j[1] in want]
+        jobs = [j for j in jobs if j[0] in want or j[1] in want or j[1].split("_")[0] in want & set(ROCKS)]
     for kind in ("music", "ambience", "sfx"):
         os.makedirs(os.path.join(OUT, kind), exist_ok=True)
     with multiprocessing.Pool() as pool:
