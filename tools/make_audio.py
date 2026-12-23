@@ -565,66 +565,96 @@ def color_hive():
     return r.out(1.4, 36)
 
 
-# The home screen's: 32 bars at 92, swung, in F, as A A B A.
-HOME_A = [
-    [(0, "A4", 0.75), (1, "C5", 0.5), (1.5, "D5", 0.5), (2, "C5", 1), (3, "A4", 0.5), (3.5, "F4", 0.5)],
-    [(0, "G4", 0.75), (1, "A4", 0.5), (1.5, "C5", 1.5)],
-    [(0, "D5", 0.75), (1, "F5", 0.5), (1.5, "D5", 0.5), (2, "C5", 0.5), (2.5, "D5", 0.5), (3, "Bb4", 1)],
-    [(0, "G4", 0.5), (0.5, "A4", 0.5), (1, "Bb4", 0.5), (1.5, "G4", 1.5)],
-    [(0, "A4", 0.75), (1, "C5", 0.5), (1.5, "D5", 0.5), (2, "C5", 1), (3, "A4", 0.5), (3.5, "C5", 0.5)],
-    [(0, "F5", 1), (1, "E5", 0.5), (1.5, "D5", 0.5), (2, "A4", 2)],
-    [(0, "Bb4", 0.5), (0.5, "D5", 0.5), (1, "F5", 0.5), (1.5, "D5", 0.5), (2, "E5", 0.5), (2.5, "C5", 0.5), (3, "Bb4", 0.5), (3.5, "G4", 0.5)],
-    [(0, "A4", 0.5), (0.5, "F4", 1), (2.5, "C5", 0.25), (3, "F5", 0.5)],
+# The home screen's: sixteen chords of two bars, just under 62 to the minute, in
+# a D minor that never quite comes home. Two minutes, at a length the FFT is
+# quick with. (bass, chord)
+HOME_LEN = 5467500
+HOME_CH = [
+    ("D2", "F3 A3 C4 E4"), ("Bb1", "F3 A3 C4 D4"), ("F2", "G3 A3 C4 E4"), ("C2", "F3 G3 C4 D4"),
+    ("D2", "F3 A3 C4 E4"), ("G1", "F3 A3 Bb3 D4"), ("Bb1", "F3 A3 C4 D4"), ("A1", "E3 G3 A3 D4"),
+    ("F2", "E3 A3 C4 G4"), ("E2", "E3 G3 C4 D4"), ("G1", "F3 A3 Bb3 D4"), ("Bb1", "F3 A3 D4 E4"),
+    ("D2", "F3 A3 C4 E4"), ("Bb1", "F3 A3 C4 D4"), ("G1", "F3 Bb3 D4 A4"), ("A1", "E3 G3 A3 D4"),
 ]
-HOME_B = [
-    [(0, "D5", 2), (2, "F5", 1), (3, "D5", 1)], [(0, "Db5", 2), (2, "F5", 1), (3, "Db5", 1)],
-    [(0, "C5", 1.5), (1.5, "A4", 0.5), (2, "C5", 2)], [(0, "F#4", 0.5), (0.5, "A4", 0.5), (1, "C5", 0.5), (1.5, "D5", 1.5)],
-    [(0, "Bb4", 1), (1, "D5", 1), (2, "F5", 1), (3, "D5", 1)], [(0, "E5", 1.5), (1.5, "D5", 0.5), (2, "C5", 1), (3, "Bb4", 1)],
-    [(0, "A4", 0.5), (0.5, "C5", 0.5), (1, "F5", 2)], [(2, "C5", 0.25), (2.5, "C5", 0.25), (3, "D5", 0.25), (3.5, "E5", 0.25)],
+# The tune, with long rests. (chord, beat, note, length)
+HOME_TUNE = [
+    (0, 2, "A4", 2), (0, 4, "C5", 1), (0, 5, "D5", 5), (1, 3, "C5", 1.5), (1, 4.5, "A4", 4),
+    (2, 3, "G4", 1.5), (2, 4.5, "A4", 1.5), (2, 6, "C5", 5),
+    (4, 2, "A4", 2), (4, 4, "C5", 1), (4, 5, "E5", 4), (5, 1, "D5", 2), (5, 3, "Bb4", 1.5), (5, 4.5, "A4", 5),
+    (7, 2, "G4", 2), (7, 4, "D4", 5),
+    (8, 2, "C5", 2), (8, 4, "E5", 1), (8, 5, "G5", 5), (9, 3, "E5", 1.5), (9, 4.5, "D5", 4),
+    (10, 2, "F5", 2), (10, 4, "D5", 1.5), (10, 5.5, "A4", 5),
+    (12, 2, "A4", 2), (12, 4, "C5", 1), (12, 5, "D5", 5), (13, 3, "C5", 1.5), (13, 4.5, "A4", 5),
+    (15, 2, "G4", 2), (15, 4, "E4", 6),
 ]
-# Two half-bar chords a bar: (bass, chord).
-F, BB, C7, DM, GM = ("F2", "A3 C4 F4"), ("Bb2", "Bb3 D4 F4"), ("C2", "Bb3 E4 G4"), ("D2", "A3 D4 F4"), ("G2", "Bb3 D4 F4")
-FA, BBM, D7 = ("A2", "A3 C4 F4"), ("Bb2", "Bb3 Db4 G4"), ("D2", "A3 C4 F#4")
-HOME_CH_A = [(F, F), (FA, FA), (BB, BB), (C7, C7), (F, F), (DM, DM), (GM, C7), (F, F)]
-HOME_CH_B = [(BB, BB), (BBM, BBM), (FA, FA), (D7, D7), (GM, GM), (C7, C7), (F, F), (C7, C7)]
+# What the old radio picks up: (chord, beat, notes).
+HOME_CALLS = [(3, 2, "D5 G5 A5 D5"), (6, 3, "F5 A5 D5 C5 A4"), (11, 2, "E5 A5 D5 F5"), (14, 3, "D5 A5 G5 D5 Bb4")]
+
+
+@kept
+def glass(note, dur):
+    """A soft electric piano with the edge rubbed off."""
+    f, t = hz(note), times(dur + 2.2)
+    mod = 0.55 * np.exp(-t * 1.6) * np.sin(TAU * f * t)
+    x = np.sin(TAU * f * t + mod) * np.exp(-t * 0.75)
+    x += 0.10 * np.sin(TAU * f * 2.003 * t) * np.exp(-t * 0.9) + 0.03 * np.sin(TAU * f * 4.01 * t) * np.exp(-t * 2.5)
+    return x * adsr(len(t), 0.03, 1.8)
+
+
+@kept
+def radio(note, dur=0.2):
+    """A square wave held at 11 kHz in sixteen steps, then dulled: the one trace of an old game."""
+    f, t = hz(note), times(dur)
+    x = sum(np.sin(TAU * f * k * t + 0.05 * np.sin(TAU * 5 * t) * k) / k for k in range(1, 14, 2))
+    x = np.round(x[(np.arange(len(x)) // 4) * 4] * 8) / 8
+    return band(x, 250, 1500) * adsr(len(t), 0.012, 0.09)
 
 
 def home():
-    """The rig pottering about between drops, whistling."""
-    r = Ring(128, 92, 0.14)
-    rng = np.random.default_rng(41)
-    parts = [(HOME_A, HOME_CH_A), (HOME_A, HOME_CH_A), (HOME_B, HOME_CH_B), (HOME_A, HOME_CH_A)]
-    for turn, (notes, chords) in enumerate(parts):
-        for bar in range(8):
-            b = (turn * 8 + bar) * 4
-            for beat, name, length in notes[bar]:
-                n = m(name)
-                if turn == 2:
-                    r.add(b + beat, keys(n, length * r.spb + 0.6, 0.8), 0.11, -0.1, 0.45)
-                    r.add(b + beat, bell(n + 12, 1.8, 0.5), 0.03, 0.3, 0.6)
-                else:
-                    r.add(b + beat, whistle(n + 12, length * r.spb * 0.9), 0.062, 0.08, 0.5)
-                    if turn == 3:
-                        r.add(b + beat, marimba(n, 0.7), 0.075, -0.3, 0.35)
-            for half in range(2):
-                lo, chord = chords[bar][half]
-                r.add(b + half * 2, bass(m(lo), 0.32, 1.3), 0.2, 0, 0.08)
-                r.add(b + half * 2 + 1, bass(m(lo) + (7 if half else 12), 0.18, 1.2), 0.11, 0, 0.08)
-                if half and bar % 4 == 3:
-                    r.add(b + 3.5, bass(m(lo) + 5, 0.16, 1.2), 0.12, 0, 0.08)
-                for off in (0.5, 1.5):
-                    for i, note in enumerate(m(x) for x in chord.split()):
-                        r.add(b + half * 2 + off, pluck(note, 0.35, 0.8, 0.55), 0.06, 0.45 - 0.2 * i, 0.3, 0.007 * i)
-                r.add(b + half * 2 + 1, brush(half + 3), 0.05 * rng.uniform(0.8, 1), 0.2, 0.25)
-                r.add(b + half * 2, kick(56, 0.5, 0.2), 0.13, 0, 0.05)
-            for k in range(8):
-                r.add(b + k / 2, shaker(k), (0.026 if k % 2 else 0.014) * rng.uniform(0.7, 1), -0.35, 0.15)
-            if bar % 2 == 1 and turn != 2:
-                r.add(b + 3.5, clank(m("C6"), 0.3, 1.2), 0.035, 0.5, 0.5)
-            if bar % 2 == 0:
-                lo, chord = chords[bar][0]
-                r.add(b, pad([m(x) for x in chord.split()], 8 * r.spb * 0.8, b, 700), 0.2, 0, 0.3)
-    return r.out(1.6, 41)
+    """A signal from far off: slow chords, a tune with room round it, a faint reply."""
+    beats = len(HOME_CH) * 8
+    bpm = beats * 60 * SR / HOME_LEN
+    bed, tune_, call = Ring(beats, bpm), Ring(beats, bpm), Ring(beats, bpm)
+    n, span = bed.n, 8 * bed.spb
+    t = np.arange(n) / SR
+    whole = n / SR
+    for i, (lo, chord) in enumerate(HOME_CH):
+        notes = [m(x) for x in chord.split()]
+        bed.add(i * 8, pad(notes, span, 70 + i, 950 + 330 * np.sin(TAU * i / 16 - 1.2), 3.2, 4.5), 0.8, 0, 0.55)
+        # The same chord an octave up, very faint and later: starlight on it.
+        bed.add(i * 8 + 2, ring_filter(pad([x + 12 for x in notes[1:]], span * 0.7, 170 + i, 1500, 3.5, 4.5), lo=500), 0.13, 0, 0.9)
+        f = hz(m(lo) + (12 if m(lo) < m("A1") else 0))
+        deep = times(span + 2.5)
+        bed.add(i * 8, (np.sin(TAU * f * deep) + 0.35 * np.sin(TAU * 2 * f * deep) + 0.12 * np.sin(TAU * 3 * f * deep)) * adsr(len(deep), 1.6, 2.8), 0.16, 0, 0.12)
+        # A pulse felt more than heard.
+        p = times(1.5)
+        for k in range(0, 8, 2):
+            bed.add(i * 8 + k, (np.sin(TAU * f * p) + 0.4 * np.sin(TAU * 2 * f * p)) * np.exp(-p * 3.2) * adsr(len(p), 0.05, 0.4), 0.045 if k % 4 else 0.075, 0, 0.25)
+    # A drone on D and A, in whole turns a loop, each side beating at its own pace.
+    for ch in range(2):
+        drone = np.zeros(n)
+        for note, amp in ((38, 0.5), (45, 0.35), (50, 0.28), (57, 0.1)):
+            for det in (-0.09, 0.09 + 0.03 * ch):
+                drone += amp * np.sin(TAU * round((hz(note) + det * 2) * whole) / whole * t + ch * 0.8 + note)
+        bed.dry[:, ch] += drone * (0.75 + 0.25 * np.sin(TAU * 3 * t / whole + 1.5 * ch)) * 0.055
+    # Radio shimmer, coming and going.
+    air = np.random.default_rng(5).standard_normal((n, 2))
+    air[:, 1] = 0.4 * air[:, 0] + 0.92 * air[:, 1]
+    air = ring_filter(air, 2600, 5200)
+    gate = np.clip(0.35 + 0.65 * np.sin(TAU * 5 * t / whole) * np.sin(TAU * 7 * t / whole + 1), 0, 1) ** 2
+    bed.dry += air / air.std() * gate[:, None] * 0.0035
+    for c, beat, name, length in HOME_TUNE:
+        tune_.add(c * 8 + beat, glass(m(name), length * tune_.spb), 0.17, 0.12 * np.sin(c + beat), 0.5)
+    tune_.echo(1.5, 0.42, 5, 1500)
+    for c, beat, run in HOME_CALLS:
+        for j, name in enumerate(run.split()):
+            call.add(c * 8 + beat + j * 0.5, radio(m(name)), 0.05 * (1 - 0.1 * j), 0.3 if c % 2 else -0.3, 0.7)
+    call.echo(1.5, 0.55, 6, 1200)
+    p = times(2.4)
+    ping = np.sin(TAU * hz(86) * (1 - 0.004 * p) * p) * np.exp(-p * 2.6) * adsr(len(p), 0.02, 0.5)
+    for c, beat in ((3, 5), (10, 1)):
+        call.add(c * 8 + beat, ping, 0.016, -0.35 if c % 2 else 0.35, 0.9)
+    x = bed.out(4.5, 41, 2600) + db(4) * tune_.out(5.0, 42, 2600) + db(7) * call.out(5.0, 43, 2200)
+    return ring_filter(x, None, 7000, 1)
 
 
 # ------------------------------------------------------------------ ambience
@@ -1163,7 +1193,7 @@ for v in range(3):
 
 # How loud each loop is on average, in decibels. The dig layers are balanced
 # against each other here, so the game plays them all at full.
-MUSIC = {"home": (home, -24.5), "dig_base": (dig_base, -27.0), "dig_groove": (dig_groove, -26.0), "dig_danger": (dig_danger, -24.0),
+MUSIC = {"home": (home, -27.5), "dig_base": (dig_base, -27.0), "dig_groove": (dig_groove, -26.0), "dig_danger": (dig_danger, -24.0),
     "dig_boss": (dig_boss, -25.5), "color_iron": (color_iron, -28.0), "color_ice": (color_ice, -29.0), "color_lava": (color_lava, -28.0),
     "color_hollow": (color_hollow, -29.5), "color_tide": (color_tide, -28.0), "color_hive": (color_hive, -28.5)}
 AMBIENCE = {"iron": (amb_iron, -37.0), "ice": (amb_ice, -39.0), "lava": (amb_lava, -36.0), "hollow": (amb_hollow, -37.0),

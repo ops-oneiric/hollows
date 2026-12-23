@@ -34,7 +34,7 @@ godot --headless --path . --import
 | `godot --headless --path . --script res://tools/balance.gd -- --seeds 1000` | The full 1,000-seed run from the design document |
 | `godot --headless --path . --script res://tools/gate1.gd -- <runs folder>` | Gate 1 report on recorded runs: did players dig differently after the first wave? See below |
 | `godot --headless --path . --script res://tools/gate2.gd` | Gate 2 report: every rock, rig and boss checked for fair and different play by the bots. See below |
-| `python3 tools/make_audio.py [names]` | Composes and renders the music, ambience and effects into `audio/` (needs `numpy scipy soundfile`), about 25 seconds for all |
+| `python3 tools/make_audio.py [names]` | Composes and renders the music, ambience and effects into `audio/` (needs `numpy scipy soundfile`), a minute or two for all |
 | `python3 tools/list_text.py` | Lists every word the player sees, with the file and line or data entry it comes from, in `docs/text.md`, for reviewing the writing |
 | `godot --path . --resolution 786x1704 --script res://tools/shots.gd -- --fresh --safe-area 62,0,34,0 shots` | Plays a scripted run and saves screenshots to `shots/`, here with an iPhone 16 Pro's Dynamic Island and home indicator faked |
 
