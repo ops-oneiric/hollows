@@ -236,6 +236,10 @@ static func _kinds(offers: Array) -> Array:
 ## The rock must be drawn where the bots, ore and fingers are after the board
 ## changes size: the picture may not differ from one drawn afresh.
 func _check_resize() -> void:
+	if DisplayServer.get_name() == "headless":
+		# It compares pictures of the screen, and there is no screen.
+		print("  skip  the resize check, which needs a window")
+		return
 	# On a plain sheet over the whole screen, so nothing behind it moves.
 	var sheet := CanvasLayer.new()
 	sheet.layer = 100

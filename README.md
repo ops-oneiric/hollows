@@ -29,7 +29,7 @@ godot --headless --path . --import
 | `godot --path .` | Runs the game |
 | `godot --headless --path . --script res://tests/run_tests.gd` | Simulation tests: generation, digging, pathing, devices, determinism, save and resume (about two minutes; `-- --part 1/3`, `2/3` and `3/3` side by side take one); add `-- --only tide` to run just the tests with "tide" in their names |
 | `godot --headless --path . --script res://tests/guide_test.gd -- --fresh` | Plays the guided drop from the first tap to the first lift-off, and lays out the tips, the prompts and a full results card on five screen sizes, with and without larger text. It can run beside `ui_test.gd` |
-| `godot --headless --path . --script res://tests/ui_test.gd` | Plays the real game with synthetic pointer events: home, settings and help, draw, cancel, place, remove, plan pause, pause menu, save, the lift-off countdown and flight, results, workshop, reset. It keeps its own save folder |
+| `godot --headless --path . --script res://tests/ui_test.gd` | Plays the real game with synthetic pointer events: home, settings and help, draw, cancel, place, remove, plan pause, pause menu, save, the lift-off countdown and flight, results, workshop, reset. It keeps its own save folder. With a window it also checks the picture after a resize, but then a real mouse over that window spoils its taps |
 | `godot --headless --path . --script res://tools/balance.gd` | Balance run: five tunnel policies over 200 seeds |
 | `godot --headless --path . --script res://tools/balance.gd -- --seeds 1000` | The full 1,000-seed run from the design document |
 | `godot --headless --path . --script res://tools/gate1.gd -- <runs folder>` | Gate 1 report on recorded runs: did players dig differently after the first wave? See below |
