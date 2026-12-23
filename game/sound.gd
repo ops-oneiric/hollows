@@ -12,7 +12,7 @@ const VOICES := 16
 ## Overall loudness of the caws.
 const GAIN := 3.0
 ## Least time between two plays of the same cue, in milliseconds.
-const GAPS := {"spark": 150, "tick": 35, "dig": 60, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 500, "tide": 400, "drown": 300,
+const GAPS := {"spark": 150, "tick": 35, "dig": 60, "shot": 70, "zap": 120, "die": 40, "hull": 150, "flame": 250, "mend": 900, "freeze": 1500, "tide": 400, "drown": 300,
 	"devhit": 500, "spit": 150, "amber": 300}
 
 ## The rig's caw when ore comes in: seconds long, and how many times its beak
@@ -29,7 +29,7 @@ const FILES: Array[String] = ["dig_rock", "dig_soft", "dig_hard", "ore", "amber"
 const TAKES := {"dig_rock": 4, "dig_soft": 4, "dig_hard": 4}
 ## How far a cue's pitch wanders from one play to the next.
 const WANDER := {"dig_rock": 0.07, "dig_soft": 0.07, "dig_hard": 0.05, "shot": 0.05, "shot_gun": 0.05, "zap": 0.06, "die": 0.12,
-	"flame": 0.06, "devhit": 0.06, "spit": 0.08, "spark": 0.1, "hull": 0.04, "drown": 0.08, "ore": 0.03, "tide": 0.06}
+	"flame": 0.06, "devhit": 0.06, "spit": 0.08, "spark": 0.1, "hull": 0.04, "drown": 0.08, "freeze": 0.08, "ore": 0.03, "tide": 0.06}
 
 ## The drill's motor: runs while a drill bites, so a new tunnel is heard from
 ## its first moment, not when its first tile breaks. Its pitch follows the rock.

@@ -899,12 +899,30 @@ def lure():
     return tail(fit(*[(chirp, 1 - 0.12 * i, i * 0.16) for i in range(3)]), 0.6, 0.25)
 
 
-@sfx(-15)
+@sfx(-23)
 def freeze():
+    """A gust of frosty wind through the tunnel, and rime creeping after it."""
+    n = int(1.7 * SR)
+    t = np.arange(n) / SR
     rng = np.random.default_rng(309)
-    parts = [(bell(int(n), 0.8, 1.2), 0.4, i * 0.035) for i, n in enumerate((93, 97, 100, 104, 107))]
-    parts += [(burst(310 + i, 0.03, 3500, 11000, 160), rng.uniform(0.3, 0.8), rng.uniform(0, 0.28)) for i in range(12)]
-    return tail(fit(*parts), 0.6, 0.2)
+    # The gust: slow in, slower out, its pitch rising and sinking with it.
+    gust = np.sin(np.pi * (t / t[-1]) ** 0.7) ** 1.6
+    air = rng.standard_normal(n)
+    low, high = band(air, 260, 620), band(air, 620, 1500)
+    wind = low * (1 - 0.6 * gust) + high * gust * 0.8
+    # A faint whistle inside it, wavering, never quite a note.
+    slow = band(rng.standard_normal(n), None, 5)
+    slow /= np.abs(slow).max()
+    drift = 820 * 2 ** (0.35 * gust + 0.12 * slow)
+    breath = band(rng.standard_normal(n), None, 40)
+    whistle = np.sin(TAU * np.cumsum(drift) / SR) * breath / np.abs(breath).max()
+    rime = np.zeros(n)
+    for _ in range(26):
+        i = int(rng.uniform(0.45, 1.45) * SR)
+        c = burst(int(rng.integers(1e6)), 0.02, 1800, 4200, 190) * rng.uniform(0.2, 1)
+        rime[i : i + len(c)] += c[: n - i]
+    x = wind / wind.std() + 0.5 * whistle / whistle.std() + 0.22 * band(air, 2500, 5000) / 0.3 + 1.3 * rime / np.abs(rime).max()
+    return tail(x * gust * adsr(n, 0.05, 0.4), 0.7, 0.2)
 
 
 @sfx(-17)
