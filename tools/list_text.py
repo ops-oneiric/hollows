@@ -29,6 +29,7 @@ PLAIN = os.path.join(ROOT, "docs", "text.txt")
 # Data files: which fields a player reads, and what the file is shown as.
 DATA = [
     ("asteroids.json", "Rocks: the drop card, workshop and help", ["name", "twist"]),
+    ("paints.json", "Paint jobs: the paint shop", ["name"]),
     ("rigs.json", "Rigs: the drop card and workshop", ["name", "strength", "weakness"]),
     ("devices.json", "Devices: the tray and workshop", ["name", "hint"]),
     ("enemies.json", "Sleepers and bosses", ["name"]),
@@ -52,18 +53,16 @@ SCRIPTS = [
 
 # Words a player reads that look like internal ones: (script, function) to texts.
 ALSO = {
-    ("game/game.gd", "_show_drop"): ["rock", "rocks"],
     ("game/game.gd", "_show_home"): ["drop", "drops"],
     ("game/game.gd", "_show_settings"): ["lock", "own"],
     ("game/game.gd", "_show_results"): ["{ore} banked"],
     ("game/game.gd", "_same_button"): ["%s again"],
-    ("game/game.gd", "_show_unlock"): [" and ", "%s rocks"],
     ("game/game.gd", "_and_list"): ["%s and %s"],
     ("game/game.gd", "_show_daily"): ["%s rig", "day", "days"],
     ("game/game.gd", "_show_center"): ["%d achievements."],
     ("game/game.gd", "_contract_row"): [" and %s"],
     ("game/voice.gd", "reset"): [" and "],
-    ("game/progress.gd", "shop_name"): ["%s rock", "%s rig"],
+    ("game/progress.gd", "shop_name"): ["%s rig", "%s paint"],
 }
 # Strings that read as words but are only compared with or cut from others.
 NOT_SHOWN = {("game/game.gd", "_device_button"): ["Seismic ", "Blast ", "Arc "]}
@@ -176,6 +175,8 @@ SCREENS = [
     ("results", "RESULTS", "game/game.gd", ["_show_results", "_same_button"]),
     ("daily", "DAILY ROCK", "game/game.gd", ["_show_daily"]),
     ("workshop", "WORKSHOP", "game/game.gd", ["_show_workshop", "_shop_row"]),
+    ("paint", "PAINT SHOP", "game/game.gd", ["_show_paints"]),
+    ("mastery", "MASTERY CARD", "game/game.gd", ["_show_mastery"]),
     ("full", "FULL GAME (the purchase card)", "game/game.gd", ["_show_unlock", "_and_list"]),
     ("store", "PURCHASE MESSAGES", "game/store.gd", None),
     ("center", "GAME CENTER CARD", "game/game.gd", ["_show_center"]),
@@ -184,12 +185,12 @@ SCREENS = [
     ("help", "HOW TO PLAY", "game/game.gd", ["_show_help", "_rig_help"]),
 ]
 DATA_TITLES = {
-    "asteroids": "ROCKS: names and descriptions", "rigs": "RIGS: names, strengths and weaknesses", "devices": "DEVICES: names and hints",
+    "asteroids": "ROCKS: names and descriptions", "paints": "PAINT JOBS: names", "rigs": "RIGS: names, strengths and weaknesses", "devices": "DEVICES: names and hints",
     "enemies": "SLEEPERS AND BOSSES: names", "upgrades": "UPGRADES AND RELICS: names and descriptions",
     "hazards": "HAZARD LEVELS AND ROCK MODIFIERS", "contracts": "CONTRACTS: tiers and goals", "unlocks": "WORKSHOP FITTINGS AND RIG FEATS",
     "center": "GAME CENTER ACHIEVEMENTS (players see what is in App Store Connect, so change it there too)",
 }
-SINGULAR = {"asteroids": "rock", "rigs": "rig", "devices": "device", "enemies": "sleeper", "upgrades": "upgrade", "hazards": "hazard",
+SINGULAR = {"asteroids": "rock", "paints": "paintjob", "rigs": "rig", "devices": "device", "enemies": "sleeper", "upgrades": "upgrade", "hazards": "hazard",
     "contracts": "goal", "unlocks": "fitting", "center": "achievement"}
 # Outside the scripts and data: (label, file, how to find it).
 ELSEWHERE = [

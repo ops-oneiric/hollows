@@ -30,23 +30,24 @@ HOME SCREEN
 ========================================================================
 
 home.01 = Settings
-home.02 = Game Center
-home.03 = How to play
-home.04 = DRILLBOT
-home.05 = Resume run
-home.06 = New drop
-home.07 = Start run
-home.08 = Daily rock
-home.09 = Daily rock  ·  done
-home.10 = Daily rock  ·  full game
-home.11 = Dig for ore. Lift off before the rock wakes up.
-home.12 = {ore}%d banked over %d %s  ·  best haul {ore}%d
-home.13 = drop
-home.14 = drops
-home.15 = The save file was changed outside the game, so progress starts again.
-home.16 = This update changed the rocks, so your unfinished run was called off. Any stakes are back.
-home.17 = "Workshop  ·  "
-home.18 = Back to your run…
+home.02 = Mastery
+home.03 = Game Center
+home.04 = How to play
+home.05 = DRILLBOT
+home.06 = Resume run
+home.07 = New drop
+home.08 = Start run
+home.09 = Daily rock
+home.10 = Daily rock  ·  done
+home.11 = Daily rock  ·  full game
+home.12 = Dig for ore. Lift off before the rock wakes up.
+home.13 = {ore}%d banked over %d %s  ·  best haul {ore}%d
+home.14 = drop
+home.15 = drops
+home.16 = The save file was changed outside the game, so progress starts again.
+home.17 = This update changed the rocks, so your unfinished run was called off. Any stakes are back.
+home.18 = "Workshop  ·  "
+home.19 = Back to your run…
 
 ========================================================================
 PICK A ROCK (the drop card)
@@ -58,19 +59,16 @@ drop.03 = . %s to open hazard %d.
 drop.04 = Picking a rock gives up the run you left.
 drop.05 = Rig
 drop.06 = More rocks in the full game
-drop.07 = %d more %s in the workshop.
-drop.08 = rock
-drop.09 = rocks
-drop.10 = Back
-drop.11 = Lean
-drop.12 = Fair
-drop.13 = Rich
-drop.14 = Balanced. Learn here.
-drop.15 = Fast digging. Idle tunnels refreeze.
-drop.16 = Caverns link every nest.
-drop.17 = One giant nest, five stages.
-drop.18 = Pockets flood the tunnels below.
-drop.19 = Water rises. Mine deep first.
+drop.07 = Back
+drop.08 = Lean
+drop.09 = Fair
+drop.10 = Rich
+drop.11 = Balanced. Learn here.
+drop.12 = Fast digging. Idle tunnels refreeze.
+drop.13 = Caverns link every nest.
+drop.14 = One giant nest, five stages.
+drop.15 = Pockets flood the tunnels below.
+drop.16 = Water rises. Mine deep first.
 
 ========================================================================
 WHY SOMETHING IS LOCKED, AND WHAT OPENS NEXT
@@ -80,7 +78,7 @@ lock.01 = Full game
 lock.02 = Feat first
 lock.03 = Clear a core, or %d nests and lift off, at hazard %d
 lock.04 = Clear a core at hazard %d
-lock.05 = %s rock
+lock.05 = %s paint
 lock.06 = %s rig
 
 ========================================================================
@@ -271,12 +269,14 @@ results.13 = Core cleared.
 results.14 = %d nests cleared.
 results.15 = New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut.
 results.16 = Feat done: %s. The %s is in the workshop.
-results.17 = nests cleared
-results.18 = tiles dug
-results.19 = Drop again
-results.20 = Other rocks
-results.21 = Home
-results.22 = %s again
+results.17 = Mastery: %s core at hazard %d. %d of %d.
+results.18 = New paint: %s. It is in the paint shop.
+results.19 = nests cleared
+results.20 = tiles dug
+results.21 = Drop again
+results.22 = Other rocks
+results.23 = Home
+results.24 = %s again
 
 ========================================================================
 DAILY ROCK
@@ -307,8 +307,8 @@ WORKSHOP
 
 workshop.01 = Workshop
 workshop.02 = %d to spend
-workshop.03 = Devices
-workshop.04 = Rocks
+workshop.03 = Paint shop
+workshop.04 = Devices
 workshop.05 = Rigs
 workshop.06 = Feat: %s.
 workshop.07 = Fittings
@@ -320,28 +320,56 @@ workshop.12 = Full game
 workshop.13 = Owned
 
 ========================================================================
+PAINT SHOP
+========================================================================
+
+paint.01 = Paint shop
+paint.02 = %d to spend
+paint.03 = Factory colors
+paint.04 = On your rigs
+paint.05 = Paint my rigs
+paint.06 = "Buy  ·  "
+paint.07 = Fill the mastery card
+paint.08 = %s core at hazard %d
+paint.09 = For ore
+paint.10 = For mastering a rock
+paint.11 = Back
+
+========================================================================
+MASTERY CARD
+========================================================================
+
+mastery.01 = Mastery
+mastery.02 = Clear a rock's core to fill its squares up to that hazard level.
+mastery.03 = Hazard
+mastery.04 = Paint
+mastery.05 = Fill the whole card: %s
+mastery.06 = Every rock and hazard: full game
+mastery.07 = Paint shop
+mastery.08 = Back
+
+========================================================================
 FULL GAME (the purchase card)
 ========================================================================
 
 full.01 = Full game
 full.02 = You own the full game. Thank you!
 full.03 = One purchase. No ads, no timers, nothing else to buy.
-full.04 = The %s rock, ready to fly
-full.05 = " and "
-full.06 = The daily rock, with a streak
-full.07 = Hazards 3 to 5 and rock modifiers, as you clear cores
-full.08 = %s rocks
-full.09 = Mole, Bastion and Ghost rigs, each after its feat
-full.10 = Yours
-full.11 = Yours at once
-full.12 = In the workshop, for ore
-full.13 = Then bought with ore you dig
-full.14 = Waiting for the App Store…
-full.15 = Unlock for %s
-full.16 = Restore purchases
-full.17 = The App Store is not available on this device.
-full.18 = Back
-full.19 = %s and %s
+full.04 = The %s rocks, ready to fly
+full.05 = The daily rock, with a streak
+full.06 = Hazards 3 to 5 and rock modifiers, as you clear cores
+full.07 = Mole, Bastion and Ghost rigs: do each one's feat, then buy it with ore you dig
+full.08 = A paint job for mastering each rock
+full.09 = Yours
+full.10 = Yours at once
+full.11 = Yours to earn
+full.12 = Then earned as you play
+full.13 = Waiting for the App Store…
+full.14 = Unlock for %s
+full.15 = Restore purchases
+full.16 = The App Store is not available on this device.
+full.17 = Back
+full.18 = %s and %s
 
 ========================================================================
 PURCHASE MESSAGES
@@ -420,7 +448,7 @@ settings.25 = Larger text
 settings.26 = Play
 settings.27 = Seeing
 settings.28 = Start over?
-settings.29 = This erases your banked ore, everything bought in the workshop, unlocked rocks and hazard levels, contracts and any run in progress. Settings and the full game stay. It cannot be undone.
+settings.29 = This erases your banked ore, everything bought in the workshop, paint, mastery, unlocked rocks and hazard levels, contracts and any run in progress. Settings and the full game stay. It cannot be undone.
 settings.30 = Erase all progress
 settings.31 = Keep my progress
 
@@ -462,16 +490,17 @@ help.31 = Buttons
 help.32 = [color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.
 help.33 = Between drops
 help.34 = Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level; hazard 2 also opens if you clear 3 nests and lift off.
-help.35 = Rigs
-help.36 = Settings
-help.37 = [color=#ffd23f]Sound[/color] is the effects and the rock around you; [color=#ffd23f]Music[/color] is on its own switch. The music tells you things: drums come in while a brood is out, brass while the core is awake.
-help.38 = [color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left.
-help.39 = [color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the landing and the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger.
-help.40 = The devices
-help.41 = " [color=#a79fc9](in the workshop)[/color]"
-help.42 = Play the guided drop
-help.43 = Back
-help.44 = Every rig after the Prospector opens in the workshop once you have done its feat, then costs ore. Once you own two, pick one on the drop card.
+help.35 = Clearing a rock's core also fills its row on the [color=#ffd23f]mastery[/color] card, up to that hazard level. A full row earns that rock's paint job, and a full card earns one more. Other paint costs ore in the workshop's [color=#ffd23f]paint shop[/color]. Paint is only for looks.
+help.36 = Rigs
+help.37 = Settings
+help.38 = [color=#ffd23f]Sound[/color] is the effects and the rock around you; [color=#ffd23f]Music[/color] is on its own switch. The music tells you things: drums come in while a brood is out, brass while the core is awake.
+help.39 = [color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left.
+help.40 = [color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the landing and the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger.
+help.41 = The devices
+help.42 = " [color=#a79fc9](in the workshop)[/color]"
+help.43 = Play the guided drop
+help.44 = Back
+help.45 = Every rig after the Prospector opens in the workshop once you have done its feat, then costs ore. Once you own two, pick one on the drop card.
 
 ========================================================================
 ROCKS: names and descriptions
@@ -489,6 +518,30 @@ rock.lava.name = Lava
 rock.lava.twist = Lava pockets burst and scorch tunnels.
 rock.tide.name = Tide
 rock.tide.twist = Water rises from below.
+
+========================================================================
+PAINT JOBS: names
+========================================================================
+
+paintjob.rustbucket.name = Rustbucket
+paintjob.milk_run.name = Milk Run
+paintjob.bubblegum.name = Bubblegum
+paintjob.night_shift.name = Night Shift
+paintjob.hazard_tape.name = Hazard Tape
+paintjob.checkmate.name = Checkmate
+paintjob.red_line.name = Red Line
+paintjob.moo.name = Moo
+paintjob.hot_rod.name = Hot Rod
+paintjob.stargazer.name = Stargazer
+paintjob.tiger.name = Tiger
+paintjob.high_roller.name = High Roller
+paintjob.iron_hide.name = Iron Hide
+paintjob.frostbite.name = Frostbite
+paintjob.echo.name = Echo
+paintjob.magma.name = Magma
+paintjob.deep_end.name = Deep End
+paintjob.honeycomb.name = Honeycomb
+paintjob.motherlode.name = Motherlode
 
 ========================================================================
 RIGS: names, strengths and weaknesses

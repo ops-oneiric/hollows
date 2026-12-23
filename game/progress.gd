@@ -19,6 +19,9 @@ extends RefCounted
 ##   rigs               rig ids the player owns
 ##   feats              rig ids whose feat the player has done
 ##   rig                rig picked for the next drop
+##   mastery            rock id -> hardest hazard level its core was cleared at
+##   paints             ids of the paint jobs bought with ore
+##   paint              the paint every rig wears, or "" for its own colors
 
 const Content = preload("res://sim/content.gd")
 const Contracts = preload("res://sim/contracts.gd")
@@ -27,6 +30,7 @@ const Contracts = preload("res://sim/contracts.gd")
 const AMBER_NEXT_CAP := 12
 
 static var _data: Dictionary = {}
+static var _paints: Array = []
 
 
 static func data() -> Dictionary:
@@ -35,6 +39,15 @@ static func data() -> Dictionary:
 		assert(parsed is Dictionary, "Could not read res://data/unlocks.json")
 		_data = parsed
 	return _data
+
+
+## The paint jobs, in shop order: {id, name, price or rock, colors, pattern}.
+static func paints() -> Array:
+	if _paints.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/paints.json"))
+		assert(parsed is Dictionary, "Could not read res://data/paints.json")
+		_paints = parsed.paints
+	return _paints
 
 
 static func fresh() -> Dictionary:
@@ -47,9 +60,23 @@ static func fresh() -> Dictionary:
 		"upgrades": _strings(data().startUpgrades),
 		"amber_next": 0,
 		"rigs": ["prospector"], "feats": [], "rig": "prospector",
+		"mastery": {}, "paints": [], "paint": "",
 		"daily": fresh_daily(),
 		"full": false,
 	}
+
+
+## Lava, Tide and Hive rocks cost ore before the full game came with them.
+## Saves from then get back what they paid: the ones the player had, not the
+## ones a test unlock lent.
+static func _refund_rocks(m: Dictionary, raw: Dictionary) -> void:
+	var had: Variant = raw.get("asteroids")
+	if raw.get("test_backup") is Dictionary:
+		had = raw.test_backup.get("asteroids")
+	if had is Array:
+		for id: String in data().rocksOnceCost:
+			if had.has(id):
+				m.ore = int(m.ore) + int(data().rocksOnceCost[id])
 
 
 static func fresh_daily() -> Dictionary:
@@ -95,9 +122,22 @@ static func read(raw: Variant) -> Dictionary:
 	if raw.get("workshop") is Dictionary:
 		for item: Dictionary in data().workshop:
 			m.workshop[item.id] = clampi(int(raw.workshop.get(item.id, 0)), 0, item.tiers.size())
+	if raw.get("mastery") is Dictionary:
+		for id: Variant in raw.mastery:
+			if id is String and Content._by_id.has("asteroid/" + id):
+				var at := clampi(int(raw.mastery[id]), 0, Content.hazards.size())
+				if at > 0:
+					m.mastery[id] = at
+	else:
+		_refund_rocks(m, raw)
+	if raw.get("paints") is Array:
+		for id: Variant in raw.paints:
+			if id is String and not m.paints.has(id) and not paint(id).is_empty():
+				m.paints.append(id)
+	m.paint = String(raw.get("paint", ""))
 	m.full = bool(raw.get("full", false))
 	if m.full:
-		own_full_game(m)  # Saves from before the full game came with a rock.
+		own_full_game(m)  # Saves from before the full game came with every rock.
 	_settle(m)
 	if bool(raw.get("test_closed", false)):
 		m.test_closed = true
@@ -416,18 +456,9 @@ static func feat_met(feat: Dictionary, stats: Dictionary) -> bool:
 	return true
 
 
-static func asteroid_price(id: String) -> int:
-	return int(data().get("asteroids", {}).get(id, 0))
-
-
-## Rocks that come with the full game, ready to fly: those priced 0 in
-## unlocks.json. The others are then bought with ore.
-static func full_game_rocks() -> Array[String]:
-	var out: Array[String] = []
-	for id: String in data().get("asteroids", {}):
-		if asteroid_price(id) == 0:
-			out.append(id)
-	return out
+## Rocks that come with the full game, ready to fly.
+static func full_game_rocks() -> Array:
+	return data().fullGameRocks
 
 
 ## Marks the full game owned and hands over its rocks. Returns the rocks
@@ -461,7 +492,7 @@ static func disown_full_game(m: Dictionary) -> void:
 ## Whether a rock can be flown: opened, and, for one that is part of the full
 ## game, with the full game owned.
 static func can_fly_rock(m: Dictionary, id: String) -> bool:
-	return m.asteroids.has(id) and (full_game(m) or not data().get("asteroids", {}).has(id))
+	return m.asteroids.has(id) and (full_game(m) or not full_game_rocks().has(id))
 
 
 ## The same for a rig.
@@ -474,18 +505,20 @@ static func open_rigs(m: Dictionary) -> Array:
 	return m.rigs.filter(func(id: String) -> bool: return can_fly_rig(m, id))
 
 
-## Moves a rig or hazard level picked for the next drop back to an open one.
+## Moves a rig, paint or hazard level picked for the next drop back to one
+## the player has.
 static func _settle(m: Dictionary) -> void:
 	if not can_fly_rig(m, String(m.rig)):
 		m.rig = "prospector"
+	if not owns_paint(m, String(m.paint)):
+		m.paint = ""
 	m.level = clampi(int(m.level), 1, int(m.hazard))
 	while int(m.level) > 1 and level_lock(m, int(m.level)) != "":
 		m.level = int(m.level) - 1
 
 
-## Price of a purchase key: "device/<id>", "workshop/<id>" or "asteroid/<id>".
-## 0 if not for sale. Rocks bought with ore are part of the full game; a rock
-## priced 0 comes with it.
+## Price of a purchase key: "device/<id>", "workshop/<id>", "rig/<id>" or
+## "paint/<id>". 0 if not for sale.
 static func price(m: Dictionary, key: String) -> int:
 	var parts := key.split("/")
 	if parts.size() != 2:
@@ -495,8 +528,8 @@ static func price(m: Dictionary, key: String) -> int:
 	if parts[0] == "workshop":
 		var tier := next_tier(m, parts[1])
 		return int(tier.get("price", 0))
-	if parts[0] == "asteroid":
-		return 0 if m.asteroids.has(parts[1]) or not full_game(m) else asteroid_price(parts[1])
+	if parts[0] == "paint":
+		return 0 if m.paints.has(parts[1]) else int(paint(parts[1]).get("price", 0))
 	if parts[0] == "rig":
 		var unlock := rig_unlock(parts[1])
 		if unlock.is_empty() or m.rigs.has(parts[1]) or rig_lock(m, parts[1]) != "":
@@ -515,8 +548,8 @@ static func buy(m: Dictionary, key: String) -> bool:
 	var parts := key.split("/")
 	if parts[0] == "device":
 		m.devices.append(parts[1])
-	elif parts[0] == "asteroid":
-		m.asteroids.append(parts[1])
+	elif parts[0] == "paint":
+		m.paints.append(parts[1])
 	elif parts[0] == "rig":
 		m.rigs.append(parts[1])
 	else:
@@ -524,18 +557,70 @@ static func buy(m: Dictionary, key: String) -> bool:
 	return true
 
 
+# ------------------------------------------------------- mastery and paint
+
+## The squares filled on the mastery card, out of mastery_total(). Clearing a
+## rock's core fills its square for that hazard level and every easier one.
+static func mastery_count(m: Dictionary) -> int:
+	var n := 0
+	for id: String in m.mastery:
+		n += int(m.mastery[id])
+	return n
+
+
+static func mastery_total() -> int:
+	Content.ensure()
+	return Content.asteroids.size() * Content.hazards.size()
+
+
+## The hardest hazard level a rock's core was cleared at, 0 for none.
+static func mastery(m: Dictionary, rock: String) -> int:
+	return int(m.mastery.get(rock, 0))
+
+
+## A paint job by id, or an empty dictionary.
+static func paint(id: String) -> Dictionary:
+	for p: Dictionary in paints():
+		if p.id == id:
+			return p
+	return {}
+
+
+## The paint a rock's mastery earns; "all" is the one for every rock.
+static func mastery_paint(rock: String) -> Dictionary:
+	for p: Dictionary in paints():
+		if String(p.get("rock", "")) == rock:
+			return p
+	return {}
+
+
+## Whether a paint can be worn. "" is each rig's own colors. A paint with a
+## `rock` is never sold: it is earned by filling that rock's row, or for
+## "all" the whole card.
+static func owns_paint(m: Dictionary, id: String) -> bool:
+	if id == "" or m.paints.has(id):
+		return true
+	match String(paint(id).get("rock", "")):
+		"":
+			return false
+		"all":
+			return mastery_count(m) >= mastery_total()
+		var rock:
+			return mastery(m, rock) >= Content.hazards.size()
+
+
 # ------------------------------------------------------------- test unlock
 
 ## What the test unlock opens, and puts back when it is turned off.
-const TEST_KEYS: Array[String] = ["devices", "asteroids", "rigs", "feats", "hazard", "upgrades", "full"]
+const TEST_KEYS: Array[String] = ["devices", "asteroids", "rigs", "feats", "hazard", "upgrades", "full", "mastery", "paints"]
 
 
 static func test_unlocked(m: Dictionary) -> bool:
 	return m.get("test_backup") is Dictionary
 
 
-## Debug builds only: opens every device, rock, rig, hazard level and upgrade,
-## and the full game, without spending ore. What the player had is kept in
+## Debug builds only: opens every device, rock, rig, paint, hazard level and
+## upgrade, and the full game, without spending ore. What the player had is kept in
 ## `test_backup` for test_lock(). Ore, the workshop, runs and the daily are
 ## left alone.
 static func test_unlock(m: Dictionary) -> void:
@@ -543,7 +628,7 @@ static func test_unlock(m: Dictionary) -> void:
 		return
 	var backup := {}
 	for k: String in TEST_KEYS:
-		backup[k] = m[k].duplicate() if m[k] is Array else m[k]
+		backup[k] = m[k].duplicate() if m[k] is Array or m[k] is Dictionary else m[k]
 	m.test_backup = backup
 	Content.ensure()
 	for id: String in data().devices:
@@ -556,6 +641,9 @@ static func test_unlock(m: Dictionary) -> void:
 		for k: String in ["rigs", "feats"]:
 			if not m[k].has(r.id):
 				m[k].append(r.id)
+	for p: Dictionary in paints():
+		if not m.paints.has(p.id):
+			m.paints.append(p.id)
 	m.upgrades.append_array(locked_upgrades(m))
 	m.hazard = Content.hazards.size()
 	m.full = true
@@ -572,9 +660,9 @@ static func test_lock(m: Dictionary) -> void:
 	_settle(m)
 
 
-## Whether the player owns the full game: hazards 3 to 5, the Hollow rock at
-## once, the Lava, Tide and Hive rocks and the Mole, Bastion and Ghost rigs to
-## buy with ore, and the daily rock.
+## Whether the player owns the full game: hazards 3 to 5, the Hollow, Lava,
+## Tide and Hive rocks and the daily rock at once, and the Mole, Bastion and
+## Ghost rigs to buy with ore.
 static func full_game(m: Dictionary) -> bool:
 	return bool(m.get("full", false))
 
@@ -607,10 +695,12 @@ static func learning(m: Dictionary) -> bool:
 
 
 ## Banks a finished run. Returns what it opened up, for the results card:
-## "ice" for the Ice asteroid, "hazard" for the next hazard level, and
-## "feat/<rig>" for each rig feat the run did. `hazard` is the level played,
-## `core` whether its core was cleared, and `stats` the run's numbers for the
-## feats (dug, waves, woken).
+## "ice" for the Ice asteroid, "hazard" for the next hazard level,
+## "feat/<rig>" for each rig feat the run did, "mastery/<rock>" for a rock's
+## core cleared at a harder level than before and "paint/<id>" for each paint
+## that earned. `hazard` is the level played, `core` whether its core was
+## cleared, and `stats` the run's rock and its numbers for the feats (rock,
+## dug, waves, woken).
 static func bank_run(m: Dictionary, banked: int, result: String, hazard: int = 1, core: bool = false, stats: Dictionary = {}) -> Array[String]:
 	m.bank = int(m.bank) + banked
 	m.ore = int(m.ore) + banked
@@ -631,28 +721,53 @@ static func bank_run(m: Dictionary, banked: int, result: String, hazard: int = 1
 		if not m.feats.has(id) and feat_met(rig_unlock(id).feat, numbers):
 			m.feats.append(id)
 			news.append("feat/" + id)
+	var rock := String(stats.get("rock", ""))
+	if core and rock != "" and hazard > mastery(m, rock):
+		var had := paints().filter(func(p: Dictionary) -> bool: return owns_paint(m, p.id))
+		m.mastery[rock] = hazard
+		news.append("mastery/" + rock)
+		for p: Dictionary in paints():
+			if owns_paint(m, p.id) and not had.has(p):
+				news.append("paint/" + String(p.id))
 	return news
 
 
-## Everything the workshop sells, as purchase keys.
+## Everything the workshop sells that changes how a run plays, as purchase
+## keys. Paint is apart: see paint_keys().
 static func shop_keys() -> Array[String]:
 	var keys: Array[String] = []
 	for id: String in data().devices:
 		keys.append("device/" + id)
 	for it: Dictionary in data().workshop:
 		keys.append("workshop/" + String(it.id))
-	for id: String in data().get("asteroids", {}):
-		keys.append("asteroid/" + id)
 	for id: String in data().get("rigs", {}):
 		keys.append("rig/" + id)
 	return keys
 
 
-## How many things are for sale, and how many of those the player can afford.
+static func paint_keys() -> Array[String]:
+	var keys: Array[String] = []
+	for p: Dictionary in paints():
+		if p.has("price"):
+			keys.append("paint/" + String(p.id))
+	return keys
+
+
+## What the player's ore is for now: the things that change a run, and once
+## those are all bought, paint. Otherwise cheap paint would hide the goals.
+static func goal_keys(m: Dictionary) -> Array[String]:
+	var tools := shop_keys()
+	for key in tools:
+		if price(m, key) > 0:
+			return tools
+	return paint_keys()
+
+
+## How many of those are for sale, and how many the player can afford.
 static func for_sale(m: Dictionary) -> Vector2i:
 	var n := 0
 	var afford := 0
-	for key in shop_keys():
+	for key in goal_keys(m):
 		var p := price(m, key)
 		if p > 0:
 			n += 1
@@ -661,11 +776,11 @@ static func for_sale(m: Dictionary) -> Vector2i:
 	return Vector2i(n, afford)
 
 
-## The cheapest thing the player cannot afford yet, or "" when nothing is
+## The cheapest of those the player cannot afford yet, or "" when nothing is
 ## out of reach.
 static func next_unlock(m: Dictionary) -> String:
 	var best := ""
-	for key in shop_keys():
+	for key in goal_keys(m):
 		var p := price(m, key)
 		if p > int(m.ore) and (best == "" or p < price(m, best)):
 			best = key
@@ -678,8 +793,8 @@ static func shop_name(key: String) -> String:
 	match key.get_slice("/", 0):
 		"device":
 			return Content.device(id).name
-		"asteroid":
-			return "%s rock" % Content.asteroid(id).name
+		"paint":
+			return "%s paint" % paint(id).name
 		"rig":
 			return "%s rig" % Content.rig(id).name
 	for it: Dictionary in data().workshop:

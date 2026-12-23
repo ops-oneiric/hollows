@@ -6,6 +6,7 @@ extends RefCounted
 
 const Pen = preload("res://game/pen.gd")
 const Content = preload("res://sim/content.gd")
+const Paint = preload("res://game/paint.gd")
 
 const OUTLINE := Pen.OUTLINE
 const LW := Pen.LW
@@ -173,7 +174,8 @@ static func _build_hull() -> void:
 ## `smile` (0..1, a grin under the eye), `wave` (0..1, leg `leg` raised high
 ## and waving), `wag` (-1..1, the waving stroke), `sparkle` (a glint in
 ## the eye), `pad` (a foot on the gun, so it stands like a third leg) and
-## `gun` (false leaves the gun off).
+## `gun` (false leaves the gun off). `paint` is a paint job's id, "" for the
+## rig's own colors; without it the rig wears the player's pick.
 static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	if _hull.is_empty():
 		_build_hull()
@@ -188,7 +190,8 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	var wave := float(pose.get("wave", 0.0))
 	var wag := float(pose.get("wag", 0.0))
 	var kind := String(pose.get("kind", "prospector"))
-	var paint: Array = RIG_PAINT.get(kind, RIG_PAINT.prospector)
+	var coat := Paint.look(String(pose.get("paint", Paint.worn)))
+	var paint: Array = coat.get("hull", RIG_PAINT.get(kind, RIG_PAINT.prospector))
 	p.push()
 	p.move(x + (sin(t * 70.0) * 0.03 * thrust if thrust > 0.0 else 0.0), y - pose.lift)
 	# The body hangs from the hips; it sinks and leans about a point just
@@ -250,6 +253,9 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 		p.alpha = 0.82
 	# Hull, with a belly stripe and a highlight.
 	p.fill(_hull, paint[0], false)
+	if String(coat.get("pattern", "")) != "":
+		for mark: Array in Paint.marks(coat.pattern, _hull):
+			p.fill(mark[0], paint[2] if mark[1] else coat.ink, false)
 	for part in _hull_belly:
 		p.fill(part, paint[1], false)
 	for part in _hull_stripes:
@@ -343,8 +349,9 @@ static func _rig_leg(p: Pen, body: Transform2D, s: float, raised: float, rub: fl
 	p.pop()
 
 
-## The rig's escape pod: a small capsule with one window and a flame.
+## The rig's escape pod, in the rig's paint: a small capsule with one window and a flame.
 static func pod(p: Pen, x: float, y: float, t: float, burning: bool) -> void:
+	var paint: Array = Paint.look(Paint.worn).get("hull", RIG_PAINT.prospector)
 	p.push()
 	p.move(x, y)
 	if burning:
@@ -356,9 +363,9 @@ static func pod(p: Pen, x: float, y: float, t: float, burning: bool) -> void:
 		core.append_array(Pen.curve(Vector2(-0.15, 0.75), Vector2(0, 0.75 + length * 1.1), Vector2(0.15, 0.75)))
 		p.fill(core, WHITE)
 	for s: float in [-1.0, 1.0]:
-		p.shape(PackedVector2Array([Vector2(s * 0.45, 0.1), Vector2(s * 0.85, 0.8), Vector2(s * 0.4, 0.7)]), ORANGE_DARK)
-	p.shape(Pen.rrect(-0.55, -1.0, 1.1, 1.8, 0.5), ORANGE)
-	p.fill(Pen.rrect(-0.55, 0.25, 1.1, 0.22, 0.05), YELLOW, false)
+		p.shape(PackedVector2Array([Vector2(s * 0.45, 0.1), Vector2(s * 0.85, 0.8), Vector2(s * 0.4, 0.7)]), paint[1])
+	p.shape(Pen.rrect(-0.55, -1.0, 1.1, 1.8, 0.5), paint[0])
+	p.fill(Pen.rrect(-0.55, 0.25, 1.1, 0.22, 0.05), paint[2], false)
 	p.blob(0, -0.35, 0.28, Color("#ffe9a3"), 0.09)
 	p.circle(0.06, -0.33, 0.11, OUTLINE)
 	p.pop()

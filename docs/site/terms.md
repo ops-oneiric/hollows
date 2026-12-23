@@ -45,18 +45,19 @@ expressly granted to you.
 The App is free to download and offers one optional in-app purchase, the full
 game, at the price the App shows. It is a one-time purchase: there are no
 subscriptions, ads, or other purchases. What it includes is shown in the App
-before you buy. Some of what it opens, such as further rocks and rigs, is then
-earned by playing, with ore you dig in the game, and the App says which.
+before you buy. Some of what it opens, such as further rigs and hazard levels,
+is then earned by playing, and the App says which.
 
 Purchases are made through Apple and are subject to Apple's terms, including
 its refund policies. We can't process payments or refunds ourselves. You can
 restore the full game at no charge on any device signed in to the same Apple
-Account, from **Settings → Restore purchases** in the App.
+Account, from **Settings → Restore purchases** in the App. It can also be
+shared with your family through Apple's Family Sharing, on Apple's terms.
 
 ## 4. Game items
 
 Ore, amber, and everything bought with them in the App (devices, workshop
-fittings, rocks, and rigs) exist only inside the game. They can't be bought
+fittings, rigs, and paint jobs) exist only inside the game. They can't be bought
 with money, and they have no monetary value; they can't be sold, transferred,
 or exchanged for money or anything else. You have a limited license to use
 them in the App, and we may change how they work in updates, for example to

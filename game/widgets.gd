@@ -95,7 +95,7 @@ static func icon_texture(kind: String) -> Texture2D:
 
 
 ## A flat icon with the house outline: "hull", "ore", "amber", "power", "pause",
-## "gear", "help", "cup", "nest", "dot", or a tick box: "box" (empty) or "check".
+## "gear", "help", "cup", "medal", "nest", "dot", or a tick box: "box" (empty) or "check".
 class Icon extends Control:
 	var kind := "ore"
 
@@ -180,6 +180,24 @@ class Icon extends Control:
 				cup.append(cup[0])
 				draw_polyline(cup, INK, line, true)
 				return
+			"medal":
+				# A gold disc on two ribbon tails, with a star.
+				var line := maxf(1.5, 1.6 * k)
+				for side: float in [-1.0, 1.0]:
+					var tail := PackedVector2Array([Vector2(10 + side * 1.0, 10), Vector2(10 + side * 5.5, 10),
+						Vector2(10 + side * 6.5, 18.5), Vector2(10 + side * 4.0, 16.8), Vector2(10 + side * 2.0, 18.5)])
+					tail = Transform2D(0.0, Vector2(k, k), 0.0, Vector2.ZERO) * tail
+					draw_colored_polygon(tail, Color("#ff7a3c"))
+					tail.append(tail[0])
+					draw_polyline(tail, INK, line, true)
+				var c := Vector2(10, 7.8) * k
+				draw_circle(c, 6.4 * k, Color("#ffd23f"), true, -1.0, true)
+				draw_circle(c, 6.4 * k, INK, false, line, true)
+				var star := PackedVector2Array()
+				for i in 10:
+					star.append(c + Vector2.from_angle(-PI / 2.0 + i * PI / 5.0) * k * (3.9 if i % 2 == 0 else 1.7))
+				draw_colored_polygon(star, INK)
+				return
 			"box", "check":
 				var r := Rect2(size * 0.08, size * 0.84)
 				var on := kind == "check"
@@ -221,20 +239,27 @@ class DeviceIcon extends Control:
 ## A rig, drawn with the same sprite the game uses, standing in the box.
 class RigIcon extends Control:
 	var kind := ""
+	## A paint job's id to show it in, "" for its own colors; null for the
+	## player's pick.
+	var paint: Variant = null
 	var _pen := Pen.new()
 
-	func _init(p_kind: String, px: float = 34.0) -> void:
+	func _init(p_kind: String, px: float = 34.0, p_paint: Variant = null) -> void:
 		kind = p_kind
+		paint = p_paint
 		custom_minimum_size = Vector2(px, px)
 		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
 		_pen.begin(self, Vector2(size.x / 2.0, size.y * 0.97), size.y / 5.2)
-		S.rig(_pen, 0.0, 0.0, {
+		var pose := {
 			"t": 0.0, "hull_frac": 1.0, "gun_flash": 0.0, "gun_angle": 0.0,
 			"thrust": 0.0, "lift": 0.0, "alarm": false, "kind": kind,
-		})
+		}
+		if paint != null:
+			pose.paint = String(paint)
+		S.rig(_pen, 0.0, 0.0, pose)
 
 
 ## A rock's small picture and its worth, worked out once per rock: digging one

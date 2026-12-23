@@ -10,6 +10,7 @@ const C = preload("res://sim/consts.gd")
 const FakeApple = preload("res://tests/fake_apple.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
+const Paint = preload("res://game/paint.gd")
 const World = preload("res://sim/world.gd")
 const Content = preload("res://sim/content.gd")
 const Widgets = preload("res://game/widgets.gd")
@@ -235,6 +236,62 @@ static func _kinds(offers: Array) -> Array:
 
 ## The rock must be drawn where the bots, ore and fingers are after the board
 ## changes size: the picture may not differ from one drawn afresh.
+## The paint shop and the mastery card, opened from the workshop, by touch.
+func _check_paint() -> void:
+	print("paint")
+	_game.meta.ore = int(_game.meta.ore) + 200
+	var ore := int(_game.meta.ore)
+	await _press(_find_meta(_game._card, "paints", true))
+	ok(_game._overlay_kind == "paints", "the workshop opens the paint shop")
+	var tiles := 0
+	var big := true
+	for b: Button in _game._card.find_children("*", "Button", true, false):
+		if b.has_meta("paint"):
+			tiles += 1
+			var on_glass: Vector2 = b.get_global_transform_with_canvas().basis_xform(b.size)
+			big = big and on_glass.x >= 44.0 and on_glass.y >= 44.0
+	ok(tiles == Progress.paints().size() + 1, "every paint and the factory colors are on show (%d)" % tiles)
+	ok(big, "each at least 44 points across")
+	await _press(_find_meta(_game._card, "paint", "rustbucket"))
+	await _frames(3)
+	ok(int(_game.meta.ore) == ore and _game.meta.paint == "", "tapping a paint only shows it")
+	await _press(_find_meta(_game._card, "paint_act", "rustbucket"))
+	await _frames(3)
+	ok(int(_game.meta.ore) == ore - 200 and _game.meta.paint == "rustbucket" and Paint.worn == "rustbucket",
+		"the button buys it and puts it on")
+	ok(Progress.read(Storage.read_save().get("meta")).paint == "rustbucket", "and saves it")
+	var honey := _find_meta(_game._card, "paint", "honeycomb")
+	(_game._card.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer).ensure_control_visible(honey)
+	await _frames(2)
+	await _press(honey)
+	await _frames(3)
+	var act := _find_meta(_game._card, "paint_act", "honeycomb")
+	ok(act != null and act.disabled and act.text.contains("Hive"), "a mastery paint says which core earns it, and is not sold")
+	var plain := _find_meta(_game._card, "paint", "")
+	(_game._card.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer).ensure_control_visible(plain)
+	await _frames(2)
+	await _press(plain)
+	await _frames(3)
+	await _press(_find_meta(_game._card, "paint_act", ""))
+	ok(_game.meta.paint == "" and Paint.worn == "", "the factory colors go back on for nothing")
+	await _press(_find(_game._card, "Back"))
+	ok(_game._overlay_kind == "workshop", "Back returns to the workshop")
+	var had: Dictionary = _game.meta.mastery.duplicate()
+	_game.meta.mastery = {"iron": 5, "ice": 2}
+	_game._show_mastery(_game._show_workshop.bind(_game._show_results))
+	await _frames(3)
+	var squares := 0
+	var filled := 0
+	for c in _game._card.find_children("*", "Control", true, false):
+		if c.has_meta("square"):
+			squares += 1
+			filled += int(c.kind == "check")
+	ok(squares == 30 and filled == 7, "the mastery card has 30 squares, the cleared ones filled (%d, %d)" % [squares, filled])
+	_game.meta.mastery = had
+	await _press(_find(_game._card, "Back"))
+	ok(_game._overlay_kind == "workshop", "and Back returns from it")
+
+
 func _check_resize() -> void:
 	if DisplayServer.get_name() == "headless":
 		# It compares pictures of the screen, and there is no screen.
@@ -664,11 +721,12 @@ func _run() -> void:
 	ok(_find_meta(_game._card, "buy", "rig/mole") == null, "the Mole waits on its feat")
 	# Its feat done (as a run would), the list redraws after the next buy.
 	_game.meta.feats.append("mole")
-	ok(_find_meta(_game._card, "buy", "asteroid/hollow") == null, "the Hollow rock is not for sale without the full game")
-	var hollow_lock := _find_meta(_game._card, "unlock", "asteroid/hollow")
-	ok(hollow_lock != null, "its row offers the full game instead")
-	if hollow_lock != null:
-		await _press(hollow_lock)
+	var rig_lock := _find_meta(_game._card, "unlock", "rig/ghost")
+	ok(rig_lock != null and _find_label(_game._card, "Rocks") == null, "the rigs' rows offer the full game, and no rocks are sold")
+	if rig_lock != null:
+		_game._shop_scroll.ensure_control_visible(rig_lock)
+		await _frames(2)
+		await _press(rig_lock)
 	ok(_game._overlay_kind == "unlock", "which opens the unlock card")
 	var buy_full := _find_meta(_game._card, "buy_full", true)
 	ok(buy_full != null and not buy_full.disabled and buy_full.text.contains(_game.store.price), "with its price on the buy button")
@@ -677,26 +735,26 @@ func _run() -> void:
 	ok(Progress.full_game(_game.meta) and Progress.read(Storage.read_save().get("meta")).full,
 		"buying it (a stand-in store here) unlocks the full game and saves it")
 	ok(_find_meta(_game._card, "buy_full", true) == null and _game._overlay_kind == "unlock", "the card then shows it owned")
-	_game.meta.ore = int(_game.meta.ore) + Progress.asteroid_price("lava")
 	await _press(_find(_game._card, "Back"))
-	ok(_game._overlay_kind == "workshop" and _find_meta(_game._card, "unlock", "asteroid/hollow") == null,
+	ok(_game._overlay_kind == "workshop" and _find_meta(_game._card, "unlock", "rig/ghost") == null,
 		"Back returns to the workshop, the lock gone")
-	ok(_game.meta.asteroids.has("hollow") and _game.drop_types().has("hollow") and _find_meta(_game._card, "buy", "asteroid/hollow") == null,
-		"the full game brought Hollow rocks in range, with nothing to pay")
-	var lava := _find_meta(_game._card, "buy", "asteroid/lava")
-	ok(lava != null and not lava.disabled, "the Lava rock is for sale under Rocks")
-	if lava != null:
-		_game._shop_scroll.scroll_vertical = 100
+	ok(_game.drop_types().size() == _game.DROP_TYPES.size(), "the full game brought every rock in range, with nothing to pay")
+	var foam := _find_meta(_game._card, "buy", "device/foam")
+	if foam != null:
+		_game._shop_scroll.scroll_vertical = 60
 		await _frames(2)
-		await _press(lava)
-	ok(_game.meta.asteroids.has("lava") and _game.drop_types().has("lava"), "buying it brings Lava rocks in range")
+		await _press(foam)
+	ok(_game.meta.devices.has("foam"), "another device is bought with the list scrolled")
 	await _frames(3)
 	ok(_game._shop_scroll.scroll_vertical > 0, "after a purchase the list stays where it was (%d px)" % _game._shop_scroll.scroll_vertical)
 	var mole := _find_meta(_game._card, "buy", "rig/mole")
 	ok(mole != null and not mole.disabled, "with its feat done, the Mole is for sale under Rigs")
 	if mole != null:
+		_game._shop_scroll.ensure_control_visible(mole)
+		await _frames(2)
 		await _press(mole)
 	ok(_game.meta.rigs.has("mole"), "and bought with ore")
+	await _check_paint()
 	await _press(_find(_game._card, "Back"))
 	again = _find(_game._card, "Other rocks")
 	ok(_game._overlay_kind == "over" and again != null, "Back returns to the results")
@@ -957,14 +1015,14 @@ func _run() -> void:
 	await _press(_find_meta(_game._card, "buy_full", true))
 	ok(Progress.full_game(_game.meta) and not _game.meta.has("test_closed"), "buying it opens the game")
 	await _press(_find(_game._card, "Back"))
-	ok(_kinds(_game._dropping) == ["iron", "ice", "lava", "hollow"] and int(_game._dropping[0].seed) == seed_was,
+	ok(_kinds(_game._dropping) == _game.DROP_TYPES and int(_game._dropping[0].seed) == seed_was,
 		"back on the drop card its rocks are there at once, the others unchanged")
 	Progress.disown_full_game(_game.meta)
 	_game._show_drop()
 	await _frames(2)
 	_game.store.unlocked.emit(false)
 	await _frames(2)
-	ok(_kinds(_game._dropping).size() == 4 and _find(_game._card, "More rocks in the full game") == null,
+	ok(_kinds(_game._dropping).size() == _game.DROP_TYPES.size() and _find(_game._card, "More rocks in the full game") == null,
 		"a purchase approved elsewhere opens them on the card that is showing")
 	_game.meta.asteroids = rocks_were
 	_game.meta.rigs = rigs_were

@@ -18,6 +18,7 @@ const Music = preload("res://game/music.gd")
 const RunLog = preload("res://game/runlog.gd")
 const Storage = preload("res://game/storage.gd")
 const Progress = preload("res://game/progress.gd")
+const Paint = preload("res://game/paint.gd")
 const Contracts = preload("res://sim/contracts.gd")
 const HomeArt = preload("res://game/home_art.gd")
 const Store = preload("res://game/store.gd")
@@ -336,7 +337,7 @@ func _make_ahead() -> void:
 			if not pic.made(int(offer.seed), String(offer.asteroid), mods):
 				pic.of(int(offer.seed), String(offer.asteroid), mods)
 				return
-	for id: String in Progress.data().get("asteroids", {}):
+	for id in DROP_TYPES:
 		if not pic.made(pic.SAMPLE, id):
 			pic.of(pic.SAMPLE, id)
 			return
@@ -465,8 +466,6 @@ func _show_drop(offers: Array[Dictionary] = []) -> void:
 			sound.cue("beep")
 			_show_unlock(func() -> void: _show_drop(offers)))
 		_card.add_child(more)
-	elif closed > 0:
-		_card.add_child(_centered("%d more %s in the workshop." % [closed, "rock" if closed == 1 else "rocks"], 13, DIM))
 	var back := _big_button("Back", true)
 	back.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -743,6 +742,7 @@ func _cmd(c: Dictionary) -> void:
 
 
 func _load() -> void:
+	Paint.worn = ""
 	if _fresh:
 		return
 	Storage.migrate()
@@ -751,6 +751,7 @@ func _load() -> void:
 		_save_rejected = true
 		return
 	meta = Progress.read(data.get("meta"))
+	Paint.worn = String(meta.paint)
 	for k: String in settings:
 		settings[k] = bool(data.get("settings", {}).get(k, settings[k]))
 	var seen: Variant = data.get("hints")
@@ -769,6 +770,7 @@ func _load() -> void:
 
 
 func _save() -> void:
+	Paint.worn = String(meta.paint)
 	if _fresh:
 		return
 	# If it cannot be written, play on without saving.
@@ -923,7 +925,7 @@ func _finish() -> void:
 	paused = false
 	voice.stop()
 	_news = Progress.bank_run(meta, w.banked, w.result, w.hazard, w.core_cleared(),
-		{"dug": w.stat_dug, "waves": w.stat_waves, "woken": w.waves_woken})
+		{"rock": w.asteroid_id, "dug": w.stat_dug, "waves": w.stat_waves, "woken": w.waves_woken})
 	if _daily != "":
 		Progress.daily_end(meta, _daily, w.banked, w.result)
 	_check_contracts(false)
@@ -2033,6 +2035,16 @@ func _show_home() -> void:
 		sound.cue("beep")
 		_show_settings())
 	top.add_child(gear)
+	if int(meta.runs) > 0:
+		var between := Control.new()
+		between.custom_minimum_size.x = 8
+		between.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_child(between)
+		var medal := _round_button("medal", "Mastery")
+		medal.pressed.connect(func() -> void:
+			sound.cue("beep")
+			_show_mastery(_show_home))
+		top.add_child(medal)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2243,7 +2255,7 @@ func _confirm_reset() -> void:
 	_open_overlay("reset")
 	_card.add_child(_centered("Start over?", 26, RED))
 	_card.add_child(_centered(
-		"This erases your banked ore, everything bought in the workshop, unlocked rocks and hazard levels, contracts and any run in progress. Settings and the full game stay. It cannot be undone.",
+		"This erases your banked ore, everything bought in the workshop, paint, mastery, unlocked rocks and hazard levels, contracts and any run in progress. Settings and the full game stay. It cannot be undone.",
 		14, TEXT))
 	var erase := _big_button("Erase all progress")
 	_style_button(erase, RED, INK, 3, 16)
@@ -2330,6 +2342,7 @@ func _show_help() -> void:
 		]],
 		["Between drops", [
 			"Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level; hazard 2 also opens if you clear 3 nests and lift off.",
+			"Clearing a rock's core also fills its row on the [color=#ffd23f]mastery[/color] card, up to that hazard level. A full row earns that rock's paint job, and a full card earns one more. Other paint costs ore in the workshop's [color=#ffd23f]paint shop[/color]. Paint is only for looks.",
 		]],
 		["Rigs", _rig_help()],
 		["Settings", [
@@ -2847,6 +2860,13 @@ func _show_results() -> void:
 				String(Progress.rig_unlock(rig.id).feat.text).to_lower(), rig.name], 13, YELLOW)
 			feat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_card.add_child(feat)
+	for item: String in _news:
+		if item.begins_with("mastery/"):
+			var rock := item.substr(8)
+			_card.add_child(_centered("Mastery: %s core at hazard %d. %d of %d." % [Content.asteroid(rock).name,
+				Progress.mastery(meta, rock), Progress.mastery_count(meta), Progress.mastery_total()], 13, YELLOW))
+		elif item.begins_with("paint/"):
+			_card.add_child(_centered("New paint: %s. It is in the paint shop." % Progress.paint(item.substr(6)).name, 13, YELLOW))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 6)
@@ -2929,22 +2949,18 @@ func _show_unlock(back: Callable) -> void:
 	# nobody pays expecting everything on the spot.
 	var gift := Progress.full_game_rocks()
 	var gift_names: Array[String] = []
-	for id in gift:
+	for id: String in gift:
 		gift_names.append(Content.rock(id, []).name)
-	var earned: Array[String] = []
-	for id: String in Progress.data().get("asteroids", {}):
-		if not gift.has(id):
-			earned.append(Content.rock(id, []).name)
 	var now_lines := [
-		["rock", "The %s rock, ready to fly" % " and ".join(gift_names)],
+		["rock", "The %s rocks, ready to fly" % _and_list(gift_names)],
 		["daily", "The daily rock, with a streak"],
 		["hazard", "Hazards 3 to 5 and rock modifiers, as you clear cores"],
 	]
 	var earn_lines := [
-		["rocks", "%s rocks" % _and_list(earned)],
-		["rigs", "Mole, Bastion and Ghost rigs, each after its feat"],
+		["rigs", "Mole, Bastion and Ghost rigs: do each one's feat, then buy it with ore you dig"],
+		["paint", "A paint job for mastering each rock"],
 	]
-	for part: Array in [["Yours" if owned else "Yours at once", now_lines], ["In the workshop, for ore" if owned else "Then bought with ore you dig", earn_lines]]:
+	for part: Array in [["Yours" if owned else "Yours at once", now_lines], ["Yours to earn" if owned else "Then earned as you play", earn_lines]]:
 		_card.add_child(_label(String(part[0]), 13, DIM))
 		var list := _stack(6)
 		_card.add_child(list)
@@ -2956,8 +2972,8 @@ func _show_unlock(back: Callable) -> void:
 					mark = Widgets.AsteroidThumb.new(Widgets.RockPicture.of(Widgets.RockPicture.SAMPLE, gift[0]), 26.0)
 				"rigs":
 					mark = Widgets.RigIcon.new("ghost", 26.0)
-				"rocks":
-					mark = Widgets.Icon.new("nest", 22.0)
+				"paint":
+					mark = Widgets.RigIcon.new("prospector", 26.0, "magma")
 				"daily":
 					mark = Widgets.Icon.new("ore", 22.0)
 				_:
@@ -3222,10 +3238,17 @@ func _show_workshop(back: Callable) -> void:
 	purse.add_child(Widgets.Icon.new("ore", 18.0))
 	purse.add_child(_label("%d to spend" % int(meta.ore), 15, TEXT))
 	_card.add_child(purse)
+	var paints := _option("Paint shop", false)
+	paints.add_theme_color_override("font_color", YELLOW)
+	paints.set_meta("paints", true)
+	paints.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_paints(_show_workshop.bind(back)))
+	_card.add_child(paints)
 	# The list scrolls once it is taller than the screen; title and Back stay.
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = maxf(240.0, safe_area().size.y - 230.0)
+	scroll.custom_minimum_size.y = maxf(240.0, safe_area().size.y - 282.0)
 	_card.add_child(scroll)
 	_shop_scroll = scroll
 	var list := _stack(6)
@@ -3237,12 +3260,6 @@ func _show_workshop(back: Callable) -> void:
 		if Progress.device_price(def.id) <= 0:
 			continue
 		list.add_child(_shop_row(Widgets.DeviceIcon.new(def.id, 30.0), def.name, def.hint, "device/" + def.id, back))
-
-	list.add_child(_label("Rocks", 13, DIM))
-	for id: String in Progress.data().get("asteroids", {}):
-		var def := Content.rock(id, [])
-		var thumb := Widgets.AsteroidThumb.new(Widgets.RockPicture.of(Widgets.RockPicture.SAMPLE, id), 30.0)
-		list.add_child(_shop_row(thumb, def.name, def.twist, "asteroid/" + id, back))
 
 	list.add_child(_label("Rigs", 13, DIM))
 	for rig in Content.rigs:
@@ -3309,8 +3326,7 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 	row.add_child(words)
 	var cost := Progress.price(meta, key)
 	if cost <= 0:
-		var full := key.begins_with("asteroid/") and not Progress.full_game(meta)
-		var lock := "Full game" if full else ""
+		var lock := ""
 		if key.begins_with("rig/"):
 			lock = Progress.rig_lock(meta, key.substr(4))
 		if lock == "Full game":
@@ -3354,6 +3370,195 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 			_show_workshop(back))
 	row.add_child(b)
 	return panel
+
+
+# ---------------------------------------------------------- mastery and paint
+
+## Every rock against every hazard level: a square fills when that rock's core
+## is cleared there or at a harder level, and a full row earns the paint shown
+## at its end. `back` redraws the card the player came from.
+func _show_mastery(back: Callable) -> void:
+	_open_overlay("mastery")
+	_card.add_child(_centered("Mastery", 26, YELLOW))
+	_card.add_child(_centered("%d of %d" % [Progress.mastery_count(meta), Progress.mastery_total()], 16, CYAN))
+	_card.add_child(_centered("Clear a rock's core to fill its squares up to that hazard level.", 13, DIM))
+	var levels := Content.hazards.size()
+	var grid := GridContainer.new()
+	grid.columns = levels + 2
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 4)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_card.add_child(grid)
+	grid.add_child(_label("Hazard", 12, DIM))
+	for n in range(1, levels + 1):
+		grid.add_child(_centered(str(n), 13, DIM))
+	var prize := _label("Paint", 12, DIM)
+	prize.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.add_child(prize)
+	for id in DROP_TYPES:
+		var row := _row(4)
+		var pic := Widgets.RockPicture.of(Widgets.RockPicture.SAMPLE, id)
+		row.add_child(Widgets.AsteroidThumb.new(pic, 24.0))
+		row.add_child(_label(Content.asteroid(id).name, 14, TEXT))
+		grid.add_child(row)
+		for n in range(1, levels + 1):
+			var mark := Widgets.Icon.new("check" if n <= Progress.mastery(meta, id) else "box", 30.0)
+			mark.set_meta("square", "%s/%d" % [id, n])
+			grid.add_child(mark)
+		grid.add_child(_prize(Progress.mastery_paint(id)))
+	var whole := Progress.mastery_paint("all")
+	var last := _row(8)
+	last.alignment = BoxContainer.ALIGNMENT_CENTER
+	last.add_child(_prize(whole))
+	last.add_child(_label("Fill the whole card: %s" % whole.name, 13, TEXT))
+	_card.add_child(last)
+	if not Progress.full_game(meta):
+		var more := _big_button("Every rock and hazard: full game", true)
+		more.add_theme_color_override("font_color", CYAN)
+		more.pressed.connect(func() -> void:
+			if _dragged:
+				return
+			sound.cue("beep")
+			_show_unlock(func() -> void: _show_mastery(back)))
+		_card.add_child(more)
+	var shop := _option("Paint shop", false)
+	shop.set_meta("paints", true)
+	shop.pressed.connect(func() -> void:
+		if _dragged:
+			return
+		sound.cue("beep")
+		_show_paints(_show_mastery.bind(back)))
+	_card.add_child(shop)
+	var done := _big_button("Back", true)
+	done.pressed.connect(func() -> void:
+		sound.cue("beep")
+		back.call())
+	_card.add_child(done)
+	_fit_scroll(_scroll_middle())
+
+
+## A mastery paint, shown faint until it is earned.
+func _prize(paint: Dictionary) -> Control:
+	var icon := Widgets.RigIcon.new("prospector", 34.0, paint.id)
+	icon.modulate.a = 1.0 if Progress.owns_paint(meta, paint.id) else 0.4
+	return icon
+
+
+## The paint being looked at in the paint shop, and where its list was.
+var _paint_seen := ""
+var _paint_keep := 0
+
+
+## Paint jobs, for ore or for mastery. Tapping one shows it on the rig; the
+## button under it buys it or puts it on. One paint covers every rig.
+func _show_paints(back: Callable) -> void:
+	if _overlay_kind != "paints":
+		_paint_seen = String(meta.paint)
+		_paint_keep = 0
+	_open_overlay("paints")
+	_card.add_child(_centered("Paint shop", 26, YELLOW))
+	var purse := _row(1)
+	purse.alignment = BoxContainer.ALIGNMENT_CENTER
+	purse.add_child(Widgets.Icon.new("ore", 18.0))
+	purse.add_child(_label("%d to spend" % int(meta.ore), 15, TEXT))
+	_card.add_child(purse)
+	var seen := Progress.paint(_paint_seen)
+	_card.add_child(Widgets.RigIcon.new(String(meta.rig), 104.0, _paint_seen))
+	_card.add_child(_centered(String(seen.get("name", "Factory colors")), 18, YELLOW))
+	var owned := Progress.owns_paint(meta, _paint_seen)
+	var cost := Progress.price(meta, "paint/" + _paint_seen)
+	var act := _big_button("")
+	act.set_meta("paint_act", _paint_seen)
+	if owned:
+		var on := _paint_seen == String(meta.paint)
+		act.text = "On your rigs" if on else "Paint my rigs"
+		act.disabled = on
+		act.modulate.a = 0.6 if on else 1.0
+	elif cost > 0:
+		_icon_words(act, "Buy  ·  ", "ore", 18.0, "%d" % cost)
+		act.disabled = cost > int(meta.ore)
+		act.modulate.a = 0.5 if act.disabled else 1.0
+	else:
+		var rock := String(seen.rock)
+		act.text = "Fill the mastery card" if rock == "all" else "%s core at hazard %d" % [Content.asteroid(rock).name, Content.hazards.size()]
+		act.disabled = true
+		act.modulate.a = 0.6
+	act.pressed.connect(func() -> void:
+		if not Progress.owns_paint(meta, _paint_seen):
+			if not Progress.buy(meta, "paint/" + _paint_seen):
+				return
+		sound.cue("upgrade")
+		haptics.play({"e": "buy"})
+		meta.paint = _paint_seen
+		_save()
+		_show_paints(back))
+	_card.add_child(act)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_card.add_child(scroll)
+	var list := _stack(6)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for part: Array in [["For ore", false], ["For mastering a rock", true]]:
+		list.add_child(_label(String(part[0]), 13, DIM))
+		var grid := GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override("h_separation", 6)
+		grid.add_theme_constant_override("v_separation", 6)
+		list.add_child(grid)
+		if not part[1]:
+			grid.add_child(_paint_tile("", scroll, back))
+		for p: Dictionary in Progress.paints():
+			if p.has("rock") == part[1]:
+				grid.add_child(_paint_tile(p.id, scroll, back))
+	var done := _big_button("Back", true)
+	done.pressed.connect(func() -> void:
+		sound.cue("beep")
+		back.call())
+	_card.add_child(done)
+	_drag_scroll(scroll, list)
+	_fit_scroll(scroll, _paint_keep)
+
+
+## One paint in the shop: the rig in it, and its price, a tick if it is the
+## player's, or a medal if it is for mastery.
+func _paint_tile(id: String, scroll: ScrollContainer, back: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(66, 72)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_button(b, PANEL if id == _paint_seen else PANEL_2, TEXT, 3 if id == _paint_seen else 2, 12)
+	if id == _paint_seen:
+		for state: String in ["normal", "hover", "pressed"]:
+			var box: StyleBoxFlat = b.get_theme_stylebox(state).duplicate()
+			box.border_color = CYAN
+			b.add_theme_stylebox_override(state, box)
+	b.set_meta("paint", id)
+	var inside := _stack(0)
+	inside.set_anchors_preset(Control.PRESET_FULL_RECT)
+	inside.alignment = BoxContainer.ALIGNMENT_CENTER
+	b.add_child(inside)
+	inside.add_child(Widgets.RigIcon.new(String(meta.rig), 42.0, id))
+	var cost := Progress.price(meta, "paint/" + id)
+	var tag := _row(1)
+	tag.alignment = BoxContainer.ALIGNMENT_CENTER
+	tag.custom_minimum_size.y = 18
+	inside.add_child(tag)
+	if Progress.owns_paint(meta, id):
+		tag.add_child(Widgets.Icon.new("check", 15.0))
+	elif cost > 0:
+		tag.add_child(Widgets.Icon.new("ore", 13.0))
+		tag.add_child(_label("%d" % cost, 12, TEXT if cost <= int(meta.ore) else DIM, true))
+	else:
+		tag.add_child(Widgets.Icon.new("medal", 17.0))
+	_ignore_mouse(inside)
+	b.pressed.connect(func() -> void:
+		if _dragged:
+			return
+		sound.cue("beep")
+		_paint_seen = id
+		_paint_keep = scroll.scroll_vertical
+		_show_paints(back))
+	return b
 
 
 # ------------------------------------------------------------------ contracts

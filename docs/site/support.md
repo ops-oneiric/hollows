@@ -60,8 +60,8 @@ calls the bots home. **2×** speeds up the quiet stretches.
 **How do I open new rocks, rigs and hazard levels?**
 Lifting off for the first time brings Ice rocks in range. Clearing a core
 nest opens the next hazard level; hazard 2 also opens when you clear three
-nests in one run and lift off. Devices, workshop fittings, rocks and rigs
-are bought in the **Workshop** with the ore you bank; each new rig first asks
+nests in one run and lift off. Devices, workshop fittings and rigs are
+bought in the **Workshop** with the ore you bank; each new rig first asks
 for a feat, shown in the workshop.
 
 **What are contracts?**
@@ -149,8 +149,8 @@ game can always be restored (see below).
 
 **How do I start over?**
 Go to **Settings → Reset progress**. This erases your banked ore, everything
-bought in the workshop, the rocks and hazard levels you've opened, contracts
-and any run in progress, and it can't be undone. Your settings and the full
+bought in the workshop, your paint jobs and mastery card, the hazard levels
+you've opened, contracts and any run in progress, and it can't be undone. Your settings and the full
 game stay, and so do scores and achievements already in Game Center.
 
 **The game says my save file was changed outside the game.**
@@ -165,9 +165,13 @@ anything to us. See our [Privacy Policy]({{PRIVACY_POLICY_URL}}).
 ## Purchases and refunds
 
 DrillBot is free to download. The full game is one optional purchase: hazard
-levels 3 to 5 with their rock modifiers, the Hollow rock at once, the Lava,
-Tide and Hive rocks and the Mole, Bastion and Ghost rigs to earn with ore, and
-the daily rock. There are no ads, timers or other purchases.
+levels 3 to 5 with their rock modifiers, the Hollow, Lava, Tide and Hive
+rocks, the daily rock, and the Mole, Bastion and Ghost rigs to earn. There are
+no ads, timers or other purchases.
+
+**Can my family share it?**
+Yes. The full game supports Apple's Family Sharing. Each person's progress is
+their own.
 
 **I bought the full game but it isn't unlocked.**
 Go to **Settings → Restore purchases**, signed in with the Apple Account you
@@ -178,11 +182,11 @@ reinstalling, at no charge.
 Someone in your family has to approve the purchase (Ask to Buy). The full game
 unlocks by itself once they do.
 
-**I bought the full game. Why are some rocks still locked?**
-The full game gives you the Hollow rock right away. The Lava, Tide and Hive
-rocks and the other rigs are then bought in the workshop with ore you dig,
-and hazard levels open as you clear cores. The full-game card in the app
-lists what is yours at once and what is earned.
+**I bought the full game. Why are some things still locked?**
+Every rock and the daily rock are yours right away. The Mole, Bastion and
+Ghost rigs each ask for a feat and then ore you dig, and hazard levels open
+as you clear cores. The full-game card in the app lists what is yours at once
+and what is earned.
 
 Purchases are handled by Apple. To request a refund, visit
 [reportaproblem.apple.com](https://reportaproblem.apple.com) or see Apple's

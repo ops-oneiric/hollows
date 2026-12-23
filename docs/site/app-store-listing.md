@@ -69,6 +69,9 @@ Can be changed at any time without a new build.
 > • Pick upgrades and rare relics between waves
 > • Spend banked ore in the workshop on new devices and fittings
 > • Climb five hazard levels, with rock modifiers from the third
+> • Clear every rock's core at every hazard level to fill your mastery card
+> • Nineteen paint jobs for your rigs: buy them with ore or earn them by
+>   mastering a rock. Never with money
 >
 > THE DAILY ROCK
 > One rock, rig and twist each day, the same for everyone, flown with every
@@ -88,14 +91,15 @@ Can be changed at any time without a new build.
 >
 > FREE TO TRY, ONE PURCHASE TO OWN
 > Download free and play the Iron and Ice rocks with the Prospector rig on
-> the first two hazard levels, with contracts, upgrades and the workshop.
+> the first two hazard levels, with contracts, upgrades, the workshop and the
+> paint shop.
 >
-> One purchase opens the full game: the Hollow rock at once; the Lava, Tide
-> and Hive rocks and the Mole, Bastion and Ghost rigs to earn with ore you
-> dig; hazard levels 3 to 5 as you clear cores; and the daily rock. No
-> subscriptions, no ads, no timers, nothing else to buy.
+> One purchase opens the full game. The Hollow, Lava, Tide and Hive rocks and
+> the daily rock are yours at once. The Mole, Bastion and Ghost rigs and hazard
+> levels 3 to 5 are then yours to earn. Share it with your family through
+> Family Sharing. No subscriptions, no ads, no timers, nothing else to buy.
 
-[2,923]
+[3,148]
 
 ## Keywords (100)
 
@@ -119,14 +123,14 @@ For the first version:
 | Reference name | Full game |
 | Product ID | com.helix.drillbot.unlock |
 | Price | USD 4.99 |
-| Family Sharing | {{FAMILY_SHARING, on or off}} |
+| Family Sharing | On (Apple doesn't allow turning it off again) |
 | Display name (30) | Full Game [9] |
 | Description (45) | Opens all rocks, rigs, hazards, daily rock [42] |
 | Review screenshot | The unlock card, opened from Settings › Full game |
-| Review notes | Opens hazard levels 3 to 5, the Hollow rock at once, the Lava, Tide and Hive rocks and three rigs to buy with in-game ore, and the daily rock. Restore is in Settings. |
+| Review notes | Opens the Hollow, Lava, Tide and Hive rocks and the daily rock at once, hazard levels 3 to 5 as cores are cleared, and three rigs, each earned with a feat and in-game ore. Restore is in Settings. |
 
-It says "opens" because some of it is then earned with ore; the card in the
-game spells out which comes at once and which is earned.
+It says "opens" because the rigs and hazard levels are then earned; the card
+in the game spells out which comes at once and which is earned.
 
 ## App Privacy
 
@@ -227,7 +231,8 @@ short caption on each:
 4. The drop card with the six rocks: "Six rocks, each its own puzzle"
 5. A boss: the bore worm with its pink route, or the undertow in the water:
    "Every core holds a boss"
-6. The contracts card or the workshop: "Risk your ore, or spend it"
+6. The paint shop with a bright rig, or the contracts card: "Spend your ore,
+   or risk it"
 7. The daily rock card with a streak: "One rock a day, the same for everyone"
 8. Settings with the accessibility switches: "Play your way"
 

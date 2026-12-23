@@ -29,8 +29,8 @@ We don't collect personal information. DrillBot:
 To let you pick up where you left off, DrillBot saves these on your device:
 
 - your game progress: ore banked and left to spend, what you've bought in the
-  workshop, the rocks, rigs and hazard levels you've opened, contracts, and
-  your daily rock streak;
+  workshop, the rocks, rigs, hazard levels and paint jobs you've opened, your
+  mastery card, contracts, and your daily rock streak;
 - a run you left in progress, so you can resume it;
 - your settings, such as sound, music, haptics, larger text, and left-handed
   controls;

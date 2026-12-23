@@ -1,0 +1,24 @@
+{
+  "paints": [
+    { "id": "rustbucket", "name": "Rustbucket", "price": 200, "body": "#a5583a", "band": "#6b3423", "stripe": "#d99a6c", "pattern": "patches", "ink": "#c97b50" },
+    { "id": "milk_run", "name": "Milk Run", "price": 200, "body": "#f3e8d2", "band": "#cbb28a", "stripe": "#ff9a3c" },
+    { "id": "bubblegum", "name": "Bubblegum", "price": 200, "body": "#ff9cc2", "band": "#cf628e", "stripe": "#fff0f6" },
+    { "id": "night_shift", "name": "Night Shift", "price": 200, "body": "#4a4f86", "band": "#2d3058", "stripe": "#ffd23f" },
+    { "id": "hazard_tape", "name": "Hazard Tape", "price": 400, "body": "#ffcb3d", "band": "#c9921a", "stripe": "#2b2440", "pattern": "slants", "ink": "#2b2440" },
+    { "id": "checkmate", "name": "Checkmate", "price": 400, "body": "#f0ecf8", "band": "#8d86a8", "stripe": "#39334f", "pattern": "checks", "ink": "#39334f" },
+    { "id": "red_line", "name": "Red Line", "price": 400, "body": "#d9433b", "band": "#8f2430", "stripe": "#fff4e6", "pattern": "racing", "ink": "#fff4e6" },
+    { "id": "moo", "name": "Moo", "price": 400, "body": "#fbf6ec", "band": "#e79aa6", "stripe": "#fbd3d8", "pattern": "blotches", "ink": "#3a3244" },
+    { "id": "hot_rod", "name": "Hot Rod", "price": 800, "body": "#352c3d", "band": "#d8501f", "stripe": "#ffd23f", "pattern": "flames", "ink": "#ff7a2a" },
+    { "id": "stargazer", "name": "Stargazer", "price": 800, "body": "#54378f", "band": "#33205f", "stripe": "#f7d774", "pattern": "stars", "ink": "#fff0b0" },
+    { "id": "tiger", "name": "Tiger", "price": 800, "body": "#ff9130", "band": "#f8e3c0", "stripe": "#3a2430", "pattern": "claws", "ink": "#3a2430" },
+    { "id": "high_roller", "name": "High Roller", "price": 800, "body": "#7c2350", "band": "#4c1233", "stripe": "#ffcf4a", "pattern": "diamonds", "ink": "#ffcf4a" },
+
+    { "id": "iron_hide", "name": "Iron Hide", "rock": "iron", "body": "#8f8794", "band": "#5c5364", "stripe": "#ffc170", "pattern": "plates", "ink": "#6d6474" },
+    { "id": "frostbite", "name": "Frostbite", "rock": "ice", "body": "#8fa3d9", "band": "#5b6cab", "stripe": "#ffffff", "pattern": "icicles", "ink": "#f7faff" },
+    { "id": "echo", "name": "Echo", "rock": "hollow", "body": "#6b4f9a", "band": "#3f2d63", "stripe": "#dcc2ff", "pattern": "rings", "ink": "#c39dfa" },
+    { "id": "magma", "name": "Magma", "rock": "lava", "body": "#3a2322", "band": "#ff6a1a", "stripe": "#ffd27a", "pattern": "cracks", "ink": "#ff7d26" },
+    { "id": "deep_end", "name": "Deep End", "rock": "tide", "body": "#2b57b5", "band": "#173577", "stripe": "#a9d4ff", "pattern": "waves", "ink": "#7fb2f5" },
+    { "id": "honeycomb", "name": "Honeycomb", "rock": "hive", "body": "#f0ab35", "band": "#a8661a", "stripe": "#ffe7a8", "pattern": "cells", "ink": "#a8661a" },
+    { "id": "motherlode", "name": "Motherlode", "rock": "all", "body": "#ffd75a", "band": "#e09a1c", "stripe": "#fff8dc", "pattern": "facets", "ink": "#fff3b8" }
+  ]
+}

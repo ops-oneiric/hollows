@@ -1523,45 +1523,122 @@ func test_a_bore_worm_loops_through_the_rock_then_comes_for_the_rig() -> void:
 	ok(after >= open + 40, "it leaves new tunnels behind (%d tiles dug)" % (after - open))
 
 
-func test_hollow_comes_with_the_full_game_and_the_other_rocks_cost_ore() -> void:
+func test_every_rock_comes_with_the_full_game() -> void:
 	var m := Progress.fresh()
-	ok(not m.asteroids.has("hollow"), "not in range to start")
-	eq(Progress.price(m, "asteroid/lava"), 0, "rocks are not for sale without the full game")
-	m.ore = 5000
-	ok(not Progress.buy(m, "asteroid/lava"), "and ore alone does not buy one")
-	m.ore = 0
-	eq(Progress.own_full_game(m), ["hollow"] as Array[String], "the full game gives the Hollow rock")
-	ok(Progress.full_game(m) and m.asteroids.has("hollow"), "ready to fly")
+	ok(not m.asteroids.has("hollow") and not Progress.can_fly_rock(m, "lava"), "not in range to start")
+	eq(Progress.own_full_game(m), ["hollow", "lava", "tide", "hive"] as Array[String], "the full game gives the other four rocks")
+	for id in ["hollow", "lava", "tide", "hive"]:
+		ok(Progress.can_fly_rock(m, id), "%s is ready to fly" % id)
 	ok(Progress.own_full_game(m).is_empty(), "once")
-	eq(Progress.price(m, "asteroid/hollow"), 0, "so it is never sold")
-	eq(Progress.price(m, "asteroid/lava"), Progress.asteroid_price("lava"), "the Lava rock is for sale with the full game")
-	ok(Progress.asteroid_price("lava") > 0, "for ore")
-	m.ore = Progress.asteroid_price("lava") - 1
-	ok(not Progress.buy(m, "asteroid/lava"), "not affordable one ore short")
-	m.ore = int(m.ore) + 1
-	ok(Progress.buy(m, "asteroid/lava") and m.asteroids.has("lava"), "bought")
-	eq(int(m.ore), 0, "at its price")
-	ok(not Progress.buy(m, "asteroid/lava"), "only once")
-	m.ore = Progress.asteroid_price("hive")
-	ok(Progress.asteroid_price("hive") > Progress.asteroid_price("lava"), "the Hive costs more")
-	ok(Progress.buy(m, "asteroid/hive") and m.asteroids.has("hive"), "and is bought the same way")
-	eq(Progress.read(JSON.parse_string(JSON.stringify(m))).asteroids.has("lava"), true, "and it is saved")
-	var old := Progress.read({"full": true, "asteroids": ["iron", "ice"]})
-	ok(old.asteroids.has("hollow"), "a save that owned the full game before it came with a rock gets the rock")
+	for key in Progress.shop_keys() + Progress.paint_keys():
+		ok(not key.begins_with("asteroid/"), "%s: no rock is sold for ore" % key)
+	var old := Progress.read({"full": true, "asteroids": ["iron", "ice"], "mastery": {}})
+	ok(old.asteroids.has("hollow") and old.asteroids.has("hive"), "a save that owned the full game before it came with them gets them")
 	Progress.disown_full_game(old)
 	ok(not Progress.full_game(old) and not old.asteroids.has("hollow"), "the test switch takes both back")
 
 
+func test_ore_paid_for_rocks_comes_back_once() -> void:
+	var paid := {"full": true, "ore": 40, "asteroids": ["iron", "ice", "hollow", "lava", "hive"]}
+	var m := Progress.read(paid)
+	eq(int(m.ore), 40 + 1100 + 1400, "Lava and Hive are paid back")
+	m = Progress.read(JSON.parse_string(JSON.stringify(m)))
+	eq(int(m.ore), 40 + 1100 + 1400, "and not again after a save")
+	# A test unlock lends every rock: only what was bought before it counts.
+	var lent := {"ore": 40, "asteroids": ["iron", "ice", "hollow", "lava", "tide", "hive"], "test_backup": {"asteroids": ["iron", "ice", "tide"]}}
+	eq(int(Progress.read(lent).ore), 40 + 1200, "rocks lent by the test unlock are not paid back")
+	eq(int(Progress.read({"ore": 40, "asteroids": ["iron", "ice"]}).ore), 40, "nothing bought, nothing back")
+
+
+func test_mastery_fills_by_cores_and_earns_paint() -> void:
+	var m := Progress.fresh()
+	eq(Progress.mastery_total(), 30, "six rocks at five hazard levels")
+	ok(not Progress.bank_run(m, 50, "lifted", 1, false, {"rock": "iron"}).has("mastery/iron"), "no core, no square")
+	ok(Progress.bank_run(m, 5, "ejected", 1, true, {"rock": "iron"}).has("mastery/iron"), "a cleared core fills one, lift-off or not")
+	eq([Progress.mastery(m, "iron"), Progress.mastery_count(m)], [1, 1], "one square")
+	ok(not Progress.bank_run(m, 50, "lifted", 1, true, {"rock": "iron"}).has("mastery/iron"), "the same core again fills nothing")
+	Progress.bank_run(m, 50, "lifted", 3, true, {"rock": "ice"})
+	eq([Progress.mastery(m, "ice"), Progress.mastery_count(m)], [3, 4], "a harder level fills the easier ones too")
+	ok(not Progress.bank_run(m, 50, "lifted", 2, true, {"rock": "ice"}).has("mastery/ice") and Progress.mastery(m, "ice") == 3, "an easier one later changes nothing")
+	ok(not Progress.owns_paint(m, "iron_hide"), "no paint yet")
+	eq(Progress.bank_run(m, 50, "lifted", 5, true, {"rock": "iron"}), ["mastery/iron", "paint/iron_hide"], "hazard 5 earns the rock's paint")
+	ok(Progress.owns_paint(m, "iron_hide") and not Progress.owns_paint(m, "frostbite"), "that one only")
+	var news := []
+	for rock in ["ice", "hollow", "lava", "tide", "hive"]:
+		ok(not Progress.owns_paint(m, "motherlode"), "the last paint waits for the whole card")
+		news = Progress.bank_run(m, 50, "lifted", 5, true, {"rock": rock})
+	eq(Progress.mastery_count(m), 30, "the card is full")
+	eq(news, ["mastery/hive", "paint/honeycomb", "paint/motherlode"], "and earns the last two together")
+	m.paint = "motherlode"
+	var back := Progress.read(JSON.parse_string(JSON.stringify(m)))
+	eq([Progress.mastery_count(back), back.paint], [30, "motherlode"], "all of it is saved")
+	var odd := Progress.read({"mastery": {"iron": 99, "cheese": 3, "ice": -2}, "paint": "motherlode", "paints": ["tiger", "tiger", 4, "plaid"]})
+	eq(odd.mastery, {"iron": 5}, "odd values are clamped or dropped")
+	eq([odd.paints, odd.paint], [["tiger"], ""], "and a paint not owned is not worn")
+
+
+func test_paint_is_bought_with_ore_and_never_changes_a_run() -> void:
+	var m := Progress.fresh()
+	var for_ore := 0
+	var ids := {}
+	for p: Dictionary in Progress.paints():
+		ok(not ids.has(p.id) and p.name != "", "%s has its own id and a name" % p.id)
+		ids[p.id] = true
+		ok(p.has("price") != p.has("rock"), "%s is for ore or for mastery, not both" % p.id)
+		if p.has("price"):
+			for_ore += int(p.price)
+	eq(for_ore, 5600, "the ore paints cost 5,600 in all")
+	for def in Content.asteroids:
+		ok(not Progress.mastery_paint(def.id).is_empty(), "%s has a paint to earn" % def.id)
+	eq(Progress.price(m, "paint/magma"), 0, "a mastery paint is not for sale")
+	m.ore = 100000
+	ok(not Progress.buy(m, "paint/magma"), "for any ore")
+	m.ore = 799
+	ok(not Progress.buy(m, "paint/tiger"), "one ore short")
+	m.ore = 800
+	var kit := Progress.loadout(m)
+	ok(Progress.buy(m, "paint/tiger") and Progress.owns_paint(m, "tiger") and int(m.ore) == 0, "bought at its price")
+	eq(Progress.price(m, "paint/tiger"), 0, "once")
+	eq(Progress.loadout(m), kit, "and the next run starts the same")
+	# Paint stays out of the goals until everything that changes a run is owned.
+	var rich := Progress.fresh()
+	ok(not Progress.next_unlock(rich).begins_with("paint/"), "there are better things to save for first")
+	Progress.own_full_game(rich)
+	for id in Progress.data().rigs:
+		rich.rigs.append(id)
+	for id in Progress.data().devices:
+		rich.devices.append(id)
+	for it: Dictionary in Progress.data().workshop:
+		rich.workshop[it.id] = it.tiers.size()
+	eq(Progress.next_unlock(rich), "paint/rustbucket", "then paint is what is left")
+	rich.ore = 250
+	eq(Progress.for_sale(rich), Vector2i(12, 4), "with twelve for sale, four in reach")
+	# The sprite: every pattern draws something, and stays on the hull.
+	var Paint := preload("res://game/paint.gd")
+	var hull := PackedVector2Array([Vector2(-1.7, -1.2), Vector2(-1.7, -3.5), Vector2(1.7, -3.5), Vector2(1.7, -1.2)])
+	for p: Dictionary in Progress.paints():
+		var look := Paint.look(p.id)
+		ok(look.hull.size() == 3, "%s has three hull colors" % p.id)
+		if look.pattern == "":
+			continue
+		var marks := Paint.marks(look.pattern, hull)
+		var inside := not marks.is_empty()
+		for mark: Array in marks:
+			for v: Vector2 in mark[0]:
+				inside = inside and absf(v.x) <= 1.71 and v.y >= -3.51 and v.y <= Paint.BAND + 0.01
+		ok(inside, "%s's pattern stays on the hull (%d pieces)" % [p.id, marks.size()])
+	Paint._marks.clear()  # Cut to this test's square hull, not the rig's.
+
+
 func test_the_full_game_shuts_and_opens_again() -> void:
 	var m := Progress.read({"full": true, "ore": 50, "asteroids": ["iron", "ice", "lava"], "rigs": ["prospector", "mole"],
-		"feats": ["mole"], "rig": "mole", "hazard": 5, "level": 4})
+		"feats": ["mole"], "rig": "mole", "hazard": 5, "level": 4, "mastery": {}})
 	ok(Progress.can_fly_rock(m, "lava") and Progress.can_fly_rock(m, "hollow") and Progress.can_fly_rig(m, "mole"), "owned, all of it flies")
 	Progress.disown_full_game(m)
-	ok(not Progress.can_fly_rock(m, "lava") and not Progress.can_fly_rock(m, "hollow"), "shut, its rocks do not, even one bought with ore")
+	ok(not Progress.can_fly_rock(m, "lava") and not Progress.can_fly_rock(m, "hollow"), "shut, its rocks do not")
 	ok(Progress.can_fly_rock(m, "iron") and Progress.can_fly_rock(m, "ice"), "Iron and Ice are free")
 	ok(not Progress.can_fly_rig(m, "mole") and Progress.rig_lock(m, "mole") == "Full game", "nor do its rigs")
 	ok(m.rig == "prospector" and int(m.level) == 2, "the picks fall back to free ones")
-	eq(Progress.price(m, "asteroid/lava"), 0, "nothing is sold twice")
 	m = Progress.read(JSON.parse_string(JSON.stringify(m)))
 	Progress.own_full_game(m)
 	ok(Progress.can_fly_rock(m, "lava") and Progress.can_fly_rock(m, "hollow") and Progress.can_fly_rig(m, "mole") and int(m.ore) == 50,
@@ -1750,8 +1827,9 @@ func test_the_test_unlock_opens_everything_and_puts_it_back() -> void:
 	ok(m.asteroids.size() == Content.asteroids.size() and m.rigs.size() == Content.rigs.size(), "every rock and rig is open")
 	ok(m.devices.size() == 3 + Progress.data().devices.size() and Progress.locked_upgrades(m).is_empty(), "every device and upgrade is open")
 	ok(int(m.hazard) == Content.hazards.size() and int(m.ore) == 123, "every hazard level is open and no ore was spent")
-	for rock in ["hollow", "tide", "hive"]:
-		ok(Progress.price(m, "asteroid/" + rock) == 0, "%s costs nothing more" % rock)
+	ok(m.paints.size() == Progress.paints().size(), "every paint is open")
+	Progress.bank_run(m, 0, "lifted", 5, true, {"rock": "iron"})
+	m.paint = "magma"
 	m.rig = "ghost"
 	m.level = 5
 	var back := Progress.read(JSON.parse_string(JSON.stringify(m)))
@@ -1759,18 +1837,19 @@ func test_the_test_unlock_opens_everything_and_puts_it_back() -> void:
 	Progress.test_lock(back)
 	ok(not Progress.test_unlocked(back) and not Progress.full_game(back), "locking again takes the full game back")
 	ok(back.asteroids == ["iron"] and back.rigs == ["prospector"] and back.devices.size() == 3, "and leaves what the player had")
-	ok(back.rig == "prospector" and int(back.level) == 1 and int(back.ore) == 123 and int(back.runs) == 4, "picks fall back; ore and runs stay")
+	ok(back.rig == "prospector" and int(back.level) == 1 and int(back.ore) == 123 and int(back.runs) == 5, "picks fall back; ore and runs stay")
+	ok(back.paints.is_empty() and back.paint == "" and back.mastery.is_empty(), "the paint goes back, and squares filled meanwhile do not count")
 
 
 func test_every_rock_is_on_every_list() -> void:
 	var game := preload("res://game/game.gd")
-	var prices: Dictionary = Progress.data().asteroids
+	var bought: Array = Progress.full_game_rocks()
 	var starts: Array = Progress.data().startAsteroids
 	for def in Content.asteroids:
 		ok(game.DROP_TYPES.has(def.id), "%s: on the drop card" % def.id)
 		ok(game.ROCK_TAGS.has(def.id), "%s: has a few words for its row" % def.id)
 		ok(Progress.DAILY_TYPES.has(def.id), "%s: comes round as the daily rock" % def.id)
-		ok(prices.has(def.id) or starts.has(def.id) or def.id == "ice", "%s: is open from the start or has a price" % def.id)
+		ok(bought.has(def.id) or starts.has(def.id) or def.id == "ice", "%s: is free or comes with the full game" % def.id)
 	eq(game.DROP_TYPES.size(), Content.asteroids.size(), "the drop card lists no rock that does not exist")
 	eq(Progress.DAILY_TYPES.size(), Content.asteroids.size(), "nor does the daily")
 
