@@ -34,10 +34,12 @@ const FAR := {
 }
 const FAR_KINDS := 3
 const FAR_GAP := Vector2(7.0, 17.0)
-## Behind a card the music sounds as if through a wall.
-const WALL_HZ := 750.0
+## Behind a card the music sounds as if through a thin wall, which it takes a
+## moment to go behind.
+const WALL_HZ := 1700.0
 const OPEN_HZ := 20000.0
-const WALL_DB := -5.0
+const WALL_DB := -3.75
+const WALL_SECS := 0.7
 ## Quieter than this is silence.
 const FLOOR := 0.001
 
@@ -200,7 +202,7 @@ func follow(dt: float, place: String, w: World, wall: float, loud: float = 1.0) 
 	for i in 2:
 		_bed_level[i] = move_toward(_bed_level[i], 1.0 if i == _bed and _beds[i].stream != null else 0.0, dt / BED_FADE)
 		_run(_beds[i], _bed_level[i], func() -> AudioStream: return _beds[i].stream)
-	_set_wall(move_toward(_wall, wall, dt / 0.35))
+	_set_wall(move_toward(_wall, wall, dt / WALL_SECS))
 
 
 ## Keeps a player going while it can be heard, at its level. The level is eased
@@ -299,6 +301,8 @@ func _set_wall(to: float) -> void:
 	if to == _wall:
 		return
 	_wall = to
+	# Eased at both ends, so it neither snaps shut nor springs open.
+	to = to * to * (3.0 - 2.0 * to)
 	for i in 2:
 		var bus := AudioServer.get_bus_index(["Music", "Ambience"][i])
 		_filters[i].cutoff_hz = OPEN_HZ * pow(WALL_HZ / OPEN_HZ, to)

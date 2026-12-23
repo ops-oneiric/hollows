@@ -19,10 +19,10 @@ How to read the text:
 - [Contracts: the contract card and results](#data-contracts) (`data/contracts.json`, 59)
 - [Game Center achievements, as entered in App Store Connect](#data-center) (`data/center.json`, 30)
 - [Workshop items and rig feats](#data-unlocks) (`data/unlocks.json`, 13)
-- [Every screen and card: home, settings, help, drop, workshop, results, toasts](#code-game-game) (`game/game.gd`, 240)
-- [The rig's spoken lines and the guided first drop](#code-game-voice) (`game/voice.gd`, 51)
+- [Every screen and card: home, settings, help, drop, workshop, results, toasts](#code-game-game) (`game/game.gd`, 252)
+- [The rig's spoken lines and the guided first drop](#code-game-voice) (`game/voice.gd`, 52)
 - [Words drawn on the board during play](#code-game-board) (`game/board.gd`, 12)
-- [Lock reasons on the drop card and workshop](#code-game-progress) (`game/progress.gd`, 5)
+- [Lock reasons on the drop card and workshop](#code-game-progress) (`game/progress.gd`, 7)
 - [Purchase and restore messages](#code-game-store) (`game/store.gd`, 13)
 - [How a daily score stands on its leaderboard, and sign-in trouble](#code-game-center) (`game/center.gd`, 6)
 - [Why a tap was refused, shown as a toast](#code-sim-world) (`sim/world.gd`, 17)
@@ -381,12 +381,13 @@ How to read the text:
 | --- | --- |
 | 395 | Pick a rock |
 | 399 | Hazard |
-| 402 | Full game |
 | 423 | . %s to open hazard %d. |
 | 427 | Picking a rock gives up the run you left. |
 | 432 | Rig |
 | 462 | More rocks in the full game |
 | 469 | %d more %s in the workshop. |
+| 469 | rock |
+| 469 | rocks |
 | 470 | Back |
 
 ### `_rock_row` — One rock on the drop card: its outline, name, nests and richness on one line, a few words under it, and any hazard modifiers on a line of their own. Words and modifiers wrap rather than end in an ellipsis; the list scrolls when the rows get too tall for the screen.
@@ -435,14 +436,6 @@ How to read the text:
 | 1467 | Scanner recharging |
 | 1476 | Normal speed during a wave |
 | 1488 | Hold to lift off |
-
-### `_device_button`
-
-| Line | Text |
-| --- | --- |
-| 1557 | Seismic  |
-| 1557 | Blast  |
-| 1557 | Arc  |
 
 ### `_pick_device` — Tap a tile then a device, or a device then a tile. Both orders work.
 
@@ -500,6 +493,8 @@ How to read the text:
 | 2099 | Daily rock  ·  full game |
 | 2108 | Dig for ore. Lift off before the rock wakes up. |
 | 2110 | {ore}%d banked over %d %s  ·  best haul {ore}%d |
+| 2110 | drop |
+| 2110 | drops |
 | 2112 | The save file was changed outside the game, so progress starts again. |
 | 2114 | This update changed the rocks, so your unfinished run was called off. Any stakes are back. |
 
@@ -517,6 +512,8 @@ How to read the text:
 | 2166 | lock again |
 | 2166 | unlock everything |
 | 2179 | Test: %s the full game |
+| 2179 | lock |
+| 2179 | own |
 | 2196 | Progress |
 | 2197 | Reset progress |
 | 2206 | Back |
@@ -627,6 +624,12 @@ How to read the text:
 | 2732 | Take two   |
 | 2742 | Skip, take nothing |
 
+### `_same_button` — "Iron again", with the next rock's modifiers named under it.
+
+| Line | Text |
+| --- | --- |
+| 2778 | %s again |
+
 ### `_show_results`
 
 | Line | Text |
@@ -637,6 +640,7 @@ How to read the text:
 | 2809 | The whole hold made it out. |
 | 2811 | Rig ejected |
 | 2812 | Hull gone. The escape pod kept %d%% of the hold. |
+| 2821 | {ore} banked |
 | 2824 | Next: %s, {ore}%d more |
 | 2829 | Daily rock done  ·  %d-day streak |
 | 2829 | Daily rock done |
@@ -660,8 +664,10 @@ How to read the text:
 | 2925 | You own the full game. Thank you! |
 | 2927 | One purchase. No ads, no timers, nothing else to buy. |
 | 2939 | The %s rock, ready to fly |
+| 2939 |  and  |
 | 2940 | The daily rock, with a streak |
 | 2941 | Hazards 3 to 5 and rock modifiers, as you clear cores |
+| 2944 | %s rocks |
 | 2945 | Mole, Bastion and Ghost rigs, each after its feat |
 | 2947 | Yours |
 | 2947 | Yours at once |
@@ -673,14 +679,23 @@ How to read the text:
 | 3003 | The App Store is not available on this device. |
 | 3004 | Back |
 
+### `_and_list` — "A, B and C".
+
+| Line | Text |
+| --- | --- |
+| 3024 | %s and %s |
+
 ### `_show_daily` — Today's daily rock: the same rock, rig and twist for everyone, one try, and a streak for days in a row.
 
 | Line | Text |
 | --- | --- |
 | 3073 | Daily rock |
 | 3074 | The same for everyone today. One try. |
+| 3082 | %s rig |
 | 3084 | Hazard %d. Every device, no workshop parts. %s. |
 | 3088 | Streak: %d %s  ·  best %d |
+| 3088 | day |
+| 3088 | days |
 | 3090 | Unlock the full game |
 | 3096 | Drop on it |
 | 3102 | Dropping gives up the run you left. |
@@ -702,6 +717,7 @@ How to read the text:
 | 3163 | Optional. The game plays the same without it. |
 | 3167 | A new daily rock leaderboard every day. |
 | 3168 | A leaderboard for the best haul from a single drop. |
+| 3169 | %d achievements. |
 | 3170 | Drops you fly offline or signed out count when you sign in. A daily rock counts only on its own day. |
 | 3177 | Open Game Center |
 | 3177 | Signing in… |
@@ -770,6 +786,7 @@ How to read the text:
 | 3545 | Missed |
 | 3545 | On lift-off |
 | 3555 | Won %s%d |
+| 3557 |  and %s |
 | 3560 | Lost the stake: %s%d |
 | 3563 | Stake %s%d  ·  wins %s%d |
 | 3565 |  and an upgrade |
@@ -849,6 +866,7 @@ How to read the text:
 | Line | Text |
 | --- | --- |
 | 96 | Hazard %d %s rock%s. %d minutes on the clock. |
+| 97 |  and  |
 
 <a id="code-game-board"></a>
 ## Words drawn on the board during play
@@ -891,6 +909,13 @@ How to read the text:
 | 587 | Clear a core, or %d nests and lift off, at hazard %d |
 | 588 | Clear a core at hazard %d |
 | 590 | Full game |
+
+### `shop_name` — A purchase key's name, as the workshop shows it.
+
+| Line | Text |
+| --- | --- |
+| 682 | %s rock |
+| 684 | %s rig |
 
 <a id="code-game-store"></a>
 ## Purchase and restore messages

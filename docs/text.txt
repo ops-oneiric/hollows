@@ -1,0 +1,784 @@
+DRILLBOT: ALL THE TEXT IN THE GAME
+
+HOW TO EDIT
+  Each line is   label = text.   Change only what is after the "=" and leave
+  the label alone, so each change finds its way back to the right place.
+  To remove a piece of text, leave nothing after the "=". To suggest something
+  new, write it on a line of its own that starts with  NEW: 
+
+WHAT THE SYMBOLS MEAN (please keep them in the text)
+  %d  %s  {n}  {m}      filled in by the game: a number or a name
+  %%                    a percent sign
+  {ore} {amber} {power} the little picture of it
+  [color=#ffd23f]word[/color]   a colored word
+  "quotes"              round text that starts or ends with a space, which
+                        matters because it is joined to other text
+  In "Wave cleared", each upgrade carries its family's tag (family. below).
+  Short words such as "day" and "days" are dropped into a longer line nearby.
+
+
+========================================================================
+THE APP ITSELF: its name, the opening picture, and a note for Apple
+========================================================================
+
+app.name = DrillBot
+app.splash = an original game by wph
+app.microphone = DrillBot does not use the microphone.
+
+========================================================================
+HOME SCREEN
+========================================================================
+
+home.01 = Settings
+home.02 = Game Center
+home.03 = How to play
+home.04 = DRILLBOT
+home.05 = Resume run
+home.06 = New drop
+home.07 = Start run
+home.08 = Daily rock
+home.09 = Daily rock  ·  done
+home.10 = Daily rock  ·  full game
+home.11 = Dig for ore. Lift off before the rock wakes up.
+home.12 = {ore}%d banked over %d %s  ·  best haul {ore}%d
+home.13 = drop
+home.14 = drops
+home.15 = The save file was changed outside the game, so progress starts again.
+home.16 = This update changed the rocks, so your unfinished run was called off. Any stakes are back.
+home.17 = "Workshop  ·  "
+home.18 = Back to your run…
+
+========================================================================
+PICK A ROCK (the drop card)
+========================================================================
+
+drop.01 = Pick a rock
+drop.02 = Hazard
+drop.03 = . %s to open hazard %d.
+drop.04 = Picking a rock gives up the run you left.
+drop.05 = Rig
+drop.06 = More rocks in the full game
+drop.07 = %d more %s in the workshop.
+drop.08 = rock
+drop.09 = rocks
+drop.10 = Back
+drop.11 = Lean
+drop.12 = Fair
+drop.13 = Rich
+drop.14 = Balanced. Learn here.
+drop.15 = Fast digging. Idle tunnels refreeze.
+drop.16 = Caverns link every nest.
+drop.17 = One giant nest, five stages.
+drop.18 = Pockets flood the tunnels below.
+drop.19 = Water rises. Mine deep first.
+
+========================================================================
+WHY SOMETHING IS LOCKED, AND WHAT OPENS NEXT
+========================================================================
+
+lock.01 = Full game
+lock.02 = Feat first
+lock.03 = Clear a core, or %d nests and lift off, at hazard %d
+lock.04 = Clear a core at hazard %d
+lock.05 = %s rock
+lock.06 = %s rig
+
+========================================================================
+CONTRACTS CARD, AND CONTRACTS DURING A RUN
+========================================================================
+
+contract.01 = Contracts
+contract.02 = "Tap to take one. Left to stake:  "
+contract.03 = {amber}%d won last drop is in the hold
+contract.04 = Start digging
+contract.05 = Quit to home
+contract.06 = Done
+contract.07 = Missed
+contract.08 = On lift-off
+contract.09 = Won %s%d
+contract.10 = " and %s"
+contract.11 = Lost the stake: %s%d
+contract.12 = Stake %s%d  ·  wins %s%d
+contract.13 = " and an upgrade"
+contract.14 = Done: %s
+contract.15 = Lost: %s
+contract.16 = Ready: %s
+contract.17 = Contract done: %s
+
+========================================================================
+DURING A RUN: buttons, meters and tips
+========================================================================
+
+play.01 = Remove %s  +
+play.02 = Scan
+play.03 = Resume
+play.04 = Recall
+play.05 = Plan
+play.06 = Lift %d
+play.07 = Lift off
+play.08 = Pause
+play.09 = TREMOR
+play.10 = PLAN PAUSE  ·  draw and build freely
+play.11 = Remove  +
+play.12 = Scanner recharging
+play.13 = Normal speed during a wave
+play.14 = Hold to lift off
+play.15 = %s: tap a tunnel tile
+play.16 = Tap a dotted tile to call it off
+play.17 = Start from a tunnel
+play.18 = Hold a device to take it back, power and all
+play.19 = Needs an open tunnel
+play.20 = Removed. Power refunded
+play.21 = The drill will fill it with rubble
+play.22 = Eject!
+play.23 = Lift off!
+play.24 = Launch!
+
+========================================================================
+WORDS THAT POP UP ON THE ROCK
+========================================================================
+
+board.01 = BREACHED!
+board.02 = AWAKE!
+board.03 = STAGE %d OF %d
+board.04 = Nest cleared
+board.05 = Stage %d of %d cleared
+board.06 = Lit!
+board.07 = GAS!
+board.08 = SURGE!
+board.09 = LOST
+board.10 = LAVA!
+board.11 = SHOCKWAVE
+board.12 = Lullaby: the rock sleeps on
+
+========================================================================
+WHY A TAP WAS REFUSED
+========================================================================
+
+refuse.01 = Not now
+refuse.02 = Not unlocked
+refuse.03 = Needs an open tunnel
+refuse.04 = Not connected to the rig
+refuse.05 = Under water
+refuse.06 = Tile already has a device
+refuse.07 = Not inside a nest
+refuse.08 = Too close to the rig
+refuse.09 = Not enough power
+refuse.10 = Needs the backfill upgrade
+refuse.11 = Tile has a device
+refuse.12 = Ore on that tile
+
+========================================================================
+GUIDED FIRST DROP
+========================================================================
+
+guide.01 = Drag from the glowing shaft to draw a tunnel
+guide.02 = Dig through ore. The hauler carries it home
+guide.03 = Tap a tunnel tile, then tap Sentry to defend
+guide.04 = Each mark on the tremor meter wakes a nest
+guide.05 = Sleepers coming! Put a sentry on their route
+guide.06 = Hold LIFT OFF to leave with your haul
+guide.07 = Tap Resume to start the clock again
+
+========================================================================
+THE RIG'S SPOKEN LINES
+========================================================================
+
+voice.start = DrillBot down. The rock is yours for ten minutes. Try not to wake it.
+voice.first_ore = Deposit received.
+voice.wake = Something is stirring.
+voice.breached = You dug into a nest. Bold move.
+voice.core = The core is awake.
+voice.connect = They’re in your tunnels now.
+voice.cleared = Nest is quiet. Amber in the chamber, if you want it.
+voice.hull_half = Hull at half strength.
+voice.hull_low = Hull critical. Lift off now!!
+voice.late = Sixty seconds left. The rock will be gone soon.
+voice.gas = That was a gas pocket. Scans are free, you know.
+voice.lava = Lava scorches everything it touches.
+voice.rig_mole = Mole rig. Two drills, one thin hull. Every tile still shakes the rock, and now twice as often.
+voice.rig_bastion = Bastion rig. Thick hull, big gun, and a slow drill that shakes the rock like a dropped toolbox.
+voice.rig_ghost = Ghost rig. Quiet digging, a thin skin, and no gun. If anything reaches us, it is just us and our feelings.
+voice.start_tide = Tide rock. Water comes up from below, a row at a time, and jumps at every mark. Dig the deep ore first, then climb.
+voice.surge = The tide jumped. Anything we left down there is drowning.
+voice.drown = The water took one of ours. Keep everything above the line.
+voice.undertow = Undertow. Slow on rock, fast in water, and the water heals it.
+voice.start_lava = Lava rock. Scan before you dig. The orange seams are lava, and lava does not care whose tunnel it is.
+voice.drill = Drill destroyed. Revives in ten seconds.
+voice.hauler = Hauler down!
+voice.tremor = Tremor is climbing. Be prepared!
+voice.liftoff = Liftoff sequence initiated.
+voice.collapse = Tunnel collapsed. On purpose, I assume.
+voice.shock = Shockwave. Everything near the rig is seeing stars. Use the next three seconds well.
+voice.lull = That mark passed and nothing woke. The lullaby worked.
+voice.fill = Tunnel filled. Rubble is a door that nobody can open, including us.
+voice.devlost = Defender down!
+voice.start_ice = Ice rock. Digs like butter. Unused tunnels freeze over.
+voice.freeze = A tunnel froze shut.
+voice.borer = That one is digging its own way in.
+voice.guard = Something big is sleeping in that nest.
+voice.roused = The brood guard is up. You went near its nest.
+voice.start_hive = Hive rock. One nest, the size of a house. It wakes a bit more at every mark.
+voice.hive_first = The hive’s awake. That was the first stage. There are four more.
+voice.hive_stage = The hive’s stirring again. Bigger brood this time.
+voice.hive_last = Last stage. Whatever runs that hive is coming out.
+voice.hive_rest = The hive is settling. For now…
+voice.start_hollow = Hollow rock. The caverns already join every nest. Less digging, more company.
+voice.queen = Rime queen. Every tunnel she walks freezes shut behind her.
+voice.worm = Bore worm. It loops before it comes for us.
+voice.mother = Cinder mother. She bursts every lava pocket she walks past.
+voice.44 = Hazard %d %s rock%s. %d minutes on the clock.
+voice.45 = " and "
+
+========================================================================
+WAVE CLEARED (pick an upgrade)
+========================================================================
+
+pick.01 = Wave cleared
+pick.02 = Pick one upgrade%s  ·  {amber}%d
+pick.03 = , then a second
+pick.04 = "Reroll  "
+pick.05 = "Take two  "
+pick.06 = Skip, take nothing
+
+========================================================================
+PAUSE MENU
+========================================================================
+
+pause.01 = Paused
+pause.02 = %d:%02d left in the window  ·  {ore}%d in the hold
+pause.03 = Resume
+pause.04 = Quit to home
+pause.05 = The run is saved. Resume it from the home screen.
+
+========================================================================
+RESULTS
+========================================================================
+
+results.01 = Window closed
+results.02 = The rock drifted out of range. Emergency launch kept %d%%.
+results.03 = Lifted off
+results.04 = The whole hold made it out.
+results.05 = Rig ejected
+results.06 = Hull gone. The escape pod kept %d%% of the hold.
+results.07 = {ore} banked
+results.08 = Next: %s, {ore}%d more
+results.09 = Daily rock done  ·  %d-day streak
+results.10 = Daily rock done
+results.11 = Contracts
+results.12 = %s Hazard %d is open: %s.
+results.13 = Core cleared.
+results.14 = %d nests cleared.
+results.15 = New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut.
+results.16 = Feat done: %s. The %s is in the workshop.
+results.17 = nests cleared
+results.18 = tiles dug
+results.19 = Drop again
+results.20 = Other rocks
+results.21 = Home
+results.22 = %s again
+
+========================================================================
+DAILY ROCK
+========================================================================
+
+daily.01 = Daily rock
+daily.02 = The same for everyone today. One try.
+daily.03 = %s rig
+daily.04 = Hazard %d. Every device, no workshop parts. %s.
+daily.05 = Streak: %d %s  ·  best %d
+daily.06 = day
+daily.07 = days
+daily.08 = Unlock the full game
+daily.09 = Drop on it
+daily.10 = Dropping gives up the run you left.
+daily.11 = Lifted off with
+daily.12 = Ejected with
+daily.13 = Window closed with
+daily.14 = Given up with
+daily.15 = Still on the rock with
+daily.16 = Done with
+daily.17 = A new rock in %d h %02d min.
+daily.18 = Back
+
+========================================================================
+WORKSHOP
+========================================================================
+
+workshop.01 = Workshop
+workshop.02 = %d to spend
+workshop.03 = Devices
+workshop.04 = Rocks
+workshop.05 = Rigs
+workshop.06 = Feat: %s.
+workshop.07 = Fittings
+workshop.08 = %s. Fully fitted
+workshop.09 = %s now. Next: %s
+workshop.10 = Upgrade pool: %d of %d. Contracts add the rest.
+workshop.11 = Back
+workshop.12 = Full game
+workshop.13 = Owned
+
+========================================================================
+FULL GAME (the purchase card)
+========================================================================
+
+full.01 = Full game
+full.02 = You own the full game. Thank you!
+full.03 = One purchase. No ads, no timers, nothing else to buy.
+full.04 = The %s rock, ready to fly
+full.05 = " and "
+full.06 = The daily rock, with a streak
+full.07 = Hazards 3 to 5 and rock modifiers, as you clear cores
+full.08 = %s rocks
+full.09 = Mole, Bastion and Ghost rigs, each after its feat
+full.10 = Yours
+full.11 = Yours at once
+full.12 = In the workshop, for ore
+full.13 = Then bought with ore you dig
+full.14 = Waiting for the App Store…
+full.15 = Unlock for %s
+full.16 = Restore purchases
+full.17 = The App Store is not available on this device.
+full.18 = Back
+full.19 = %s and %s
+
+========================================================================
+PURCHASE MESSAGES
+========================================================================
+
+store.01 = Full game unlocked (simulated store).
+store.02 = Nothing to restore (simulated store).
+store.03 = Purchases cannot be restored on this device.
+store.04 = The App Store does not offer the full game yet. Try again later.
+store.05 = " (No product %s for this app's bundle ID.)"
+store.06 = Could not reach the App Store. Check the connection and try again.
+store.07 = Still asking the App Store. Try again in a moment.
+store.08 = Full game unlocked. Thank you!
+store.09 = Waiting for approval. The game unlocks when it comes through.
+store.10 = The purchase did not go through.
+store.11 = Full game restored.
+store.12 = No full-game purchase on this Apple Account.
+store.13 = Restore did not finish.
+
+========================================================================
+GAME CENTER CARD
+========================================================================
+
+center.01 = Game Center
+center.02 = Signed in
+center.03 = Optional. The game plays the same without it.
+center.04 = A new daily rock leaderboard every day.
+center.05 = A leaderboard for the best haul from a single drop.
+center.06 = %d achievements.
+center.07 = Drops you fly offline or signed out count when you sign in. A daily rock counts only on its own day.
+center.08 = Open Game Center
+center.09 = Signing in…
+center.10 = Sign in
+center.11 = Back
+
+========================================================================
+GAME CENTER MESSAGES
+========================================================================
+
+centerline.01 = Not signed in. Game Center can be turned on in the Settings app.
+centerline.02 = Rank %d of %d today
+centerline.03 = Sending to today's leaderboard…
+centerline.04 = Sent. Your rank shows once Game Center has it.
+centerline.05 = Not sent yet. It goes when Game Center answers.
+centerline.06 = Finished after midnight UTC, so it is not ranked.
+
+========================================================================
+SETTINGS
+========================================================================
+
+settings.01 = Settings
+settings.02 = What each one does is under ? on the home screen.
+settings.03 = Purchases
+settings.04 = Full game  ·  %s
+settings.05 = Restore purchases
+settings.06 = Testing (not in the App Store build)
+settings.07 = Test: %s
+settings.08 = lock again
+settings.09 = unlock everything
+settings.10 = Test: %s the full game
+settings.11 = lock
+settings.12 = own
+settings.13 = Progress
+settings.14 = Reset progress
+settings.15 = Back
+settings.16 = Sound
+settings.17 = Music
+settings.18 = Haptics
+settings.19 = Magnifier
+settings.20 = Slower game
+settings.21 = Left-handed
+settings.22 = Steady routes
+settings.23 = Less motion
+settings.24 = High contrast
+settings.25 = Larger text
+settings.26 = Play
+settings.27 = Seeing
+settings.28 = Start over?
+settings.29 = This erases your banked ore, everything bought in the workshop, unlocked rocks and hazard levels, contracts and any run in progress. Settings and the full game stay. It cannot be undone.
+settings.30 = Erase all progress
+settings.31 = Keep my progress
+
+========================================================================
+HOW TO PLAY
+========================================================================
+
+help.01 = How to play
+help.02 = The job
+help.03 = Dig ore out of the asteroid and [color=#ffd23f]lift off[/color] with it before the window closes. Ore counts once a hauler carries it into the rig's hold.
+help.04 = The daily rock
+help.05 = Each day brings one rock, rig and twist, the same for everyone, flown with every device and no workshop parts. You get one try; the ore banks as usual. Fly it on days in a row to build a streak. A new rock arrives at midnight UTC, the same moment everywhere.
+help.06 = Signed in to Game Center, your haul goes on that day's leaderboard. The trophy on the home screen opens it.
+help.07 = Digging
+help.08 = [color=#ffd23f]Drag[/color] from the shaft or any tunnel to plan a tunnel. The drill digs it, and the hauler fetches the ore behind it.
+help.09 = Drag back along a plan to erase it. Hard rock is slow. [color=#ffd23f]Scan[/color] shows the ore, gas and nests around your tunnels.
+help.10 = Tremor and nests
+help.11 = Every tile dug shakes the rock. At each mark on the [color=#5ff0c0]tremor[/color] meter the nest nearest your drill wakes, and its brood climbs your tunnels to the rig.
+help.12 = Sleepers walk only where you dug, so your tunnels are their roads. Make the roads long, and make them pass your devices.
+help.13 = Sleepers run 50% faster down long straight tunnels. A bend in the road slows them again.
+help.14 = Borers dig their own way in. A brood guard stays in its nest unless you go near it.
+help.15 = The broken ring marks the core, which holds the boss. It wakes last, or when you dig into it. On a Hollow rock it is a [color=#ff8cc6]bore worm[/color]: it digs wide loops before it comes up, and a pink line shows its way. Put devices on that line.
+help.16 = On an [color=#cfe4ff]Ice[/color] rock it is the [color=#8af7ea]rime queen[/color]: every tunnel she walks freezes shut behind her. Bots cut off from the rig are lost, so give your far tunnels a second way back.
+help.17 = On a [color=#ff8a4a]Lava[/color] rock it is the [color=#ff7a3a]cinder mother[/color]: every few seconds she bursts a lava pocket beside a tunnel near her, and the tunnels below it flood. Lava does not burn her. Scan, keep bots and devices out from under pockets on her way, or open those pockets yourself before she comes.
+help.18 = On a [color=#ff8a4a]Lava[/color] rock, scan before you dig. Opening a lava pocket floods a few tiles of tunnel below it: loose ore there is lost, a bot there is lost, sleepers there burn. The lava cools after 12 seconds.
+help.19 = On a [color=#a9d4ff]Tide[/color] rock, water rises from the bottom a row at a time and surges at every tremor mark. Bots and devices it reaches are lost, and rock under it cannot be dug, so mine deep first and climb. Sleepers wade through it at half speed.
+help.20 = Its core holds the [color=#4fc8ff]undertow[/color]: slow on rock, fast in water, and the water heals it. Meet it high, on dry rock.
+help.21 = A [color=#ffd27a]Hive[/color] rock has one giant nest. It wakes a stage at every tremor mark and goes back to sleep when that brood is dead; its boss comes out in the last stage.
+help.22 = Devices
+help.23 = [color=#ffd23f]Tap a tunnel tile, then a device.[/color] Each device costs power. Tap a placed device to remove it and get its power back.
+help.24 = Your own bots pass through a [color=#ffd23f]blast door[/color]; most sleepers have to chew through it.
+help.25 = Waves and upgrades
+help.26 = Clear a nest's wave to pick an upgrade. Amber from cleared nests rerolls the offer or takes two.
+help.27 = [color=#d59cff]Relics[/color] are rare and change a rule; at most one turns up in a hand. With [color=#ffd23f]Backfill[/color], long-press a tunnel and the drill fills it with rubble; tap the mark to call it off.
+help.28 = Leaving
+help.29 = [color=#ffd23f]Hold Lift off[/color]. The rig needs %d seconds to launch and must survive them.
+help.30 = If the hull breaks, the escape pod keeps a quarter of the hold. If the window closes, an emergency launch keeps the same.
+help.31 = Buttons
+help.32 = [color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.
+help.33 = Between drops
+help.34 = Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level; hazard 2 also opens if you clear 3 nests and lift off.
+help.35 = Rigs
+help.36 = Settings
+help.37 = [color=#ffd23f]Sound[/color] is the effects and the rock around you; [color=#ffd23f]Music[/color] is on its own switch. The music tells you things: drums come in while a brood is out, brass while the core is awake.
+help.38 = [color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left.
+help.39 = [color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the landing and the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger.
+help.40 = The devices
+help.41 = " [color=#a79fc9](in the workshop)[/color]"
+help.42 = Play the guided drop
+help.43 = Back
+help.44 = Every rig after the Prospector opens in the workshop once you have done its feat, then costs ore. Once you own two, pick one on the drop card.
+
+========================================================================
+ROCKS: names and descriptions
+========================================================================
+
+rock.iron.name = Iron
+rock.iron.twist = Balanced rock.
+rock.ice.name = Ice
+rock.ice.twist = Fast to dig. Unused tunnels freeze after 90s.
+rock.hollow.name = Hollow
+rock.hollow.twist = Caverns link every nest. Early trouble.
+rock.hive.name = Hive
+rock.hive.twist = One giant nest wakes at every mark. Richest ore.
+rock.lava.name = Lava
+rock.lava.twist = Lava pockets burst and scorch tunnels.
+rock.tide.name = Tide
+rock.tide.twist = Water rises from below.
+
+========================================================================
+RIGS: names, strengths and weaknesses
+========================================================================
+
+rig.prospector.name = Prospector
+rig.prospector.strength = One drill, one hauler, standard gun
+rig.prospector.weakness = No tricks
+rig.mole.name = Mole
+rig.mole.strength = Two drills dig at once
+rig.mole.weakness = Weak hull; tremor builds faster
+rig.bastion.name = Bastion
+rig.bastion.strength = Strong hull and gun, 7 power
+rig.bastion.weakness = Slow, heavy drill: 20% more tremor a tile
+rig.ghost.name = Ghost
+rig.ghost.strength = 40% less tremor per tile
+rig.ghost.weakness = No rig gun; a light hull
+
+========================================================================
+DEVICES: names and hints
+========================================================================
+
+device.sentry.name = Sentry turret
+device.sentry.hint = Fires down straight tunnels
+device.coil.name = Arc coil
+device.coil.hint = Zaps everything within 2 tiles
+device.door.name = Blast door
+device.door.hint = Blocks a tile until chewed through
+device.foam.name = Foam emitter
+device.foam.hint = Halves speed within 3 tiles
+device.charge.name = Seismic charge
+device.charge.hint = Collapses 3 tiles. Burns its power for good
+device.flame.name = Flame vent
+device.flame.hint = Burns everything in a 4-tile line
+device.decoy.name = Decoy beacon
+device.decoy.hint = Draws sleepers within 8 tiles for 10 s, then burns out
+device.repair.name = Repair station
+device.repair.hint = Mends devices and the drill within 4 tiles
+
+========================================================================
+SLEEPERS AND BOSSES: names
+========================================================================
+
+sleeper.crawler.name = Crawler
+sleeper.sprinter.name = Sprinter
+sleeper.swarmling.name = Swarmling
+sleeper.gnawer.name = Gnawer
+sleeper.shellback.name = Shellback
+sleeper.spitter.name = Spitter
+sleeper.rustmite.name = Rustmite
+sleeper.stalker.name = Stalker
+sleeper.carrier.name = Carrier
+sleeper.screecher.name = Screecher
+sleeper.borer.name = Borer
+sleeper.brood_guard.name = Brood guard
+sleeper.bore_worm.name = Bore worm
+sleeper.matriarch.name = Matriarch
+sleeper.rime_queen.name = Rime queen
+sleeper.cinder_mother.name = Cinder mother
+sleeper.undertow.name = Undertow
+
+========================================================================
+UPGRADES AND RELICS: names and descriptions
+========================================================================
+
+family.drill = DRILL
+family.haul = HAUL
+family.defense = DEFENSE
+family.rig = RIG
+family.relic = RELIC
+upgrade.tempered_bit.name = Tempered bit
+upgrade.tempered_bit.text = Dig speed up 25%
+upgrade.hard_rock_bit.name = Hard-rock bit
+upgrade.hard_rock_bit.text = Hard rock digs in 1.0 s
+upgrade.quiet_bit.name = Quiet bit
+upgrade.quiet_bit.text = 25% less tremor per tile
+upgrade.armored_drill.name = Armored drill
+upgrade.armored_drill.text = Drill health doubled
+upgrade.spare_bot.name = Spare bot
+upgrade.spare_bot.text = Drill returns in 3 seconds
+upgrade.deep_scan.name = Deep scan
+upgrade.deep_scan.text = Scan radius up 50%
+upgrade.fast_scan.name = Fast scan
+upgrade.fast_scan.text = Scan recharges twice as fast
+upgrade.second_hauler.name = Second hauler
+upgrade.second_hauler.text = Adds a hauler
+upgrade.third_hauler.name = Third hauler
+upgrade.third_hauler.text = Adds another hauler
+upgrade.big_hoppers.name = Big hoppers
+upgrade.big_hoppers.text = Hauler capacity doubled
+upgrade.fast_treads.name = Fast treads
+upgrade.fast_treads.text = Hauler speed up 30%
+upgrade.armored_haulers.name = Armored haulers
+upgrade.armored_haulers.text = Hauler health doubled
+upgrade.assay.name = Assay
+upgrade.assay.text = Cobalt and lumen worth 25% more
+upgrade.overcharge.name = Overcharge
+upgrade.overcharge.text = Device damage up 25%
+upgrade.long_barrels.name = Long barrels
+upgrade.long_barrels.text = Sentry range up 4 tiles
+upgrade.capacitors.name = Capacitors
+upgrade.capacitors.text = 2 more power
+upgrade.reinforced_doors.name = Reinforced doors
+upgrade.reinforced_doors.text = Door health doubled
+upgrade.wide_arc.name = Wide arc
+upgrade.wide_arc.text = Coil radius up 1 tile
+upgrade.sticky_foam.name = Sticky foam
+upgrade.sticky_foam.text = Foam slows by 70%
+upgrade.quick_build.name = Quick build
+upgrade.quick_build.text = Devices build instantly
+upgrade.plating.name = Plating
+upgrade.plating.text = Hull up 30%
+upgrade.twin_gun.name = Twin gun
+upgrade.twin_gun.text = Rig gun fires twice as fast
+upgrade.field_repairs.name = Field repairs
+upgrade.field_repairs.text = Hull regains 10% after each wave
+upgrade.hot_start.name = Hot start
+upgrade.hot_start.text = Lift-off takes 8 seconds
+upgrade.bigger_hold.name = Bigger hold
+upgrade.bigger_hold.text = Ejecting keeps 50% of the hold
+upgrade.extended_window.name = Extended window
+upgrade.extended_window.text = 90 more seconds
+upgrade.amber_press.name = Amber press
+upgrade.amber_press.text = Nests yield 50% more amber
+upgrade.wide_bore.name = Wide bore
+upgrade.wide_bore.text = Each tile dug opens the one beside it too, with its ore and its tremor
+upgrade.backfill.name = Backfill
+upgrade.backfill.text = Long-press a tunnel and the drill fills it with rubble
+upgrade.ore_magnet.name = Ore magnet
+upgrade.ore_magnet.text = Haulers collect from adjacent tiles
+upgrade.conveyor.name = Conveyor
+upgrade.conveyor.text = Ore within 6 tiles of the rig moves itself
+upgrade.priority_haul.name = Priority haul
+upgrade.priority_haul.text = Haulers fetch the most valuable ore first
+upgrade.charge_crate.name = Charge crate
+upgrade.charge_crate.text = Two free seismic charges after each wave
+upgrade.auto_repair.name = Auto-repair
+upgrade.auto_repair.text = Devices heal slowly between waves
+upgrade.seismograph.name = Seismograph
+upgrade.seismograph.text = Marks the nest the next tremor mark wakes
+upgrade.shockwave.name = Shockwave
+upgrade.shockwave.text = Once per wave, the rig stuns everything within 6 tiles
+upgrade.live_cargo.name = Live cargo
+upgrade.live_cargo.text = A loaded hauler shocks sleepers it passes
+upgrade.echo_chamber.name = Echo chamber
+upgrade.echo_chamber.text = A cleared nest chamber zaps like a free arc coil
+upgrade.fault_line.name = Fault line
+upgrade.fault_line.text = Seismic charges crush sleepers caught in the collapse
+upgrade.lullaby.name = Lullaby
+upgrade.lullaby.text = The next tremor mark wakes nothing
+
+========================================================================
+HAZARD LEVELS AND ROCK MODIFIERS
+========================================================================
+
+level.1 = Baseline
+level.2 = Waves +40% · deeper first nest · ore +10%
+level.3 = Waves +50% · 1 modifier · 9 min · ore +20%
+level.4 = Waves +60% · 2 modifiers · 9 min · ore +30%
+level.5 = Last nest wakes with the core · waves +25% · boss +50% · eject keeps 10% · ore +40%
+hazard.dense.name = Dense
+hazard.dense.text = 50% more hard rock and 30% more ore
+hazard.gassy.name = Gassy
+hazard.gassy.text = Three times the gas pockets
+hazard.rich.name = Rich veins
+hazard.rich.text = Ore worth 50% more; tremor builds 25% faster
+hazard.light.name = Light sleepers
+hazard.light.text = Tremor thresholds 25% lower
+hazard.short.name = Short window
+hazard.short.text = 7 minutes instead of 10; ore worth 40% more
+hazard.dark.name = Dark
+hazard.dark.text = Scan radius halved
+hazard.twin.name = Twin nests
+hazard.twin.text = Nests wake in pairs
+hazard.brittle.name = Brittle
+hazard.brittle.text = Seismic charges collapse twice the area; borers dig twice as fast
+
+========================================================================
+CONTRACTS: tiers and goals
+========================================================================
+
+tier.1 = Easy
+tier.2 = Medium
+tier.3 = Hard
+goal.iron_bank.goal = Lift off with {n} iron
+goal.iron_bank.short = iron
+goal.big_dig.goal = Dig {n} tiles
+goal.big_dig.short = tiles
+goal.haulers_home.goal = Clear {n} nests and lift off without losing a hauler
+goal.haulers_home.short = haulers safe
+goal.hull_proud.goal = Clear {m} nests and lift off with {n}% hull
+goal.hull_proud.short = {n}% hull
+goal.core_job.goal = Clear the core nest
+goal.core_job.short = core
+goal.shell_samples.goal = Kill {n} shellbacks
+goal.shell_samples.short = shellbacks
+goal.spit_glands.goal = Kill {n} spitters
+goal.spit_glands.short = spitters
+goal.swarm_count.goal = Kill {n} swarmlings
+goal.swarm_count.short = swarmlings
+goal.stalker_study.goal = Kill {n} stalkers
+goal.stalker_study.short = stalkers
+goal.field_notes.goal = Kill {n} sleepers
+goal.field_notes.short = sleepers
+goal.open_nest.goal = Dig into a sleeping nest and lift off
+goal.open_nest.short = open nest
+goal.core_ice.goal = Dig through {n} frozen tiles
+goal.core_ice.short = frozen tiles
+goal.no_write_offs.goal = Clear {n} nests without losing a device
+goal.no_write_offs.short = devices safe
+goal.drill_home.goal = Clear {n} nests and lift off without losing the drill
+goal.drill_home.short = drill safe
+goal.light_touch.goal = Lift off with {m} ore having dug no more than {n} tiles
+goal.light_touch.short = ≤{n} tiles
+goal.use_charges.goal = Set off {n} seismic charges and lift off
+goal.use_charges.short = charges
+goal.cobalt_run.goal = Lift off with {n} cobalt
+goal.cobalt_run.short = cobalt
+goal.lumen_run.goal = Lift off with {n} lumen
+goal.lumen_run.short = lumen
+goal.amber_tithe.goal = Gather {n} amber
+goal.amber_tithe.short = amber
+goal.full_hold.goal = Bank {n} ore
+goal.full_hold.short = ore
+goal.no_doors.goal = Clear {n} nests without placing a blast door
+goal.no_doors.short = no doors
+goal.no_sentries.goal = Clear {n} nests without placing a sentry
+goal.no_sentries.short = no sentries
+goal.few_devices.goal = Clear {n} nests with never more than 3 devices
+goal.few_devices.short = ≤{m} devices
+goal.dig_blind.goal = Lift off with {m} ore without scanning
+goal.dig_blind.short = no scan
+goal.early_out.goal = Lift off with {m} ore and {n} seconds to spare
+goal.early_out.short = early
+goal.last_minute.goal = Lift off with under {n} seconds left
+goal.last_minute.short = last {n} s
+goal.three_nests.goal = Clear {n} nests
+goal.three_nests.short = nests
+goal.big_bank.goal = Bank {n} ore
+goal.big_bank.short = ore
+
+========================================================================
+GAME CENTER ACHIEVEMENTS (players see what is in App Store Connect, so change it there too)
+========================================================================
+
+achievement.first_liftoff.name = Off the Rock
+achievement.first_liftoff.before = Lift off with your hold.
+achievement.first_liftoff.after = You lifted off with your hold.
+achievement.first_core.name = Cored
+achievement.first_core.before = Clear a rock's core nest.
+achievement.first_core.after = You cleared a core nest.
+achievement.matriarch.name = Family Trouble
+achievement.matriarch.before = Beat the matriarch in an Iron or Hive core.
+achievement.matriarch.after = You beat the matriarch.
+achievement.rime_queen.name = The Big Thaw
+achievement.rime_queen.before = Beat the rime queen in an Ice core.
+achievement.rime_queen.after = You beat the rime queen.
+achievement.bore_worm.name = Bored Stiff
+achievement.bore_worm.before = Beat the bore worm in a Hollow core.
+achievement.bore_worm.after = You beat the bore worm.
+achievement.cinder_mother.name = Fire Drill
+achievement.cinder_mother.before = Beat the cinder mother in a Lava core.
+achievement.cinder_mother.after = You beat the cinder mother.
+achievement.undertow.name = Turning the Tide
+achievement.undertow.before = Beat the undertow in a Tide core.
+achievement.undertow.after = You beat the undertow.
+achievement.hazard_five.name = Hazard Pay
+achievement.hazard_five.before = Lift off at hazard 5.
+achievement.hazard_five.after = You lifted off at hazard 5.
+achievement.big_haul.name = Heavy Lifting
+achievement.big_haul.before = Bank 250 ore in one drop.
+achievement.big_haul.after = You banked 250 ore in one drop.
+achievement.daily_week.name = Seven Straight
+achievement.daily_week.before = Fly the daily rock seven days in a row.
+achievement.daily_week.after = You flew the daily rock seven days in a row.
+
+========================================================================
+WORKSHOP FITTINGS AND RIG FEATS
+========================================================================
+
+feat.mole = Dig 250 tiles in one run, then lift off
+feat.bastion = Clear 3 nests in one run, then lift off
+feat.ghost = Lift off with 80 ore having woken 2 nests or fewer
+fitting.hull.name = Hull plating
+fitting.hull.text = Hull +7%
+fitting.hull.text.2 = Hull +14%
+fitting.hull.text.3 = Hull +20%
+fitting.power.name = Spare cell
+fitting.power.text = 1 more power
+fitting.amber.name = Amber stash
+fitting.amber.text = Start with 1 amber
+fitting.amber.text.2 = Start with 2 amber
+fitting.amber.text.3 = Start with 3 amber
