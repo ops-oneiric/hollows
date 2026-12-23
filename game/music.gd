@@ -13,6 +13,14 @@ const World = preload("res://sim/world.gd")
 const C = preload("res://sim/consts.gd")
 
 const LAYERS: Array[String] = ["base", "groove", "danger", "boss", "color"]
+## Seconds each piece takes to come and go. Home gives way slowly, and a rock's
+## music waits a moment before rising under it, so the two never jostle.
+const HOME_IN := 3.5
+const HOME_OUT := 5.0
+const DIG_IN := 4.0
+const DIG_OUT := 2.5
+const DIG_WAIT := 0.8
+const BED_FADE := 4.0
 ## Seconds a layer takes to come all the way in, and to go.
 const FADE_IN := {"base": 2.0, "groove": 4.0, "danger": 1.0, "boss": 1.0, "color": 3.0}
 const FADE_OUT := {"base": 1.5, "groove": 5.0, "danger": 4.0, "boss": 3.0, "color": 4.0}
@@ -50,6 +58,10 @@ var _bed := 0
 var _far := AudioStreamPlayer.new()
 var _sync: AudioStreamSynchronized
 var _rock := ""
+## The rock whose layers are read, or being read, from storage.
+var _held := ""
+## Seconds until the rock's music may start, once it is wanted.
+var _wait := 0.0
 var _place := ""
 ## Each layer's level now, 0 to 1, and the two pieces' own.
 var level := {"base": 0.0, "groove": 0.0, "danger": 0.0, "boss": 0.0, "color": 0.0}
@@ -166,15 +178,19 @@ static func mix_for(w: World) -> Dictionary:
 func follow(dt: float, place: String, w: World, wall: float, loud: float = 1.0) -> void:
 	if place == "dig" and (_place != "dig" or w.asteroid.id != _rock):
 		_start_dig(w.asteroid.id)
-	if place == "dig" and _sync == null and LAYERS.all(func(id: String) -> bool: return has_read(_layer(_rock, id))):
-		_line_up()
 	elif place == "home" and _place != "home":
 		_start_bed("space")
 	elif place == "" and _place != "":
 		_start_bed("")
 	_place = place
-	_home_level = move_toward(_home_level, loud if place == "home" else 0.0, dt / (2.5 if place == "home" else 1.2))
-	_dig_level = move_toward(_dig_level, 1.0 if place == "dig" else 0.0, dt / 1.5)
+	if place == "dig" and _sync == null:
+		_wait -= dt
+		# Not before the last rock's music has faded, nor until all is read.
+		if _wait <= 0.0 and _dig_level <= FLOOR and LAYERS.all(func(id: String) -> bool: return has_read(_layer(_rock, id))):
+			_line_up()
+	_home_level = move_toward(_home_level, loud if place == "home" else 0.0, dt / (HOME_IN if place == "home" else HOME_OUT))
+	var digging := place == "dig" and _sync != null
+	_dig_level = move_toward(_dig_level, 1.0 if digging else 0.0, dt / (DIG_IN if digging else DIG_OUT))
 	_run(_home, _home_level, func() -> AudioStream: return file(_song("home")))
 	_run(_dig, _dig_level, func() -> AudioStream: return _sync)
 	if place == "dig":
@@ -182,18 +198,19 @@ func follow(dt: float, place: String, w: World, wall: float, loud: float = 1.0) 
 			_layers(dt, w)
 		_noises(dt, wall)
 	for i in 2:
-		_bed_level[i] = move_toward(_bed_level[i], 1.0 if i == _bed and _beds[i].stream != null else 0.0, dt / 2.0)
+		_bed_level[i] = move_toward(_bed_level[i], 1.0 if i == _bed and _beds[i].stream != null else 0.0, dt / BED_FADE)
 		_run(_beds[i], _bed_level[i], func() -> AudioStream: return _beds[i].stream)
 	_set_wall(move_toward(_wall, wall, dt / 0.35))
 
 
-## Keeps a player going while it can be heard, at its level.
+## Keeps a player going while it can be heard, at its level. The level is eased
+## at both ends, so nothing is heard to start or stop.
 func _run(p: AudioStreamPlayer, at: float, stream: Callable) -> void:
 	if at <= FLOOR:
 		if p.playing:
 			p.stop()
 		return
-	p.volume_db = linear_to_db(at)
+	p.volume_db = linear_to_db(maxf(at * at * (3.0 - 2.0 * at), FLOOR * 0.1))
 	if not p.playing:
 		var s: AudioStream = stream.call()
 		if s != null:
@@ -201,31 +218,38 @@ func _run(p: AudioStreamPlayer, at: float, stream: Callable) -> void:
 			p.play()
 
 
-func _start_dig(rock: String) -> void:
-	_dig.stop()
-	_dig.stream = null
-	_dig_level = 0.0
-	_sync = null
-	# Only the music of the rock being dug is kept; it is read from storage off
-	# the main thread, and starts when all of it is there.
-	if rock != _rock and _rock != "":
-		for id in LAYERS:
-			_read.erase(_layer(_rock, id))
-	_rock = rock
+## Starts reading a rock's music, off the main thread, and lets go of the last
+## rock's: only one is kept.
+func expect(rock: String) -> void:
+	if rock == _held:
+		return
 	for id in LAYERS:
+		if _held != "":
+			_read.erase(_layer(_held, id))
 		ask(_layer(rock, id))
+	_held = rock
+
+
+func _start_dig(rock: String) -> void:
+	expect(rock)
+	_rock = rock
+	_sync = null
+	# Straight in when there is nothing to follow.
+	_wait = DIG_WAIT if _home_level > FLOOR else 0.0
 	_far_in = randf_range(FAR_GAP.x, FAR_GAP.y)
 	_start_bed(rock)
 
 
-## Sets the rock's layers going together, all silent.
+## Sets the rock's layers going together: the bed at once, as the whole piece
+## is fading in anyway, and the rest silent.
 func _line_up() -> void:
+	_dig.stop()
 	_sync = AudioStreamSynchronized.new()
 	_sync.stream_count = LAYERS.size()
 	for i in LAYERS.size():
 		_sync.set_sync_stream(i, file(_layer(_rock, LAYERS[i])))
-		level[LAYERS[i]] = 0.0
-		_sync.set_sync_stream_volume(i, linear_to_db(FLOOR * 0.1))
+		level[LAYERS[i]] = 1.0 if LAYERS[i] == "base" else 0.0
+		_sync.set_sync_stream_volume(i, linear_to_db(maxf(level[LAYERS[i]], FLOOR * 0.1)))
 	_section = -1
 	_tune = true
 

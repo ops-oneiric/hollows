@@ -147,6 +147,10 @@ const SPOOL := 0.7
 const RISE := 16.0
 ## The landing: how long it takes, and how long the legs give afterwards.
 const LAND := 2.4
+## How far off the screen each starts, in tiles: the rock's surface with what
+## stands on it below the bottom, the rig with its flames above the top.
+const ROCK_OUT := 3.0
+const RIG_OUT := 7.0
 const GIVE := 0.5
 ## Seconds since touchdown.
 var _settled := GIVE
@@ -1489,8 +1493,8 @@ func _land(dt: float) -> void:
 		fx.burst(ex + side * (0.8 + randf() * 2.2), ey - 0.1, 2, world.asteroid.palette.rim, 2.6, 0.2, 0.6)
 
 
-## The camera's height during the landing. It starts with the rock's top at
-## the bottom of the screen and eases down to rest.
+## The camera's height during the landing. It starts with all of the rock
+## below the screen and eases up to rest.
 func _land_cam() -> float:
 	var u := clampf(landing / LAND, 0.0, 1.0)
 	return _land_from() * (1.0 - u * u * (3.0 - 2.0 * u))
@@ -1499,14 +1503,14 @@ func _land_cam() -> float:
 func _land_from() -> float:
 	var top_px := -get_global_rect().position.y * dpr
 	var screen_px := get_viewport_rect().size.y * dpr
-	return maxf(4.0, (top_px + screen_px * 0.95 - origin.y) / tile_px - float(world.entrance / W))
+	return maxf(4.0, (top_px + screen_px - origin.y) / tile_px - float(world.entrance / W) + ROCK_OUT)
 
 
 ## How far above its pad the landing rig is, in tiles: from out of sight over
 ## the top of the screen, slowing all the way down to a firm touch.
 func _drop() -> float:
 	var top_px := -get_global_rect().position.y * dpr
-	var from := _land_from() + float(world.entrance / W) - (top_px - origin.y) / tile_px + 2.0
+	var from := _land_from() + float(world.entrance / W) - (top_px - origin.y) / tile_px + RIG_OUT
 	var left := 1.0 - clampf(landing / LAND, 0.0, 1.0)
 	return from * (0.88 * left * left + 0.12 * left)
 

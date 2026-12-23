@@ -36,6 +36,7 @@ mkdir -p "$OUT"
 "$GODOT" --headless --path . --import > /dev/null 2>&1 || true
 "$GODOT" --headless --path . --export-release "iOS" "$OUT/DrillBot.ipa" > "$OUT/export-release.log" 2>&1
 tail -1 "$OUT/export-release.log"
+tools/tidy_export.sh
 
 rm -rf "$OUT/DrillBot.xcarchive"
 # Godot's release config asks for "Apple Distribution", which automatic

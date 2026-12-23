@@ -273,6 +273,7 @@ func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary 
 	if not guided:
 		_offers = Progress.pick_contracts(meta, asteroid, world.amber)
 	_contracts_met = {}
+	music.expect(asteroid)
 	_begin(guided)
 	_land()
 	_save()
@@ -874,14 +875,17 @@ func _listen(dt: float) -> void:
 			if b.drill and b.alive and b.dig >= 0:
 				biting = maxi(biting, world.tiles[b.dig])
 	sound.drill(biting, dt)
-	# Muffled behind a card, half so while Plan holds the clock. Off the rock
-	# the engines have the air to themselves until the results are up.
-	if screen == "play" and world.phase != "over":
+	# The home piece plays on over the contracts, and gives way as the rig
+	# comes down. Later a card muffles the music, and Plan half does. Off the
+	# rock the engines have the air to themselves until the results are up.
+	if _overlay_kind == "contracts":
+		music.follow(dt, "home", world, 0.0)
+	elif screen == "play" and world.phase != "over":
 		music.follow(dt, "dig", world, 1.0 if _overlay_kind != "" else (0.5 if paused else 0.0))
 	elif screen == "home":
 		music.follow(dt, "home", world, 0.0)
 	else:
-		music.follow(dt, "home" if _overlay_kind != "" else "", world, 0.0, 0.7)
+		music.follow(dt, "home" if _overlay_kind != "" else "", world, 0.0, 0.62)
 
 
 ## Passes simulation events to the board, the speaker and the assistant.
@@ -3432,6 +3436,25 @@ func _show_contracts() -> void:
 		_take_contracts()
 		_hide_overlay())
 	_card.add_child(go)
+	var quit := _big_button("Quit to home", true)
+	quit.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_call_off())
+	_card.add_child(quit)
+
+
+## Leaves from the contracts card. Nothing has been staked or dug, so it is as
+## if the drop was never chosen: no run is kept, and amber loaded into it goes
+## back to wait for the next.
+func _call_off() -> void:
+	meta.amber_next = _amber_brought
+	_amber_brought = 0
+	_offers.clear()
+	_taking = {}
+	_saved_run = null
+	board.reset()
+	_show_home()
+	_save()
 
 
 ## Ticks or unticks an offered contract, if its stake can be covered.

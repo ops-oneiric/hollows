@@ -375,6 +375,10 @@ func _run() -> void:
 		apart = maxf(apart, absf(v.x - v.y))
 	ok(peak > 0.02 and apart < 0.0001, "and is as loud on the left as on the right (peak %.3f, apart %.6f)" % [peak, apart])
 	AudioServer.remove_bus_effect(AudioServer.get_bus_index("Effects"), AudioServer.get_bus_effect_count(AudioServer.get_bus_index("Effects")) - 1)
+	for i in 300:
+		if _game.music._dig.playing and _game.music.level.base > 0.0:
+			break
+		await _frames(1)
 	ok(_game.music._dig.playing and _game.music.level.base > 0.0 and _game.music._rock == w.asteroid.id, "the rock's music plays")
 
 	# Ore coming into the hold: the rig calls out, beak open, but a second
@@ -751,6 +755,12 @@ func _run() -> void:
 		if child.has_meta("contract"):
 			rows.append(child)
 	ok(rows.size() == _game._offers.size(), "each shown on the card")
+	# The rig and the rock wait out of sight, and the home piece plays on.
+	var view = _game.board
+	var ground: float = view.get_global_rect().position.y + (view.origin.y + (view.cam + _game.world.entrance / view.W) * view.tile_px) / view.dpr
+	ok(view.landing >= 0.0 and view.landing < 0.1 and ground > _game.size.y and ground - view._drop() * view.tile_px / view.dpr < 0.0,
+		"behind it the rock is below the screen (%d of %d) and the rig above" % [ground, _game.size.y])
+	ok(_game.music._place == "home" and _game.music._held == "iron", "the home music plays on while the rock's is read")
 	var fair := true
 	for o: Dictionary in _game._offers:
 		fair = fair and int(o.stake) <= (60 if o.cur == "ore" else _game.world.amber)
@@ -796,6 +806,23 @@ func _run() -> void:
 			if child.has_meta("contract") and child.get_meta("contract") == id:
 				await _press(child.get_child(0))
 				break
+		await _frames(2)
+	# Quitting here is as if the drop was never chosen; then the same again.
+	_game._amber_brought = 7
+	await _press(_find(_game._card, "Quit to home"))
+	ok(_game.screen == "home" and _game._overlay_kind == "" and _game.current_run() == null and int(_game.meta.ore) == 60
+		and int(_game.meta.amber_next) == 7 and _game.contracts.is_empty(), "Quit to home keeps no run and gives everything back")
+	_game.meta.amber_next = 0
+	_game.new_run(56, "iron")
+	await _frames(3)
+	pick = -1
+	for i in _game._offers.size():
+		if _game._offers[i].cur == "ore":
+			pick = i
+			break
+	if pick >= 0:
+		staked = int(_game._offers[pick].stake)
+		_game._toggle_contract(String(_game._offers[pick].id))
 		await _frames(2)
 	var go := _find(_game._card, "Start digging")
 	if go != null:

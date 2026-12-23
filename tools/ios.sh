@@ -27,6 +27,7 @@ echo "== Exporting the Xcode project"
 "$godot" --headless --path . --import >/dev/null 2>&1 || true
 "$godot" --headless --path . --export-debug "iOS" "$out/DrillBot.ipa" 2>&1 | grep -E "ERROR|error" || true
 [ -d "$out/DrillBot.xcodeproj" ] || { echo "Export failed: no $out/DrillBot.xcodeproj"; exit 1; }
+tools/tidy_export.sh
 
 quiet() { grep -vE "ignoring file .*found architecture" | grep -E "error:|Undefined symbols|BUILD (SUCCEEDED|FAILED)" || true; }
 
