@@ -24,7 +24,7 @@ const VOLUME := {"call": 0.75}
 ## The cues kept in audio/sfx/. Those heard over and over have several takes.
 const FILES: Array[String] = ["dig_rock", "dig_soft", "dig_hard", "ore", "amber", "wake", "connect", "cleared", "shot", "shot_gun",
 	"zap", "flame", "lure", "freeze", "mend", "die", "hull", "devhit", "spit", "boom", "lava", "lost", "tide", "surge", "drown",
-	"scan", "upgrade", "liftoff", "beep", "built", "fill", "shock", "spark", "lull", "count", "count_last", "engine", "pod",
+	"scan", "upgrade", "liftoff", "beep", "built", "fill", "shock", "spark", "lull", "count", "count_last", "engine", "pod", "descend", "touchdown",
 	"tick", "tally", "ding"]
 const TAKES := {"dig_rock": 4, "dig_soft": 4, "dig_hard": 4}
 ## How far a cue's pitch wanders from one play to the next.
@@ -246,6 +246,14 @@ func drill(kind: int, dt: float) -> void:
 		_motor.stop()
 	else:
 		_motor.volume_db = linear_to_db(_motor_level)
+
+
+## Cuts a cue short, wherever it is playing.
+func hush(id: String) -> void:
+	var stream := Music.file(_paths(id)[0])
+	for player in _players:
+		if player.playing and player.stream == stream:
+			player.stop()
 
 
 func cue(id: String, gate: String = "", pitch: float = 1.0) -> void:

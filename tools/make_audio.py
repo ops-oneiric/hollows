@@ -785,6 +785,12 @@ def tone(f0, f1, dur, fall, shape="sine", curve=1.0, attack=0.002):
     return x * np.exp(-np.arange(n) / SR * fall) * adsr(n, attack, 0.03)
 
 
+def chirp(note, dur):
+    """A soft, plucky synth note."""
+    f = hz(note)
+    return band(tone(f * 0.985, f, dur, 7, "hollow", 0.3, 0.004), None, 3200)
+
+
 def crunch(seed, base, grit, dur=0.13):
     """Rock giving way: a knock, a crack and crumbs falling after."""
     rng = np.random.default_rng(seed)
@@ -826,14 +832,16 @@ for v in range(4):
 sfx(-19, "drill")(drill_loop)
 
 
-@sfx(-15)
+@sfx(-21)
 def ore():
-    return tail(fit((marimba(76, 0.4), 1, 0), (bell(88, 0.7, 0.5), 0.4, 0.045)), 0.4)
+    """A quick two-note synth chirp."""
+    return tail(fit((chirp(79, 0.05), 0.8, 0), (chirp(86, 0.1), 1, 0.05)), 0.12, 0.08)
 
 
-@sfx(-13)
+@sfx(-18)
 def amber():
-    return tail(fit(*[(bell(n, 1.0, 0.7), 0.8, i * 0.06) for i, n in enumerate((81, 85, 88, 93))]), 0.8, 0.25)
+    """The ore chirp's richer cousin: four notes up, just as quick."""
+    return tail(fit(*[(chirp(n, 0.05 if i < 3 else 0.16), 0.8 + 0.07 * i, i * 0.045) for i, n in enumerate((79, 83, 86, 91))]), 0.2, 0.12)
 
 
 @sfx(-6)
@@ -1038,6 +1046,23 @@ def engine():
     roar = band(rng.standard_normal(n), 45, 420, 1) * 1.4 + band(rng.standard_normal(n), 500, 3200, 1) * 0.45
     flutter = 0.8 + 0.2 * ring_filter(rng.standard_normal(n), 6, 24) * 3
     return tail(fit((roar * env * np.clip(flutter, 0.3, 1.5), 1, 0), (tone(48, 170, 4.2, 0.2, "buzz", 1.3, 0.3) * env, 0.3, 0), (tom(30, 0.9), 0.8, 0)), 1.2, 0.2)
+
+
+@sfx(-11)
+def descend():
+    """The rig coming in on its engines: a roar that swells to the pad, 2.4 s."""
+    n = int(2.6 * SR)
+    t = np.arange(n) / SR
+    env = np.minimum(1, t / 0.5) * (0.45 + 0.55 * np.clip(t / 2.2, 0, 1)) * np.clip((2.58 - t) / 0.22, 0, 1)
+    rng = np.random.default_rng(351)
+    roar = band(rng.standard_normal(n), 50, 420, 1) * 1.3 + band(rng.standard_normal(n), 500, 2600, 1) * 0.4
+    return tail(fit((roar * env, 1, 0), (tone(210, 66, 2.6, 0.1, "buzz", 0.7, 0.3) * env, 0.22, 0)), 0.5, 0.15)
+
+
+@sfx(-9)
+def touchdown():
+    """Feet on rock: a thud, the legs taking it, and a hiss of steam."""
+    return tail(fit((tom(33, 0.6), 1, 0), (burst(352, 0.25, 80, 900, 14), 0.7, 0), (clank(48, 0.35), 0.4, 0.03), (burst(353, 0.5, 2500, 8000, 7), 0.12, 0.16)), 0.6, 0.16)
 
 
 @sfx(-7)

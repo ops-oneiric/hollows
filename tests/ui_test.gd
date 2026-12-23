@@ -203,6 +203,12 @@ func _find(node: Node, text: String) -> Button:
 	return null
 
 
+## Has the rig down at once, so what follows can press the run's buttons.
+func _land() -> void:
+	_game.board.land_now()
+	await _frames(3)
+
+
 ## Runs the world ahead until a test passes or the tick budget runs out.
 func _advance(max_ticks: int, done: Callable) -> bool:
 	var w = _game.world
@@ -322,6 +328,14 @@ func _run() -> void:
 	await _press(drop)
 	ok(_game.screen == "play" and not _game._overlay.visible and not _game._home.visible, "tapping Start run starts a run")
 	var w = _game.world
+	await _frames(2)
+	ok(_game.board.landing >= 0.0 and _game.board.cam > 4.0 and _game.board._drop() > 4.0, "the rig starts above the rock, coming down")
+	ok(_game._strip_box.modulate.a < 0.1, "with the status strip out of the way")
+	await _wait(1.0)
+	ok(_game.board.landing > 0.5 and w.tick == 0 and w.window_left == w.mods.window_ticks, "the clock waits while it lands")
+	await _wait(2.0)
+	ok(_game.board.landing < 0.0 and _game.board.cam == 0.0 and w.tick > 0, "and starts once it is down")
+	ok(w.window_left + w.tick == w.mods.window_ticks and w.tick < 60, "with nothing lost off it (%d ticks run)" % w.tick)
 	ok(_game.tray_ids() == ["sentry", "door", "charge"] and _game._device_buttons.sentry.visible
 		and not _game._device_buttons.coil.visible, "a new player's tray has the three starting devices")
 	var e: int = w.entrance
@@ -864,6 +878,12 @@ func _run() -> void:
 	ok(_game.screen == "play" and dw.asteroid_id == dd.asteroid and dw.rig_id == dd.rig and dw.modifiers == dd.mods
 		and _game.contracts.is_empty(), "it drops on today's %s with the %s and its twist, no contracts" % [dd.asteroid, dd.rig])
 	ok(not Progress.daily_open(_game.meta, today) and int(_game.meta.daily.streak) == 1, "and takes the day's one try")
+	# A tap has the landing over with, and does nothing else.
+	await _frames(3)
+	ok(_game.board.landing >= 0.0, "the rig is on its way down")
+	await _click(_tile(dw.entrance + C.W))
+	await _frames(3)
+	ok(_game.board.landing < 0.0 and _game.board.cam == 0.0 and _game.board.selected < 0 and dw.history.is_empty(), "a tap lands it at once and does no more")
 	await _press(_game._pause_button)
 	await _press(_find(_game._card, "Quit to home"))
 	daily_b = _find_meta(_game._home, "daily", true)

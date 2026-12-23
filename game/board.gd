@@ -40,6 +40,11 @@ var armed: String = ""
 ## wreck behind.
 var flight: float = -1.0
 var flight_kind := ""
+## The rig coming down onto the rock before a run's clock starts: seconds
+## since it began, or -1.
+var landing: float = -1.0
+## Touchdown; `cut` when the player tapped to have it over with.
+signal landed(cut: bool)
 ## How far the camera has risen, in tiles. Everything on the board moves
 ## down by this much, and the sky behind scrolls more slowly.
 var cam: float = 0.0
@@ -140,6 +145,11 @@ var _plan := {}
 ## second squared).
 const SPOOL := 0.7
 const RISE := 16.0
+## The landing: how long it takes, and how long the legs give afterwards.
+const LAND := 2.4
+const GIVE := 0.5
+## Seconds since touchdown.
+var _settled := GIVE
 
 
 func _ready() -> void:
@@ -203,6 +213,11 @@ func _layout() -> void:
 	# The bands' places and sizes are kept from the last draw, so without this
 	# the new picture is stretched over the old places.
 	_terrain_view.queue_redraw()
+	if landing >= 0.0:
+		# The way down is measured from the screen, also behind a card.
+		cam = _land_cam()
+		_terrain_view.position = Vector2(0.0, cam * tile_px).round()
+		_actors.queue_redraw()
 
 
 ## Tile coordinates (fractional) under a point on the board.
@@ -217,6 +232,8 @@ func reset() -> void:
 	armed = ""
 	flight = -1.0
 	flight_kind = ""
+	landing = -1.0
+	_settled = GIVE
 	cam = 0.0
 	_plan = {}
 	clip_contents = true
@@ -254,6 +271,10 @@ func _process(dt: float) -> void:
 				_bands[b].render_target_update_mode = SubViewport.UPDATE_ONCE
 	if flight >= 0.0:
 		_fly(dt)
+	if landing >= 0.0:
+		_land(dt)
+	else:
+		_settled += dt
 	var amount := 0.0 if calm else fx.shake * tile_px * 0.35
 	_shake = Vector2((randf() - 0.5) * amount, (randf() - 0.5) * amount) if amount > 0.0 else Vector2.ZERO
 	# Keep the layers on whole pixels so the baked terrain is not blurred.
@@ -1100,7 +1121,8 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 				-PI / 2.0, -PI / 2.0 + float(drill.dig_prog) / drill.dig_need * TAU, S.YELLOW, 0.14)
 
 	for b in w.bots:
-		if not b.alive:
+		# The bots come down with the rig.
+		if not b.alive or landing >= 0.0:
 			continue
 		var at := _mover(b)
 		if b.drill:
@@ -1134,6 +1156,10 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 		thrust = 0.3 + 0.7 * (1.0 - float(w.liftoff) / w.mods.lift_ticks)
 	elif flight >= 0.0 and flight_kind == "rig":
 		thrust = 1.0 + 0.4 * clampf((flight - SPOOL) / 1.5, 0.0, 1.0)
+	elif landing >= 0.0:
+		thrust = 1.1
+	elif _settled < GIVE:
+		thrust = maxf(0.0, 0.6 - _settled * 3.0)
 	var gun_angle := 0.0
 	if w.tick - w.gun_fired < 12:
 		gun_angle = atan2(w.gun_aim_y / UNIT + 0.5 - (ey - 1.05), w.gun_aim_x / UNIT + 0.5 - ex) - PI / 2.0
@@ -1144,7 +1170,9 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 		"gun_flash": 1.0 if w.tick - w.gun_fired < 4 else 0.0,
 		"gun_angle": gun_angle,
 		"thrust": thrust,
-		"lift": rise() if flight_kind == "rig" else 0.0,
+		"lift": _drop() if landing >= 0.0 else (rise() if flight_kind == "rig" else 0.0),
+		"squat": 0.7 * sin(PI * sqrt(clampf(_settled / GIVE, 0.0, 1.0))),
+		"look": Vector2(0.0, 0.7) if landing >= 0.0 else Vector2.ZERO,
 		"alarm": w.hull * 10 < w.hull_max * 3 and sin(t * 8.0) > 0.0,
 		"caw": _call_gape(t),
 	})
@@ -1418,6 +1446,70 @@ func _paint_loupe_rim() -> void:
 
 
 # ----------------------------------------------------------------- flight
+
+## Starts the landing: the rig drops in from the top of the screen while the
+## rock comes up to meet it. The game holds the run's clock until `landed`.
+func start_landing() -> void:
+	landing = 0.0
+	clip_contents = false
+	cam = _land_cam()
+
+
+## Puts the rig on its pad now.
+func land_now(cut: bool = true) -> void:
+	if landing < 0.0:
+		return
+	landing = -1.0
+	cam = 0.0
+	clip_contents = true
+	_settled = 0.0
+	var ex := world.entrance % W + 0.5
+	var ey := float(world.entrance / W)
+	fx.shake = maxf(fx.shake, 0.5)
+	for side: float in [-1.0, 1.0]:
+		fx.burst(ex + side * 1.7, ey - 0.1, 8, world.asteroid.palette.rim, 3.2, 0.24, 0.7)
+	landed.emit(cut)
+
+
+func _land(dt: float) -> void:
+	landing += dt
+	if landing >= LAND:
+		land_now(false)
+		return
+	cam = _land_cam()
+	var ex := world.entrance % W + 0.5
+	var ey := float(world.entrance / W)
+	var h := _drop()
+	for bell: float in [-0.8, 0.8]:
+		fx.burst(ex + bell, ey - 0.2 - h, 1, S.YELLOW, 1.2, 0.18, 0.25)
+	if h < 5.0 and randf() < 0.8:
+		# The exhaust reaches the ground and blows dust along it.
+		var side := -1.0 if randf() < 0.5 else 1.0
+		fx.shake = maxf(fx.shake, 0.2)
+		fx.burst(ex + side * (0.8 + randf() * 2.2), ey - 0.1, 2, world.asteroid.palette.rim, 2.6, 0.2, 0.6)
+
+
+## The camera's height during the landing. It starts with the rock's top at
+## the bottom of the screen and eases down to rest.
+func _land_cam() -> float:
+	var u := clampf(landing / LAND, 0.0, 1.0)
+	return _land_from() * (1.0 - u * u * (3.0 - 2.0 * u))
+
+
+func _land_from() -> float:
+	var top_px := -get_global_rect().position.y * dpr
+	var screen_px := get_viewport_rect().size.y * dpr
+	return maxf(4.0, (top_px + screen_px * 0.95 - origin.y) / tile_px - float(world.entrance / W))
+
+
+## How far above its pad the landing rig is, in tiles: from out of sight over
+## the top of the screen, slowing all the way down to a firm touch.
+func _drop() -> float:
+	var top_px := -get_global_rect().position.y * dpr
+	var from := _land_from() + float(world.entrance / W) - (top_px - origin.y) / tile_px + 2.0
+	var left := 1.0 - clampf(landing / LAND, 0.0, 1.0)
+	return from * (0.88 * left * left + 0.12 * left)
+
 
 ## Starts the flight off the rock. The board stops clipping to its own rect so
 ## the rig can fly up past the status strip, and the rock can sink past the

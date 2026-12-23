@@ -55,6 +55,9 @@ var _store_note := ""
 var _store_note_ok := true
 var haptics := Haptics.new()
 var music: Music
+## The landing's engines have been heard; the last touch cut a landing short.
+var _descending := false
+var _cut_landing := false
 var meta := Progress.fresh()
 var settings := {
 	"sound": true, "music": true, "haptics": true, "loupe": true, "slow": false, "lefty": false,
@@ -271,6 +274,7 @@ func new_run(seed_value: int = -1, asteroid: String = "iron", terms: Dictionary 
 		_offers = Progress.pick_contracts(meta, asteroid, world.amber)
 	_contracts_met = {}
 	_begin(guided)
+	_land()
 	_save()
 	if not _offers.is_empty():
 		_show_contracts()
@@ -615,6 +619,7 @@ func _start_daily() -> void:
 	_contracts_met = {}
 	_daily = day
 	_begin(false)
+	_land()
 	_save()
 
 
@@ -704,6 +709,24 @@ func _begin(guided: bool) -> void:
 	haptics.reset()
 
 
+## Brings the rig down onto a new rock. The run's clock waits for it, and it
+## waits behind the contracts card. A touch cuts it short.
+func _land() -> void:
+	_descending = false
+	if settings.calm:
+		return
+	board.start_landing()
+	for part: Control in [_strip_box, _tray]:
+		part.modulate.a = 0.0
+
+
+func _on_landed(cut: bool) -> void:
+	if cut:
+		sound.hush("descend")
+	sound.cue("touchdown")
+	haptics.pulse(60, 0.7)
+
+
 ## The run in progress as plain data, or null when there is none to keep.
 func current_run() -> Variant:
 	if screen == "home":
@@ -758,6 +781,11 @@ func _input(event: InputEvent) -> void:
 	var press := event as InputEventMouseButton
 	if press != null and press.pressed and press.button_index == MOUSE_BUTTON_LEFT:
 		_dragged = false
+		# A touch while the rig is coming down lands it. A finger that goes on
+		# to draw is drawing already; a tap does nothing more.
+		_cut_landing = board.landing >= 0.0 and _overlay_kind == ""
+		if _cut_landing:
+			board.land_now()
 	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton \
 			or event is InputEventMouseMotion and event.button_mask != 0:
 		_touched = _now
@@ -768,7 +796,10 @@ func _process(dt: float) -> void:
 	_now += dt
 	var w := world
 
-	if screen == "play" and not paused and w.phase == "play" and _overlay_kind == "":
+	if board.landing >= 0.0 and _overlay_kind == "" and not _descending:
+		_descending = true
+		sound.cue("descend")
+	if screen == "play" and not paused and w.phase == "play" and _overlay_kind == "" and board.landing < 0.0:
 		if speed > 1 and w.wave_active():
 			speed = 1
 		_acc += dt * C.TPS * speed * (SLOW_RATE if settings.slow else 1.0)
@@ -789,7 +820,7 @@ func _process(dt: float) -> void:
 	_listen(dt)
 
 	if screen == "play":
-		if _overlay_kind == "":
+		if _overlay_kind == "" and board.landing < 0.0:
 			voice.update(w, dt, paused)
 		if w.phase == "pick" and _overlay_kind != "pick":
 			_show_pick()
@@ -804,11 +835,11 @@ func _process(dt: float) -> void:
 		if _now > _contract_check_at and w.phase == "play":
 			_contract_check_at = _now + 0.5
 			_check_contracts(true)
-		if _ptr != null and not _ptr.moved and not _ptr.fired:
+		if _ptr != null and not _ptr.moved and not _ptr.fired and not _ptr.cut:
 			_hold(_now - float(_ptr.since))
 		# The guided drop's first step: a ghost finger draws from the shaft
 		# until the player's own finger touches down or a tunnel is planned.
-		var show_demo := voice.step == 0 and _ptr == null and w.plan.is_empty() and _overlay_kind == ""
+		var show_demo := voice.step == 0 and _ptr == null and w.plan.is_empty() and _overlay_kind == "" and board.landing < 0.0
 		if show_demo and board.demo.is_empty():
 			board.demo = _demo_path(w)
 		elif not show_demo and not board.demo.is_empty():
@@ -924,7 +955,9 @@ func _update_hud(dt: float) -> void:
 	# The status strip and tray belong to a run; they fade as the rig leaves.
 	# They stay in the layout while faded: hiding them would resize the board,
 	# which rescales and repaints the rock mid-flight.
-	var hud := 1.0 if screen == "play" else 0.0
+	# On a new rock they come in once it has landed.
+	var down := board.landing < 0.0
+	var hud := 1.0 if screen == "play" and down else 0.0
 	for part: Control in [_strip_box, _tray]:
 		# The home screen has nothing to fade from: they are gone at once.
 		part.modulate.a = 0.0 if screen == "home" else move_toward(part.modulate.a, hud, dt * 3.0)
@@ -932,14 +965,14 @@ func _update_hud(dt: float) -> void:
 		_hud_live = hud > 0.0
 		for part: Control in [_strip_box, _tray]:
 			_set_touchable(part, _hud_live)
-	_stage.clip_contents = board.flight < 0.0
+	_stage.clip_contents = board.flight < 0.0 and down
 	_stage.visible = screen != "home"
 	_home.visible = screen == "home"
 	_sky.scroll = board.cam * board.tile_px / board.dpr * 0.35
 	_update_count(w)
 	_place_toast()
 	_toast.modulate.a = move_toward(_toast.modulate.a, 0.95 if _now < _toast_until else 0.0, dt * 4.0)
-	_says.modulate.a = move_toward(_says.modulate.a, 1.0 if voice.line != "" and screen == "play" else 0.0, dt * 2.5)
+	_says.modulate.a = move_toward(_says.modulate.a, 1.0 if voice.line != "" and screen == "play" and down else 0.0, dt * 2.5)
 	if screen != "play":
 		# Nothing below is on show, or it is fading as it was.
 		_coach.visible = false
@@ -1006,7 +1039,7 @@ func _update_hud(dt: float) -> void:
 	_ink(_actions.lift, Color.WHITE if lifting else INK)
 
 	_says.text = voice.line
-	_coach.visible = voice.prompt != ""
+	_coach.visible = voice.prompt != "" and down
 	if _coach.visible:
 		if _coach_label.text != voice.prompt or _coach_for != _stage.size.x:
 			_coach_for = _stage.size.x
@@ -1336,6 +1369,7 @@ func _build() -> void:
 	_column.add_child(stage)
 	_stage = stage
 	board = Board.new()
+	board.landed.connect(_on_landed)
 	board.set_anchors_preset(Control.PRESET_FULL_RECT)
 	board.gui_input.connect(_on_board_input)
 	stage.add_child(board)
@@ -1716,6 +1750,9 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		return
 	if _overlay_kind != "":
 		return
+	if board.landing >= 0.0:
+		board.land_now()
+		return
 	if key == KEY_SPACE:
 		paused = not paused
 	elif key >= KEY_1 and key < KEY_1 + tray_ids().size():
@@ -1733,7 +1770,7 @@ func _pointer_down(at: Vector2) -> void:
 	if not _playing() or _ptr != null:
 		return
 	_ptr = {
-		"at": at, "moved": false, "fired": false, "dead": false, "since": _now,
+		"at": at, "moved": false, "fired": false, "dead": false, "since": _now, "cut": _cut_landing,
 		"touch": DisplayServer.is_touchscreen_available(),
 	}
 
@@ -1763,7 +1800,7 @@ func _pointer_up(cancelled: bool) -> void:
 	board.stroke = []
 	board.loupe = null
 	board.hold_ring = {}
-	if cancelled or ptr.fired:
+	if cancelled or ptr.fired or (ptr.cut and not ptr.moved):
 		return
 	if ptr.moved:
 		if drawn.size() > 1:
@@ -2294,7 +2331,7 @@ func _show_help() -> void:
 		["Settings", [
 			"[color=#ffd23f]Sound[/color] is the effects and the rock around you; [color=#ffd23f]Music[/color] is on its own switch. The music tells you things: drums come in while a brood is out, brass while the core is awake.",
 			"[color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left.",
-			"[color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger.",
+			"[color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the landing and the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger.",
 		]],
 	]
 	for section: Array in sections:

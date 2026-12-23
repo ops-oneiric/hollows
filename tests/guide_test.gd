@@ -58,9 +58,16 @@ func _end(result: String) -> void:
 			await _click(root.size / 2.0)
 
 
+## Has the rig down at once, so what follows can press the run's buttons.
+func _land() -> void:
+	_game.board.land_now()
+	await _frames(3)
+
+
 func _guided_drop() -> void:
 	print("the guided drop")
 	await _press(_find(_game._home, "Start run"))
+	await _land()
 	var w = _game.world
 	var e: int = w.entrance
 	ok(_game.voice.step == 0, "a new player's first drop is guided")

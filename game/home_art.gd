@@ -128,7 +128,7 @@ static func _smooth(a: float, b: float, x: float) -> float:
 func _rig_pose(t: float) -> Dictionary:
 	var pose := {
 		"t": t, "hull_frac": 1.0, "gun_flash": 0.0, "gun_angle": 0.0,
-		"thrust": 0.0, "lift": 0.0, "alarm": false, "kind": kind,
+		"thrust": 0.0, "lift": 0.0, "alarm": false, "kind": kind, "gun": false,
 	}
 	if _act == "":
 		return pose
