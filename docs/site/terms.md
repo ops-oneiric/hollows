@@ -5,7 +5,9 @@ _Last updated: {{EFFECTIVE_DATE}}_
 These Terms of Service ("Terms") are an agreement between you and
 {{DEVELOPER_LEGAL_NAME}} ("we", "us", "WPH") and cover your use of the DrillBot
 app for iPhone and iPad (the "App"). By downloading or using the App, you
-agree to these Terms. If you don't agree, don't use the App.
+agree to these Terms. If you don't agree, don't use the App. If you're under
+18, or the age of majority where you live, a parent or guardian must agree to
+them for you.
 
 ## 1. Agreement with us, not Apple
 
@@ -31,6 +33,8 @@ You may not:
 - reverse engineer, decompile, or disassemble the App, or try to derive its
   source code, except as the law allows despite this restriction;
 - rent, lease, lend, sell, redistribute, or sublicense the App;
+- alter the App, its saved files, or its scores to put false results on Game
+  Center's leaderboards, from which we may remove them;
 - remove or change any copyright, trademark, or other proprietary notices.
 
 The App is licensed, not sold. We and our licensors keep all rights not
@@ -39,10 +43,10 @@ expressly granted to you.
 ## 3. The full game
 
 The App is free to download and offers one optional in-app purchase, the full
-game. It is a one-time purchase: there are no subscriptions, ads, or other
-purchases. What it includes is shown in the App before you buy. Some of what
-it opens, such as further rocks and rigs, is then earned by playing, with ore
-you dig in the game, and the App says which.
+game, at the price the App shows. It is a one-time purchase: there are no
+subscriptions, ads, or other purchases. What it includes is shown in the App
+before you buy. Some of what it opens, such as further rocks and rigs, is then
+earned by playing, with ore you dig in the game, and the App says which.
 
 Purchases are made through Apple and are subject to Apple's terms, including
 its refund policies. We can't process payments or refunds ourselves. You can
@@ -57,6 +61,10 @@ with money, and they have no monetary value; they can't be sold, transferred,
 or exchanged for money or anything else. You have a limited license to use
 them in the App, and we may change how they work in updates, for example to
 keep the game balanced.
+
+In-game contracts let you stake ore or amber on goals you set out to meet in
+a run. A stake you lose is gone, and what you win is only more ore, amber, or
+in-game upgrades. No money, or anything worth money, can be staked or won.
 
 ## 5. Your data
 
@@ -115,9 +123,9 @@ party relating to the App or your possession or use of it. These include:
 
 ## 10. Intellectual property
 
-The App, including its rocks, creatures, art, sound, text, and code, is owned
-by us or our licensors and is protected by intellectual-property laws. The
-App is built with the Godot Engine and other open-source components, which
+The App, including its rocks, creatures, art, music, sound, text, and code, is
+owned by us or our licensors and is protected by intellectual-property laws.
+The App is built with the Godot Engine and other open-source components, which
 are used under their own licenses. Fonts included in the App are used under
 their own licenses (the SIL Open Font License), which apply to those fonts.
 
@@ -153,7 +161,7 @@ them against you as a third-party beneficiary.
 These Terms apply until ended by you or us. Your rights under them end
 automatically if you fail to comply with them. You can end them at any time
 by deleting the App from all your devices. When they end, you must stop
-using the App and delete it. Sections 4 and 7 to 10 and 15 continue to apply
+using the App and delete it. Sections 4, 7 to 10, and 15 continue to apply
 after the Terms end.
 
 ## 15. Governing law

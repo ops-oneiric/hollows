@@ -7,8 +7,9 @@ This policy explains how DrillBot, a game for iPhone and iPad made by
 
 **In short: DrillBot has no ads, tracking, or accounts of its own, and we run
 no servers. If you choose to use Apple's Game Center, your scores and
-achievements go to Apple and appear on its leaderboards. Nothing else you do
-in the game leaves your device.**
+achievements go to Apple and appear on its leaderboards. Apple also handles
+the full-game purchase and your device's backups. Nothing you do in the game
+is sent to us.**
 
 ## What we collect
 
@@ -44,7 +45,9 @@ device's iCloud or computer backups, which are handled by Apple under
 [Apple's Privacy Policy](https://www.apple.com/legal/privacy/).
 
 You can erase your progress at any time by going to **Settings → Reset
-progress** in the game, or erase everything by deleting the app.
+progress** in the game. That keeps your settings, the full game, the record of
+recent runs, and anything waiting to be sent to Game Center; deleting the app
+erases those too.
 
 ## The full-game purchase
 
@@ -53,7 +56,7 @@ buy, or restore it, the game asks Apple's App Store for its price and for
 whether you own it. Apple handles the payment and your Apple Account under
 Apple's own privacy policy. We don't receive your name, email address,
 payment details, or any other personal information about you from the
-purchase; Apple gives us only sales totals that don't identify you.
+purchase; Apple gives us only sales reports that don't identify you.
 
 The game remembers on your device that you own the full game.
 
@@ -84,10 +87,10 @@ Center.
 ## Apple
 
 Apple processes information when you download the App, make a purchase, use
-Game Center, or ask for a refund, under Apple's own privacy policy. Apple may share anonymous
-crash and usage statistics with developers, but only if you choose to allow
-it in your device's settings (**Settings → Privacy & Security → Analytics &
-Improvements**). These reports don't identify you to us.
+Game Center, or ask for a refund, under Apple's own privacy policy. Apple may
+share crash and usage statistics with developers, but only if you choose to
+allow it in your device's settings (**Settings → Privacy & Security →
+Analytics & Improvements**). These reports don't identify you to us.
 
 ## Children
 
@@ -99,9 +102,13 @@ by the law where you live.
 
 Laws such as the GDPR and the CCPA give you rights over the personal data
 companies hold about you, including access, correction, and deletion. We hold
-no personal data about you, so there is nothing to access, correct, or delete.
-If you email us, we use your message only to reply, and we delete it when the
-conversation is over unless you ask us to keep it.
+no personal data about you from the game, so there is nothing to access,
+correct, or delete, and we never sell or share personal information.
+
+If you email us, we receive your address and whatever you write or attach; we
+use it only to help you, and we delete it when the conversation is over unless
+you ask us to keep it. You can ask us to show you or delete those messages at
+any time.
 
 ## Changes to this policy
 
