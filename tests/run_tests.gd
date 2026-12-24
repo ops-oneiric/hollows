@@ -2600,3 +2600,127 @@ func test_haptic_engine_is_started_ahead() -> void:
 	h.on = true
 	h.update(0.1, w)
 	eq(apple.starts, 5, "and at once when they are turned on")
+
+
+func test_recall_brings_every_drill_home() -> void:
+	var w := World.new(5, "iron", "mole")
+	var row := w.entrance + W
+	w.apply({"k": "plan", "tiles": [row - 1, row - 2, row - 3, row - 4, row - 5]})
+	w.apply({"k": "plan", "tiles": [row + 1, row + 2, row + 3, row + 4, row + 5]})
+	var both := func() -> bool: return w.bots.filter(func(b: World.Bot) -> bool: return b.drill and b.dig >= 0).size() == 2
+	for i in 20 * TPS:
+		w.tick_once()
+		if both.call():
+			break
+	ok(both.call(), "both drills are digging")
+	w.apply({"k": "recall"})
+	for b in w.bots:
+		if b.drill:
+			eq(b.dig, -1, "a recalled drill stops digging")
+
+
+func test_last_minute_is_ready_only_when_it_will_count() -> void:
+	var c := Contracts.find("last_minute")
+	var w := World.new(5)
+	w.apply({"k": "liftoff"})
+	w.tick_once()
+	eq(Contracts.status(w, c).state, "failed", "lifting off early misses it")
+	for spare in [-1, 0, 1, 2]:
+		w = World.new(5)
+		w.window_left = int(c.n) * TPS + w.mods.lift_ticks + spare
+		w.apply({"k": "liftoff"})
+		w.tick_once()
+		var said: String = Contracts.status(w, c).state
+		run(w, w.mods.lift_ticks + 1)
+		eq(w.phase, "over", "off")
+		eq(said == "ready", Contracts.status(w, c).state == "done", "what it says on the way is what it pays (%d)" % spare)
+
+
+func test_only_charges_that_go_off_count() -> void:
+	var c := Contracts.find("use_charges")
+	var w := World.new(11)
+	var plan := shaft(w, 8)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 20 * TPS)
+	for i in 3:
+		w.apply({"k": "place", "tile": plan[5], "dev": "charge"})
+		w.apply({"k": "remove", "tile": plan[5]})
+	eq(Contracts.status(w, c).have, 0, "placed and taken back does not count")
+	w.apply({"k": "place", "tile": plan[5], "dev": "charge"})
+	run(w, 4 * TPS)
+	eq(Contracts.status(w, c).have, 1, "one that went off does")
+
+
+func test_a_device_buried_by_your_own_charge_is_lost() -> void:
+	var w := World.new(11)
+	w.emit = true
+	var plan := shaft(w, 8)
+	w.apply({"k": "plan", "tiles": plan})
+	run(w, 20 * TPS)
+	w.apply({"k": "place", "tile": plan[4], "dev": "sentry"})
+	w.apply({"k": "place", "tile": plan[5], "dev": "charge"})
+	w.events.clear()
+	var told := 0
+	for i in 4 * TPS:
+		w.tick_once()
+		told += w.events.filter(func(ev: Dictionary) -> bool: return ev.e == "devlost").size()
+		w.events.clear()
+	eq(w.devices.size(), 0, "the sentry is gone")
+	eq(w.devices_lost, 1, "counted once, and the charge itself not at all")
+	eq(told, 1, "and announced")
+	eq(Contracts.status(w, Contracts.find("no_write_offs")).state, "failed", "so the contract knows")
+
+
+func test_the_hive_is_never_offered_what_does_nothing_there() -> void:
+	ok(not Contracts.fits(Contracts.find("amber_tithe"), "hive"), "no contract for more amber than it holds")
+	ok(Contracts.fits(Contracts.find("amber_tithe"), "iron"), "elsewhere it stands")
+	ok(not Content.modifiers_for("hive").has("twin"), "no twin for its one nest")
+	eq(Content.modifiers_for("ice").size(), Content.modifiers.size(), "other rocks carry any modifier")
+	var pool := {"upgrades": Content.upgrades.map(func(u: Content.UpgradeDef) -> String: return u.id)}
+	var hive := World.new(3, "hive", "prospector", pool)
+	var iron := World.new(3, "iron", "prospector", pool)
+	var seen := [0, 0]
+	for i in 600:
+		seen[0] += 1 if hive._roll_offer().has("lullaby") else 0
+		seen[1] += 1 if iron._roll_offer().has("lullaby") else 0
+	eq(seen[0], 0, "no Lullaby on the Hive")
+	ok(seen[1] > 0, "Lullaby elsewhere")
+	var mods: Array[String] = []
+	for m in Content.modifiers:
+		mods.append(String(m.id))
+	var n := Progress.day_number("2026-01-01")
+	var moved := 0
+	for i in 800:
+		var day := Time.get_date_string_from_unix_time((n + i) * 86400)
+		var d := Progress.daily_for(day)
+		var before := mods[Progress._mix((n + i) * 31 + 5) % mods.size()]
+		ok(d.asteroid != "hive" or d.mods != ["twin"], "%s: no twin on the Hive" % day)
+		if d.mods[0] != before:
+			moved += 1
+			ok(d.asteroid == "hive" and before == "twin", "%s: only such days changed" % day)
+	ok(moved > 0, "some did (%d of 800)" % moved)
+
+
+func test_amber_brought_into_a_run_called_off_comes_back() -> void:
+	var m := Progress.fresh()
+	Progress.void_run(m, {"brought": 6, "contracts": [{"id": "b", "cur": "amber", "stake": 2, "back": 5}]})
+	eq(int(m.amber_next), 6, "what was brought, the stake being part of it")
+	Progress.void_run(m, {"brought": 100, "contracts": []})
+	eq(int(m.amber_next), Progress.AMBER_NEXT_CAP, "within the cap")
+
+
+func test_a_resumed_run_does_not_repeat_itself() -> void:
+	var w := World.new(5)
+	var v := Voice.new()
+	v.reset(false, w)
+	ok(v.line != "", "a new run has its welcome")
+	v._say("connect")
+	var heard := v.said()
+	run(w, TPS)
+	var again := Voice.new()
+	again.reset(false, w, heard)
+	eq(again.line, "", "a resumed one does not")
+	again._say("connect")
+	eq(again.line, "", "nor the tips it has heard")
+	again._say("cleared")
+	ok(again.line != "", "but the ones it has not")

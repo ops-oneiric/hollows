@@ -33,7 +33,7 @@ const CLEARED := 3
 ## log of commands, so it only comes back as itself under the rules it began
 ## with. Raise this with any change that alters tests/golden.txt, which is
 ## all Iron, or that alters how another rock is made or played.
-const RULES := 3
+const RULES := 4
 
 # Wave strength budget. Each enemy has a cost; a nest spends its budget on
 # enemies its depth allows. These are the main difficulty dials.
@@ -413,6 +413,8 @@ var kills_by: Dictionary = {}
 ## Device id -> times placed.
 var placed_by: Dictionary = {}
 var devices_lost: int = 0
+## Seismic charges that have gone off.
+var charges_set_off: int = 0
 var drills_lost: int = 0
 var haulers_lost: int = 0
 var amber_earned: int = 0
@@ -837,9 +839,10 @@ func _exec(c: Dictionary) -> void:
 				fills.append(tile)
 		"recall":
 			recalled = not recalled
-			var d := drill()
-			d.dig = -1
-			d.path = []
+			for d in bots:
+				if d.drill:
+					d.dig = -1
+					d.path = []
 		"liftoff":
 			if liftoff < 0:
 				liftoff = mods.lift_ticks
@@ -982,10 +985,11 @@ func _rebuild() -> void:
 				pass_dry[i] = pass_all[i] if i < wet else 0
 			_bfs(dry_all, pass_dry, [entrance])
 		# Anything joined to the network is visible, such as a cavern just reached.
+		# Whether or not it was seen before, its tiles are drawn anew.
+		gfx += 1
 		for i in N:
 			if rig_all[i] < INF and revealed[i] == 0:
 				revealed[i] = 1
-				gfx += 1
 		_compute_lanes()
 		dirty_tiles = false
 		dirty_ore = true
@@ -1325,10 +1329,16 @@ func _collapse(dev: Device) -> void:
 			loose[t] = 0
 			loose_count -= 1
 			dirty_ore = true
+	charges_set_off += 1
 	var kept: Array[Device] = []
 	for d in devices:
 		if d == dev or not gone.has(d.tile):
 			kept.append(d)
+			continue
+		# Lost to the player's own charge is lost all the same.
+		devices_lost += 1
+		if emit:
+			events.append({"e": "devlost", "tile": d.tile})
 	devices = kept
 	# Anything caught in the collapse is shoved to the nearest open tile; with
 	# fault line, sleepers are crushed first.
@@ -3027,6 +3037,7 @@ func _roll_offer() -> Array[String]:
 	for u in Content.upgrades:
 		if not owned.has(u.id) and (u.needs == "" or owned.has(u.needs)) and (u.device == "" or can_use(u.device)) \
 				and (upgrade_pool.is_empty() or upgrade_pool.has(u.id)) \
+				and not u.not_on.has(asteroid.id) \
 				and (rig.gun_range > 0 or not (u.add.has("gun_cd_pct") or u.put.has("gun_cd_pct"))):
 			pool.append(u)
 	# Relics are rare: at most one a hand, in about two hands of five.

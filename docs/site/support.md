@@ -55,7 +55,7 @@ whenever the game is paused, and doesn't start until the rig has landed.
 
 **What do Plan, Recall and 2× do?**
 **Plan** stops time so you can draw tunnels and place devices. **Recall**
-calls the bots home. **2×** speeds up the quiet stretches.
+calls the drill home. **2×** speeds up the quiet stretches.
 
 **How do I open new rocks, rigs and hazard levels?**
 Lifting off for the first time brings Ice rocks in range. Clearing a core

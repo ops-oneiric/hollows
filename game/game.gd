@@ -39,6 +39,8 @@ const FAMILY_COLORS := {
 
 const MAX_WIDTH := 640.0
 const LIFT_HOLD := 0.65
+## Seconds a card just redrawn ignores presses that would buy or pick.
+const SETTLE := 0.3
 const LONG_PRESS := 0.45
 ## A device comes off only after a deliberate hold: a ring fills round it
 ## from HOLD_SHOW on, and it goes at REMOVE_HOLD.
@@ -103,6 +105,16 @@ var _paid: Array[Dictionary] = []
 var _amber_brought := 0
 var _contract_check_at := 0.0
 var _pick_two := false
+## A tunnel being drawn when a wave ended, to plan once the pick is made.
+var _held_stroke: Array = []
+## Until when a card just redrawn ignores presses, so that the second half of
+## a double tap does not land on something new.
+var _settle_until := 0.0
+## The day the home screen or the daily card on show was drawn for, when to
+## look at the date again, and the line counting down to the next rock.
+var _day_shown := ""
+var _day_check_at := 0.0
+var _day_left: Label = null
 var _save_at := 0.0
 var _lift_hold := -1.0
 var _toast_until := -1.0
@@ -240,12 +252,17 @@ func _notification(what: int) -> void:
 		# Back from the Settings app, or back online.
 		center.check()
 		haptics.warm()
+		_day_check_at = 0.0
 		if not Progress.full_game(meta):
 			store.check()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		# A phone call must not end the run.
 		_save()
 		if what == NOTIFICATION_APPLICATION_PAUSED and _playing():
+			if board.landing >= 0.0:
+				# Down at once, so its sound does not end without it.
+				board.land_now()
+				sound.hush("touchdown")
 			_show_menu()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_save()
@@ -308,7 +325,7 @@ func drop_offers(keep: Array[Dictionary] = []) -> Array[Dictionary]:
 		if not had.is_empty():
 			out.append(had[0])
 			continue
-		var pool: Array = Content.modifiers.map(func(m: Dictionary) -> String: return String(m.id))
+		var pool: Array = Content.modifiers_for(type)
 		var a: String = pool.pop_at(randi() % pool.size())
 		var b: String = pool.pop_at(randi() % pool.size())
 		out.append({"asteroid": type, "seed": randi(), "pool": [a, b]})
@@ -382,7 +399,7 @@ var _dropping: Array[Dictionary] = []
 
 func _show_drop(offers: Array[Dictionary] = []) -> void:
 	if _only_guided():
-		_start_drop(-1, "iron")
+		_give_up_first(func() -> void: _start_drop(-1, "iron"))
 		return
 	if offers.is_empty():
 		offers = _hand_of_rocks()
@@ -591,6 +608,30 @@ func _start_drop(seed_value: int, asteroid: String, terms: Dictionary = {}) -> v
 	new_run(seed_value, asteroid, terms)
 
 
+## Asks before a drop that would give up the run left on the home screen. With
+## none it goes straight ahead.
+func _give_up_first(go: Callable) -> void:
+	if _saved_run == null:
+		go.call()
+		return
+	_open_overlay("give_up")
+	_card.add_child(_centered("Give up your run?", 26, RED))
+	var lost := "The run you left on the home screen will be lost, with anything staked on it."
+	if String(_saved_run.get("daily", "")) != "":
+		lost = "The daily rock you left on the home screen will be lost, and it cannot be tried again."
+	_card.add_child(_centered(lost, 14, TEXT))
+	var keep := _big_button("Keep my run")
+	keep.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_home())
+	_card.add_child(keep)
+	var drop := _big_button("Give it up", true)
+	drop.pressed.connect(func() -> void:
+		sound.cue("beep")
+		go.call())
+	_card.add_child(drop)
+
+
 ## Gives up the run left on the home screen, if any. A daily left that way
 ## counts as tried.
 func _give_up_saved() -> void:
@@ -608,6 +649,9 @@ func _give_up_saved() -> void:
 func _start_daily() -> void:
 	var day := Progress.today()
 	if not Progress.daily_open(meta, day) or not Progress.full_game(meta):
+		return
+	if _overlay_kind == "daily" and day != _day_shown:
+		_show_daily()  # Midnight has passed: show the new rock first.
 		return
 	_give_up_saved()
 	var d := Progress.daily_for(day)
@@ -682,11 +726,12 @@ func _resume(saved: Dictionary, ready_world: World = null) -> void:
 	_contracts_met = {}
 	for id: Variant in saved.get("met", []):
 		_contracts_met[String(id)] = true
-	_begin(world.gentle)
+	_amber_brought = int(saved.get("brought", 0))
+	_begin(world.gentle, saved.get("said", []))
 	paused = true
 
 
-func _begin(guided: bool) -> void:
+func _begin(guided: bool, said: Array = []) -> void:
 	screen = "play"
 	_run_voided = false
 	speed = 1
@@ -694,6 +739,8 @@ func _begin(guided: bool) -> void:
 	_acc = 0.0
 	_lift_hold = -1.0
 	_ptr = null
+	_pick_two = false
+	_held_stroke = []
 	board.world = world
 	board.reset()
 	_hide_overlay()
@@ -705,7 +752,7 @@ func _begin(guided: bool) -> void:
 	_tremor_bar.marks = spots
 	_fit_tray()
 	_show_jobs()
-	voice.reset(guided, world)
+	voice.reset(guided, world, said)
 	haptics.reset()
 
 
@@ -734,7 +781,8 @@ func current_run() -> Variant:
 	if screen != "play" or world.phase == "over":
 		return null
 	return {"rules": World.RULES, "cfg": world.config(), "log": world.history, "tick": world.tick,
-		"contracts": contracts, "met": _contracts_met.keys(), "daily": _daily}
+		"contracts": contracts, "met": _contracts_met.keys(), "daily": _daily,
+		"brought": _amber_brought, "said": voice.said()}
 
 
 func _cmd(c: Dictionary) -> void:
@@ -789,6 +837,9 @@ func _input(event: InputEvent) -> void:
 		_cut_landing = board.landing >= 0.0 and _overlay_kind == ""
 		if _cut_landing:
 			board.land_now()
+		# A tap anywhere during the flight skips to the results.
+		if screen == "over" and _results_due:
+			board.skip_flight()
 	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton \
 			or event is InputEventMouseMotion and event.button_mask != 0:
 		_touched = _now
@@ -826,12 +877,16 @@ func _process(dt: float) -> void:
 		if _overlay_kind == "" and board.landing < 0.0:
 			voice.update(w, dt, paused)
 		if w.phase == "pick" and _overlay_kind != "pick":
+			_hold_stroke()
+			_settle()
 			_show_pick()
 		if w.phase == "over":
 			_finish()
 		if _now > _save_at:
 			_save_at = _now + 5.0
 			_save()
+		if _lift_hold >= 0.0 and (_actions.lift.button as Button).get_draw_mode() != BaseButton.DRAW_PRESSED:
+			_lift_hold = -1.0  # The finger slid off the button.
 		if _lift_hold >= 0.0 and _now - _lift_hold >= LIFT_HOLD:
 			_lift_hold = -1.0
 			_cmd({"k": "liftoff"})
@@ -850,8 +905,12 @@ func _process(dt: float) -> void:
 	elif screen == "over":
 		if _results_due and board.flight_done():
 			_results_due = false
+			_count_at = -10.0  # The banner would lie over the results.
 			_show_results()
 	_update_tallies()
+	if _now >= _day_check_at:
+		_day_check_at = _now + 1.0
+		_mind_the_day()
 	if screen == "home" or (screen == "over" and _overlay_kind != "" and _tallies.is_empty()):
 		_make_ahead()
 	# Behind a card, on home, or once the flight is over, the board holds still.
@@ -921,6 +980,7 @@ func _rig_call() -> void:
 
 func _finish() -> void:
 	var w := world
+	_pointer_up(true)
 	screen = "over"
 	paused = false
 	voice.stop()
@@ -1334,7 +1394,10 @@ func _build() -> void:
 	var pause_icon := Widgets.Icon.new("pause", 22.0)
 	pause_icon.position = Vector2(11, 11)
 	_pause_button.add_child(pause_icon)
-	_pause_button.pressed.connect(_show_menu)
+	_pause_button.pressed.connect(func() -> void:
+		if _playing():
+			sound.cue("beep")
+		_show_menu())
 	strip_row.add_child(_pause_button)
 	var rows := _stack(5)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1471,15 +1534,18 @@ func _build() -> void:
 				_cmd({"k": "scan"}))
 	_action(actions, "recall", PANEL_2, CYAN).pressed.connect(func() -> void:
 		if _playing():
+			sound.cue("beep")
 			_cmd({"k": "recall"}))
 	_action(actions, "speed", PANEL_2, CYAN).pressed.connect(func() -> void:
 		if _playing():
+			sound.cue("beep")
 			if world.wave_active():
 				_toast_say("Normal speed during a wave")
 			else:
 				speed = 2 if speed == 1 else 1)
 	_action(actions, "plan", PANEL_2, CYAN).pressed.connect(func() -> void:
 		if _playing():
+			sound.cue("beep")
 			paused = not paused)
 	var lift := _action(actions, "lift", ORANGE, Color.WHITE)
 	lift.button_down.connect(func() -> void:
@@ -1713,6 +1779,7 @@ func _playing() -> bool:
 func _pick_device(id: String) -> void:
 	if screen != "play":
 		return
+	sound.cue("beep")
 	var w := world
 	var sel := board.selected
 	if sel >= 0 and w.device_at[sel] < 0:
@@ -1731,9 +1798,6 @@ func _pick_device(id: String) -> void:
 
 func _on_board_input(ev: InputEvent) -> void:
 	if screen == "over":
-		# A tap during the flight skips to the results.
-		if ev is InputEventMouseButton and ev.pressed and _results_due:
-			board.skip_flight()
 		return
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
@@ -2022,6 +2086,8 @@ func _option(text: String, lit: bool, enabled: bool = true) -> Button:
 ## The home screen: the picture, the name, and what to do next.
 func _show_home() -> void:
 	screen = "home"
+	_day_shown = Progress.today()
+	board.reset()
 	_hide_overlay()
 	_home.visible = true
 	for child in _home_ui.get_children():
@@ -2338,7 +2404,7 @@ func _show_help() -> void:
 			"If the hull breaks, the escape pod keeps a quarter of the hold. If the window closes, an emergency launch keeps the same. At hazard 5 both keep only a tenth.",
 		]],
 		["Buttons", [
-			"[color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.",
+			"[color=#ffd23f]Recall[/color] calls the drill home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.",
 		]],
 		["Between drops", [
 			"Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level; hazard 2 also opens if you clear 3 nests and lift off.",
@@ -2347,7 +2413,7 @@ func _show_help() -> void:
 		["Rigs", _rig_help()],
 		["Settings", [
 			"[color=#ffd23f]Sound[/color] is the effects and the rock around you; [color=#ffd23f]Music[/color] is on its own switch. The music tells you things: drums come in while a brood is out, brass while the core is awake.",
-			"[color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left.",
+			"[color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off on the left and the pause button on the right.",
 			"[color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the landing and the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger.",
 		]],
 	]
@@ -2369,8 +2435,9 @@ func _show_help() -> void:
 	var guide := _big_button("Play the guided drop", true)
 	guide.pressed.connect(func() -> void:
 		sound.cue("beep")
-		_guide_again = true
-		_start_drop(-1, "iron"))
+		_give_up_first(func() -> void:
+			_guide_again = true
+			_start_drop(-1, "iron")))
 	_card.add_child(guide)
 	var back := _big_button("Back", true)
 	back.pressed.connect(func() -> void:
@@ -2654,7 +2721,9 @@ func _show_menu() -> void:
 	_card.add_child(resume)
 	_settings(_show_menu_again, PAUSE_SETTINGS)
 	var quit := _big_button("Quit to home", true)
-	quit.pressed.connect(_quit_to_home)
+	quit.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_quit_to_home())
 	_card.add_child(quit)
 	var saved := _label("The run is saved. Resume it from the home screen.", 12, DIM, true)
 	saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2681,6 +2750,7 @@ func _quit_to_home() -> void:
 
 func _show_pick() -> void:
 	var w := world
+	_pick_two = _pick_two and w.amber >= 2 and w.offer.size() >= 2
 	_open_overlay("pick")
 	_card.add_child(_centered("Wave cleared", 26))
 	_card.add_child(_icons("Pick one upgrade%s  ·  {amber}%d" % [", then a second" if _pick_two else "", w.amber], 14, DIM))
@@ -2726,10 +2796,11 @@ func _show_pick() -> void:
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		inside.add_child(words)
 		b.pressed.connect(func() -> void:
-			if _dragged:
-				return  # The finger was scrolling the list.
+			if _dragged or _settling():
+				return  # The finger was scrolling the list, or came too soon.
 			_cmd({"k": "pick", "i": i, "again": _pick_two})
 			_pick_two = false
+			_settle()
 			_after_pick())
 		_ignore_mouse(pad)
 		_card.add_child(row)
@@ -2738,12 +2809,15 @@ func _show_pick() -> void:
 	var reroll := _option("", false, w.amber >= 1)
 	_icon_words(reroll, "Reroll  ", "amber", 13.0, "1")
 	reroll.pressed.connect(func() -> void:
+		sound.cue("beep")
 		_cmd({"k": "reroll"})
+		_settle()
 		_after_pick())
 	opts.add_child(reroll)
 	var two := _option("", _pick_two, w.amber >= 2 and w.offer.size() >= 2)
 	_icon_words(two, "Take two  ", "amber", 13.0, "2")
 	two.pressed.connect(func() -> void:
+		sound.cue("beep")
 		_pick_two = not _pick_two
 		_after_pick())
 	opts.add_child(two)
@@ -2757,6 +2831,11 @@ func _show_pick() -> void:
 	skip.add_theme_font_size_override("font_size", _tx(14))
 	_style_button(skip, Color(PANEL_2, 0.0), DIM, 0, 12)
 	skip.pressed.connect(func() -> void:
+		if _settling():
+			return
+		sound.cue("beep")
+		_pick_two = false
+		_settle()
 		_cmd({"k": "skip"})
 		_after_pick())
 	_card.add_child(skip)
@@ -2772,6 +2851,27 @@ func _after_pick() -> void:
 		_show_pick()
 	else:
 		_hide_overlay()
+		if _held_stroke.size() > 1:
+			_cmd({"k": "plan", "tiles": _held_stroke})
+		_held_stroke = []
+
+
+## Keeps a tunnel half drawn as the upgrade card comes up, and lets go of the
+## finger drawing it.
+func _hold_stroke() -> void:
+	if _ptr == null:
+		return
+	if _ptr.moved and not _ptr.fired:
+		_held_stroke = board.stroke.duplicate()
+	_pointer_up(true)
+
+
+func _settle() -> void:
+	_settle_until = _now + SETTLE
+
+
+func _settling() -> bool:
+	return _now < _settle_until
 
 
 ## The next rock of the kind just flown, as the drop card would offer it, or
@@ -2850,7 +2950,11 @@ func _show_results() -> void:
 					paid = p
 			_card.add_child(_contract_row(o, _contract_status(o.id), paid))
 	if _news.has("hazard"):
-		_card.add_child(_centered("%s Hazard %d is open: %s." % ["Core cleared." if w.core_cleared() else "%d nests cleared." % w.stat_waves, int(meta.hazard), String(Content.hazard(int(meta.hazard)).text).to_lower()], 13, ORANGE))
+		var how := "Core cleared." if w.core_cleared() else "%d nests cleared." % w.stat_waves
+		var opened := "%s Hazard %d is open: %s." % [how, int(meta.hazard), String(Content.hazard(int(meta.hazard)).text).to_lower()]
+		if Progress.level_lock(meta, int(meta.hazard)) != "":
+			opened = "%s Hazard %d is next, in the full game." % [how, int(meta.hazard)]
+		_card.add_child(_centered(opened, 13, ORANGE))
 	if _news.has("ice"):
 		_card.add_child(_centered("New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut.", 13, CYAN))
 	for item: String in _news:
@@ -3082,6 +3186,8 @@ func _on_unlocked(asked: bool) -> void:
 ## and a streak for days in a row.
 func _show_daily() -> void:
 	var day := Progress.today()
+	_day_shown = day
+	_day_left = null
 	var d := Progress.daily_for(day)
 	var owned := Progress.full_game(meta)
 	var open := Progress.daily_open(meta, day) and owned
@@ -3112,7 +3218,8 @@ func _show_daily() -> void:
 		var go := _big_button("Drop on it")
 		go.pressed.connect(func() -> void:
 			sound.cue("beep")
-			_start_daily())
+			if not _settling():
+				_start_daily())
 		_card.add_child(go)
 		if _saved_run != null:
 			_card.add_child(_centered("Dropping gives up the run you left.", 13, RED))
@@ -3122,8 +3229,8 @@ func _show_daily() -> void:
 		_card.add_child(_icons("%s {ore}%d" % [how.get(String(meta.daily.result), "Done with"), int(meta.daily.banked)], 16, TEXT))
 		_add_rank_line()
 		center.ask_rank()
-		var left := _until_tomorrow()
-		_card.add_child(_centered("A new rock in %d h %02d min." % [left / 3600, (left % 3600) / 60], 13, DIM))
+		_day_left = _centered(_countdown(), 13, DIM)
+		_card.add_child(_day_left)
 	var back := _big_button("Back", true)
 	back.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -3131,10 +3238,28 @@ func _show_daily() -> void:
 	_card.add_child(back)
 
 
+func _countdown() -> String:
+	var left := _until_tomorrow()
+	return "A new rock in %d h %02d min." % [left / 3600, (left % 3600) / 60]
+
+
+## Once a second: redraws the home screen or the daily card when the day has
+## changed under it, and keeps the countdown going.
+func _mind_the_day() -> void:
+	if _overlay_kind == "daily" and is_instance_valid(_day_left):
+		_day_left.text = _countdown()
+	if _day_shown == "" or _day_shown == Progress.today():
+		return
+	if _overlay_kind == "daily":
+		_settle()
+		_show_daily()
+	elif screen == "home" and _overlay_kind == "":
+		_show_home()
+
+
 ## Seconds to midnight UTC, when the daily rock and its board turn over.
 static func _until_tomorrow() -> int:
-	var t := Time.get_time_dict_from_system(true)
-	return 86400 - (int(t.hour) * 3600 + int(t.minute) * 60 + int(t.second))
+	return 86400 - (int(Time.get_unix_time_from_system()) + Progress.clock_shift) % 86400
 
 
 # ---------------------------------------------------------------- game center
@@ -3362,11 +3487,14 @@ func _shop_row(icon: Control, title: String, text: String, key: String, back: Ca
 	b.pressed.connect(func() -> void:
 		if _dragged:
 			return  # The finger was scrolling the list, not buying.
+		if _settling():
+			return  # The second half of a double tap.
 		if Progress.buy(meta, key):
 			_shop_keep = _shop_scroll.scroll_vertical if is_instance_valid(_shop_scroll) else 0
 			sound.cue("upgrade")
 			haptics.play({"e": "buy"})
 			_save()
+			_settle()
 			_show_workshop(back))
 	row.add_child(b)
 	return panel

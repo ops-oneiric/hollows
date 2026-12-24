@@ -52,6 +52,8 @@ var cam: float = 0.0
 var sticky_routes := false
 
 var fx := Fx.new()
+## One more frame to be drawn, even if the board is held still.
+var _catch_up := false
 var time := 0.0
 ## Screen pixels per tile, the pixel position of tile (0, 0), and screen
 ## pixels per layout unit.
@@ -230,6 +232,7 @@ func to_tile(at: Vector2) -> Vector2:
 
 
 func reset() -> void:
+	fx = Fx.new()
 	stroke = []
 	loupe = null
 	selected = -1
@@ -253,8 +256,9 @@ func reset() -> void:
 func _process(dt: float) -> void:
 	if world == null:
 		return
-	if still and world == _world_seen and world.gfx == _gfx_seen:
+	if still and not _catch_up and world == _world_seen and world.gfx == _gfx_seen:
 		return
+	_catch_up = false
 	time += dt
 	fx.update(dt)
 	if world != _world_seen:
@@ -1533,6 +1537,8 @@ func skip_flight() -> void:
 		return
 	flight = maxf(flight, float(_plan.end) + 0.5)
 	cam = _plan.height
+	# The game holds the board still from here on; first the rock has to go.
+	_catch_up = true
 
 
 ## True once the camera has stopped and the rig has left the screen.

@@ -27,7 +27,7 @@ const LINES := {
 	"drown": "The water took one of ours. Keep everything above the line.",
 	"undertow": "Undertow. Slow on rock, fast in water, and the water heals it.",
 	"start_lava": "Lava rock. Scan before you dig. The orange seams are lava, and lava does not care whose tunnel it is.",
-	"drill": "Drill destroyed. Revives in ten seconds.",
+	"drill": "Drill destroyed. Back in a few seconds.",
 	"hauler": "Hauler down!",
 	"tremor": "Tremor is climbing. Be prepared!",
 	"liftoff": "Liftoff sequence initiated.",
@@ -79,9 +79,21 @@ var _said := {}
 var _hide_in := 0.0
 
 
-func reset(guided: bool, w: World) -> void:
+## The lines said so far this run, to save with it.
+func said() -> Array:
+	return _said.keys()
+
+
+## `before` lists the lines a resumed run has already heard.
+func reset(guided: bool, w: World, before: Array = []) -> void:
 	_said.clear()
-	if w.hazard == 1 and w.modifiers.is_empty():
+	for key: Variant in before:
+		_said[String(key)] = true
+	if w.tick > 0:
+		# Back on a rock already begun: no welcome.
+		line = ""
+		_hide_in = 0.0
+	elif w.hazard == 1 and w.modifiers.is_empty():
 		var key := "start_" + w.asteroid_id if LINES.has("start_" + w.asteroid_id) else "start"
 		# On a plain Iron rock, a rig other than the Prospector says what it is.
 		if w.asteroid_id == "iron" and LINES.has("rig_" + w.rig_id):

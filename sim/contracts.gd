@@ -64,7 +64,7 @@ static func payback(c: Dictionary, cur: String) -> int:
 
 ## Whether a contract can be offered on this asteroid type.
 static func fits(c: Dictionary, asteroid: String) -> bool:
-	return not c.has("asteroid") or c.asteroid == asteroid
+	return (not c.has("asteroid") or c.asteroid == asteroid) and not (c.get("notOn", []) as Array).has(asteroid)
 
 
 ## Where a contract stands in a world:
@@ -129,8 +129,8 @@ static func status(w: RefCounted, c: Dictionary) -> Dictionary:
 			need = m
 			met = have >= m
 			broken = w.stat_dug > n
-		"placed_lift":
-			have = int(w.placed_by.get(String(c.kind), 0))
+		"set_off":
+			have = w.charges_set_off
 			met = have >= n
 		"amber":
 			have = w.amber_earned
@@ -166,9 +166,10 @@ static func status(w: RefCounted, c: Dictionary) -> Dictionary:
 			lift = false
 		"late":
 			have = w.window_left / C.TPS
-			met = w.liftoff >= 0 or over
-			if over:
-				met = w.window_left <= n * C.TPS
+			# Judged by the time that will be left once the rig is off.
+			var going: bool = w.liftoff >= 0 or over
+			met = going and w.window_left - (0 if over else maxi(0, w.liftoff - 1)) <= n * C.TPS
+			broken = going and not met
 		_:
 			assert(false, "Unknown contract check: " + String(c.check))
 	var state := "open"

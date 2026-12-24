@@ -108,6 +108,8 @@ class UpgradeDef:
 	## Mod name to amount.
 	var add: Dictionary
 	var put: Dictionary
+	## Rocks it does nothing on, where it is never offered.
+	var not_on: Array = []
 
 
 class AsteroidDef:
@@ -193,6 +195,19 @@ static var hazards: Array[Dictionary] = []
 ## Asteroid modifiers, as rows of res://data/hazards.json.
 static var modifiers: Array[Dictionary] = []
 static var _by_id: Dictionary = {}
+
+
+## The ids of the modifiers a rock can carry. Twin nests needs more than one
+## nest, so the Hive never has it.
+static func modifiers_for(asteroid_id: String) -> Array[String]:
+	ensure()
+	var out: Array[String] = []
+	for m in modifiers:
+		if not (m.get("notOn", []) as Array).has(asteroid_id):
+			out.append(String(m.id))
+	return out
+
+
 static var _loaded := false
 
 
@@ -277,6 +292,7 @@ static func ensure() -> void:
 		d.device = e.get("device", "")
 		d.add = _mods(e.get("add", {}))
 		d.put = _mods(e.get("set", {}))
+		d.not_on = e.get("notOn", [])
 		upgrades.append(d)
 		_by_id["upgrade/" + d.id] = d
 	for e: Dictionary in _read("asteroids"):

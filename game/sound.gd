@@ -264,13 +264,31 @@ func cue(id: String, gate: String = "", pitch: float = 1.0) -> void:
 		if now - int(_last.get(gate, -100000)) < int(GAPS[gate]):
 			return
 		_last[gate] = now
-	var player := _players[_next]
-	_next = (_next + 1) % VOICES
+	var player := _free_voice()
 	player.stream = _made(id) if _recipes.has(id) else Music.file(_paths(id).pick_random())
 	var wander: float = WANDER.get(id, 0.0)
 	player.pitch_scale = pitch * randf_range(1.0 - wander, 1.0 + wander)
 	player.volume_db = linear_to_db(float(VOLUME.get(id, 1.0)))
 	player.play()
+
+
+## A voice with nothing to play, or else the one nearest the end of its cue,
+## so a run of short ticks never cuts off a long roar.
+func _free_voice() -> AudioStreamPlayer:
+	var best: AudioStreamPlayer = null
+	var least := INF
+	for i in VOICES:
+		var player := _players[(_next + i) % VOICES]
+		var left := 0.0
+		if player.playing and player.stream != null:
+			left = player.stream.get_length() / player.pitch_scale - player.get_playback_position()
+		if left < least:
+			least = left
+			best = player
+		if not player.playing:
+			break
+	_next = (_players.find(best) + 1) % VOICES
+	return best
 
 
 ## Plays the cue for a simulation event, if it has one.

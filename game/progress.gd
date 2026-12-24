@@ -176,7 +176,11 @@ static func _is_day(day: String) -> bool:
 ## Today's date in UTC, as YYYY-MM-DD: the daily rock and its leaderboard
 ## turn over at the same moment for everyone.
 static func today() -> String:
-	return Time.get_date_string_from_system(true)
+	return Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system()) + clock_shift)
+
+
+## Seconds the clock is moved by, for tests.
+static var clock_shift := 0
 
 
 ## Days since 1970-01-01 for a YYYY-MM-DD date.
@@ -206,15 +210,21 @@ static func daily_for(day: String) -> Dictionary:
 	var mods: Array[String] = []
 	for m: Dictionary in Content.modifiers:
 		mods.append(String(m.id))
+	var rock := DAILY_TYPES[posmod(n, DAILY_TYPES.size())]
+	var pick := _mix(n * 31 + 5)
+	var twist := mods[pick % mods.size()]
+	var fit := Content.modifiers_for(rock)
+	if not fit.has(twist):
+		twist = fit[pick % fit.size()]
 	return {
 		"day": day,
-		"asteroid": DAILY_TYPES[posmod(n, DAILY_TYPES.size())],
+		"asteroid": rock,
 		"seed": _mix(n * 7919 + 17) % 2147483647,
 		# Steps one along each day, and skips one each lap of the rocks, so
 		# a rock does not keep meeting the same rig.
 		"rig": rigs[posmod(n + n / DAILY_TYPES.size(), rigs.size())],
 		"hazard": DAILY_HAZARD,
-		"mods": [mods[_mix(n * 31 + 5) % mods.size()]],
+		"mods": [twist],
 	}
 
 
@@ -335,13 +345,20 @@ static func pick_contracts(m: Dictionary, asteroid: String, amber: int = 0) -> A
 
 
 ## Sets aside a saved run that this version of the game cannot play back: its
-## stakes come home, and a daily rock can be tried again.
+## stakes come home, with the amber won earlier and loaded into it, and a
+## daily rock can be tried again.
 static func void_run(m: Dictionary, run: Dictionary) -> void:
+	var amber := 0
 	for o: Variant in run.get("contracts", []):
 		if o is Dictionary:
-			var key := "amber_next" if String(o.get("cur", "ore")) == "amber" else "ore"
-			m[key] = int(m[key]) + maxi(0, int(o.get("stake", 0)))
-	m.amber_next = mini(int(m.amber_next), AMBER_NEXT_CAP)
+			var stake := maxi(0, int(o.get("stake", 0)))
+			if String(o.get("cur", "ore")) == "amber":
+				amber += stake
+			else:
+				m.ore = int(m.ore) + stake
+	# Amber stakes came out of what was loaded, so the two are not added up.
+	amber = maxi(amber, int(run.get("brought", 0)))
+	m.amber_next = mini(int(m.amber_next) + amber, AMBER_NEXT_CAP)
 	var day := String(run.get("daily", ""))
 	if day != "" and String(m.daily.day) == day:
 		m.daily.day = day_before(day)

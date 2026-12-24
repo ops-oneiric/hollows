@@ -38,5 +38,5 @@
   { "id": "live_cargo", "family": "relic", "name": "Live cargo", "text": "A loaded hauler shocks sleepers it passes", "set": { "liveCargo": 1 } },
   { "id": "echo_chamber", "family": "relic", "name": "Echo chamber", "text": "A cleared nest chamber zaps like a free arc coil", "set": { "echo": 1 } },
   { "id": "fault_line", "family": "relic", "name": "Fault line", "text": "Seismic charges crush sleepers caught in the collapse", "set": { "faultLine": 1 } },
-  { "id": "lullaby", "family": "relic", "name": "Lullaby", "text": "The next tremor mark wakes nothing", "set": { "lullaby": 1 } }
+  { "id": "lullaby", "family": "relic", "name": "Lullaby", "text": "The next tremor mark wakes nothing", "set": { "lullaby": 1 }, "notOn": ["hive"] }
 ]

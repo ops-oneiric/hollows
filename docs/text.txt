@@ -202,7 +202,7 @@ voice.surge = The tide jumped. Anything we left down there is drowning.
 voice.drown = The water took one of ours. Keep everything above the line.
 voice.undertow = Undertow. Slow on rock, fast in water, and the water heals it.
 voice.start_lava = Lava rock. Scan before you dig. The orange seams are lava, and lava does not care whose tunnel it is.
-voice.drill = Drill destroyed. Revives in ten seconds.
+voice.drill = Drill destroyed. Back in a few seconds.
 voice.hauler = Hauler down!
 voice.tremor = Tremor is climbing. Be prepared!
 voice.liftoff = Liftoff sequence initiated.
@@ -250,6 +250,16 @@ pause.04 = Quit to home
 pause.05 = The run is saved. Resume it from the home screen.
 
 ========================================================================
+GIVING UP A SAVED RUN
+========================================================================
+
+giveup.01 = Give up your run?
+giveup.02 = The run you left on the home screen will be lost, with anything staked on it.
+giveup.03 = The daily rock you left on the home screen will be lost, and it cannot be tried again.
+giveup.04 = Keep my run
+giveup.05 = Give it up
+
+========================================================================
 RESULTS
 ========================================================================
 
@@ -264,19 +274,20 @@ results.08 = Next: %s, {ore}%d more
 results.09 = Daily rock done  ·  %d-day streak
 results.10 = Daily rock done
 results.11 = Contracts
-results.12 = %s Hazard %d is open: %s.
-results.13 = Core cleared.
-results.14 = %d nests cleared.
-results.15 = New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut.
-results.16 = Feat done: %s. The %s is in the workshop.
-results.17 = Mastery: %s core at hazard %d. %d of %d.
-results.18 = New paint: %s. It is in the paint shop.
-results.19 = nests cleared
-results.20 = tiles dug
-results.21 = Drop again
-results.22 = Other rocks
-results.23 = Home
-results.24 = %s again
+results.12 = Core cleared.
+results.13 = %d nests cleared.
+results.14 = %s Hazard %d is open: %s.
+results.15 = %s Hazard %d is next, in the full game.
+results.16 = New in range: Ice asteroids. Fast to dig, and quiet tunnels freeze shut.
+results.17 = Feat done: %s. The %s is in the workshop.
+results.18 = Mastery: %s core at hazard %d. %d of %d.
+results.19 = New paint: %s. It is in the paint shop.
+results.20 = nests cleared
+results.21 = tiles dug
+results.22 = Drop again
+results.23 = Other rocks
+results.24 = Home
+results.25 = %s again
 
 ========================================================================
 DAILY ROCK
@@ -298,8 +309,8 @@ daily.13 = Window closed with
 daily.14 = Given up with
 daily.15 = Still on the rock with
 daily.16 = Done with
-daily.17 = A new rock in %d h %02d min.
-daily.18 = Back
+daily.17 = Back
+daily.18 = A new rock in %d h %02d min.
 
 ========================================================================
 WORKSHOP
@@ -487,14 +498,14 @@ help.28 = Leaving
 help.29 = [color=#ffd23f]Hold Lift off[/color]. The rig needs %d seconds to launch and must survive them.
 help.30 = If the hull breaks, the escape pod keeps a quarter of the hold. If the window closes, an emergency launch keeps the same. At hazard 5 both keep only a tenth.
 help.31 = Buttons
-help.32 = [color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.
+help.32 = [color=#ffd23f]Recall[/color] calls the drill home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.
 help.33 = Between drops
 help.34 = Spend banked ore in the [color=#ffd23f]workshop[/color]. Take a [color=#ffd23f]contract[/color] by staking ore or amber; meet it and win back more. Clear a core nest to open the next hazard level; hazard 2 also opens if you clear 3 nests and lift off.
 help.35 = Clearing a rock's core also fills its row on the [color=#ffd23f]mastery[/color] card, up to that hazard level. A full row earns that rock's paint job, and a full card earns one more. Other paint costs ore in the workshop's [color=#ffd23f]paint shop[/color]. Paint is only for looks.
 help.36 = Rigs
 help.37 = Settings
 help.38 = [color=#ffd23f]Sound[/color] is the effects and the rock around you; [color=#ffd23f]Music[/color] is on its own switch. The music tells you things: drums come in while a brood is out, brass while the core is awake.
-help.39 = [color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off and the pause button on the left.
+help.39 = [color=#ffd23f]Magnifier[/color] shows the tiles under your finger while you draw. [color=#ffd23f]Slower game[/color] runs the rock at three quarters of its speed, so the window lasts longer in real time; double speed then runs at one and a half. [color=#ffd23f]Left-handed[/color] puts Lift off on the left and the pause button on the right.
 help.40 = [color=#ffd23f]Steady routes[/color] keeps a waking nest's road on screen instead of flashing it. [color=#ffd23f]Less motion[/color] stops the shaking and skips the landing and the flight off the rock. [color=#ffd23f]High contrast[/color] draws plain dark rock, hatched hard rock, brighter tunnels, ringed ore and a pale halo under every sleeper. [color=#ffd23f]Larger text[/color] makes the cards' small text bigger.
 help.41 = The devices
 help.42 = " [color=#a79fc9](in the workshop)[/color]"

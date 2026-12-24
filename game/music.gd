@@ -60,8 +60,10 @@ var sound_on := true:
 
 var _home := AudioStreamPlayer.new()
 var _dig := AudioStreamPlayer.new()
-var _beds: Array[AudioStreamPlayer] = [AudioStreamPlayer.new(), AudioStreamPlayer.new()]
-var _bed := 0
+## The ambiences: the place's own, and up to two others still fading out.
+var _beds: Array[AudioStreamPlayer] = [AudioStreamPlayer.new(), AudioStreamPlayer.new(), AudioStreamPlayer.new()]
+## Which one is the place's own, or -1.
+var _bed := -1
 var _far := AudioStreamPlayer.new()
 var _sync: AudioStreamSynchronized
 var _rock := ""
@@ -74,8 +76,10 @@ var _place := ""
 var level := {"base": 0.0, "groove": 0.0, "danger": 0.0, "boss": 0.0, "color": 0.0}
 var _home_level := 0.0
 var _dig_level := 0.0
-var _bed_level: Array[float] = [0.0, 0.0]
+var _bed_level: Array[float] = [0.0, 0.0, 0.0]
 var _wall := 0.0
+## The output's sample rate the filters were last set for.
+var _rate := 0.0
 var _section := -1
 var _tune := true
 var _far_in := 10.0
@@ -104,7 +108,7 @@ func _ready() -> void:
 	for p: AudioStreamPlayer in [_home, _dig]:
 		p.bus = "Music"
 		add_child(p)
-	for p: AudioStreamPlayer in [_beds[0], _beds[1], _far]:
+	for p: AudioStreamPlayer in [_beds[0], _beds[1], _beds[2], _far]:
 		p.bus = "Ambience"
 		add_child(p)
 	music_on = music_on
@@ -198,8 +202,8 @@ func follow(dt: float, place: String, w: World, wall: float, loud: float = 1.0) 
 		if _sync != null:
 			_layers(dt, w)
 		_noises(dt, wall)
-	for i in 2:
-		_bed_level[i] = move_toward(_bed_level[i], 1.0 if i == _bed and _beds[i].stream != null else 0.0, dt / BED_FADE)
+	for i in _beds.size():
+		_bed_level[i] = move_toward(_bed_level[i], 1.0 if i == _bed else 0.0, dt / BED_FADE)
 		_run(_beds[i], _bed_level[i], func() -> AudioStream: return _beds[i].stream)
 	_set_wall(move_toward(_wall, wall, dt / WALL_SECS))
 
@@ -255,11 +259,24 @@ func _line_up() -> void:
 	_tune = true
 
 
+## Brings in a place's ambience, and lets the last one fade out. One still
+## fading is simply brought back.
 func _start_bed(id: String) -> void:
-	_bed = 1 - _bed
+	_bed = -1
+	if id == "":
+		return
+	var stream := file(_place_sound(id))
+	var quietest := 0
+	for i in _beds.size():
+		if _beds[i].stream == stream and _beds[i].playing:
+			_bed = i
+			return
+		if _bed_level[i] < _bed_level[quietest]:
+			quietest = i
+	_bed = quietest
 	_beds[_bed].stop()
 	_bed_level[_bed] = 0.0
-	_beds[_bed].stream = null if id == "" else file(_place_sound(id))
+	_beds[_bed].stream = stream
 
 
 func _layers(dt: float, w: World) -> void:
@@ -297,9 +314,12 @@ func _noises(dt: float, wall: float) -> void:
 
 
 func _set_wall(to: float) -> void:
-	if to == _wall:
+	# The output's rate can change behind a card too, as a call comes in.
+	var rate := AudioServer.get_mix_rate()
+	if to == _wall and (rate == _rate or _filters.is_empty()):
 		return
 	_wall = to
+	_rate = rate
 	if to <= 0.0:
 		_take_filters()
 	elif _filters.is_empty():
@@ -309,7 +329,7 @@ func _set_wall(to: float) -> void:
 	for i in 2:
 		var bus := AudioServer.get_bus_index(["Music", "Ambience"][i])
 		if not _filters.is_empty():
-			_filters[i].cutoff_hz = cutoff(to, AudioServer.get_mix_rate())
+			_filters[i].cutoff_hz = cutoff(to, rate)
 		AudioServer.set_bus_volume_db(bus, WALL_DB * to)
 
 
@@ -354,7 +374,7 @@ func _log(text: String) -> void:
 
 
 func _exit_tree() -> void:
-	for p: AudioStreamPlayer in [_home, _dig, _beds[0], _beds[1], _far]:
+	for p: AudioStreamPlayer in [_home, _dig, _beds[0], _beds[1], _beds[2], _far]:
 		p.stop()
 		p.stream = null
 	_sync = null

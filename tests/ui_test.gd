@@ -747,6 +747,7 @@ func _run() -> void:
 	ok(_game.meta.devices.has("foam"), "another device is bought with the list scrolled")
 	await _frames(3)
 	ok(_game._shop_scroll.scroll_vertical > 0, "after a purchase the list stays where it was (%d px)" % _game._shop_scroll.scroll_vertical)
+	await _wait(0.4)
 	var mole := _find_meta(_game._card, "buy", "rig/mole")
 	ok(mole != null and not mole.disabled, "with its feat done, the Mole is for sale under Rigs")
 	if mole != null:
