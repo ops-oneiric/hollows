@@ -6,6 +6,7 @@ extends SceneTree
 ##       --rendering-driver opengl3 --resolution 1320x2868 \
 ##       --script res://tools/store_shots.gd -- --fresh --safe-area 55,0,30,0 phone <folder> [numbers]
 ##
+## For the 6.3" iPhone: `--resolution 1206x2622`, all else the same.
 ## For the iPad: `--resolution 2064x2752`, `--safe-area 8,0,7,0` and `pad`.
 ## `raw` as the last word saves the screens without the frame. The fixed
 ## frame rate makes every run of the tool give the same pictures.

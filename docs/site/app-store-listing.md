@@ -230,10 +230,15 @@ Check the crops in App Store Connect's preview before submitting.
 
 ## Screenshots
 
-Ten for the 6.9" iPhone (1320 × 2868) in `screenshots/iphone/` and ten for the
-13" iPad (2064 × 2752) in `screenshots/ipad/`, PNG, no transparency. Apple
-scales them down for smaller devices. Upload them in number order; the first
-three show in search results.
+PNG, no transparency, ten in each folder:
+
+- `screenshots/iphone-6.3/` (1206 × 2622) for "iPhone with Dynamic Island
+  (medium display)", the tab App Store Connect opens on.
+- `screenshots/ipad/` (2064 × 2752) for the 13" iPad.
+- `screenshots/iphone/` (1320 × 2868), the same ten for the 6.9" iPhone, if
+  you want to fill the large display too. The medium tab refuses this size.
+
+Upload them in number order; the first three show in search results.
 
 1. Your tunnels are their roads
 2. You draw it. The bots dig it.
