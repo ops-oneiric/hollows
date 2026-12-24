@@ -32,6 +32,7 @@ To let you pick up where you left off, DrillBot saves these on your device:
   workshop, the rocks, rigs, hazard levels and paint jobs you've opened, your
   mastery card, contracts, and your daily rock streak;
 - a run you left in progress, so you can resume it;
+- which one-time tips you've already seen;
 - your settings, such as sound, music, haptics, larger text, and left-handed
   controls;
 - a record of your recent runs (up to 300): the rock's seed and the moves you

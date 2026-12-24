@@ -61,7 +61,8 @@ fittings, rigs, and paint jobs) exist only inside the game. They can't be bought
 with money, and they have no monetary value; they can't be sold, transferred,
 or exchanged for money or anything else. You have a limited license to use
 them in the App, and we may change how they work in updates, for example to
-keep the game balanced.
+keep the game balanced. When an update changes the rules, a run you left
+unfinished may be called off; the game then gives back what you staked on it.
 
 In-game contracts let you stake ore or amber on goals you set out to meet in
 a run. A stake you lose is gone, and what you win is only more ore, amber, or

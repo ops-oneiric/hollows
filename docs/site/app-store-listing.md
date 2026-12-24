@@ -48,7 +48,7 @@ Can be changed at any time without a new build.
 > • Seventeen kinds of sleeper, from swarmlings and spitters to borers that
 >   dig their own way to you
 > • Pause any time to plan, then speed up the quiet stretches
-> • Short runs: ten minutes on the clock at most, saved if you have to stop
+> • Short runs: about ten minutes on the clock, saved if you have to stop
 >
 > SIX ROCKS, EACH ITS OWN PUZZLE
 > • Iron: the one to learn on
@@ -64,14 +64,14 @@ Can be changed at any time without a new build.
 > RIGS, CONTRACTS AND HAZARDS
 > • Four rigs: the balanced Prospector, the two-drill Mole, the armored
 >   Bastion and the quiet Ghost
-> • Take on contracts if you dare: stake the ore or amber you've dug, and
+> • Take on contracts if you dare: stake your ore or amber on a job, and
 >   harder jobs win more
 > • Pick upgrades and rare relics between waves
 > • Spend banked ore in the workshop on new devices and fittings
 > • Climb five hazard levels, with rock modifiers from the third
-> • Clear every rock's core at every hazard level to fill your mastery card
+> • Clear every rock's core, up to hazard 5, to fill your mastery card
 > • Nineteen paint jobs for your rigs: buy them with ore or earn them by
->   mastering a rock. Never with money
+>   mastering a rock. None is sold for money
 >
 > THE DAILY ROCK
 > One rock, rig and twist each day, the same for everyone, flown with every
@@ -99,7 +99,7 @@ Can be changed at any time without a new build.
 > levels 3 to 5 are then yours to earn. Share it with your family through
 > Family Sharing. No subscriptions, no ads, no timers, nothing else to buy.
 
-[3,148]
+[3,146]
 
 ## Keywords (100)
 
@@ -127,7 +127,7 @@ For the first version:
 | Display name (30) | Full Game [9] |
 | Description (45) | Opens all rocks, rigs, hazards, daily rock [42] |
 | Review screenshot | The unlock card, opened from Settings › Full game |
-| Review notes | Opens the Hollow, Lava, Tide and Hive rocks and the daily rock at once, hazard levels 3 to 5 as cores are cleared, and three rigs, each earned with a feat and in-game ore. Restore is in Settings. |
+| Review notes | Opens the Hollow, Lava, Tide and Hive rocks and the daily rock at once, hazard levels 3 to 5 as cores are cleared, and three rigs, each earned with a feat and in-game ore. Paint is cosmetic and never sold for money. Restore is in Settings. |
 
 It says "opens" because the rigs and hazard levels are then earned; the card
 in the game spells out which comes at once and which is earned.
@@ -206,8 +206,9 @@ publish, and use the same address and email in the privacy policy and terms.
 > everything else. The full game is one non-consumable purchase
 > (com.helix.drillbot.unlock). Its card opens from Settings › Full game, from
 > a locked hazard level or "More rocks in the full game" on the drop card,
-> and from the daily rock. Settings › Restore purchases restores it. Game
-> Center is optional and opens from the trophy on the home screen.
+> from a locked rig in the workshop, and from the daily rock. Settings ›
+> Restore purchases restores it. Game Center is optional and opens from the
+> trophy on the home screen.
 >
 > Contracts, offered before a run once the guided drop is done, let the
 > player stake in-game ore or amber on a goal for that run, such as clearing

@@ -43,19 +43,24 @@ devices. Sleepers run faster down long straight tunnels, so add bends. Your
 own bots pass through a blast door; most sleepers have to chew through it.
 
 **How do I leave?**
-Hold **Lift off**. The rig needs a few seconds to launch and must survive
-them. If the hull breaks, the escape pod keeps a quarter of the hold; if the
-window closes, an emergency launch keeps the same. At hazard 5 both keep only
-a tenth.
+Hold **Lift off** until its bar fills; let go or slide your finger off to
+change your mind. The rig needs a few seconds to launch and must survive them,
+and once the countdown starts it can't be called off. If the hull breaks, the
+escape pod keeps a quarter of the hold; if the window closes, an emergency
+launch keeps the same. At hazard 5 both keep only a tenth.
 
 **Can I stop in the middle of a run?**
 Yes. Tap the pause button, then **Quit to home**. The run is saved, and
 **Resume run** on the home screen takes you back to it. The clock stops
 whenever the game is paused, and doesn't start until the rig has landed.
+There is one saved run at a time: starting another drop gives it up, along
+with anything staked on it, and the game warns you first.
 
 **What do Plan, Recall and 2× do?**
 **Plan** stops time so you can draw tunnels and place devices. **Recall**
-calls the drill home. **2×** speeds up the quiet stretches.
+calls the drill home; tap it again, now marked **Resume**, to send it back
+out. **2×** speeds up the quiet stretches, and drops back to normal speed
+during a wave.
 
 **How do I open new rocks, rigs and hazard levels?**
 Lifting off for the first time brings Ice rocks in range. Clearing a core
@@ -63,6 +68,12 @@ nest opens the next hazard level; hazard 2 also opens when you clear three
 nests in one run and lift off. Devices, workshop fittings and rigs are
 bought in the **Workshop** with the ore you bank; each new rig first asks
 for a feat, shown in the workshop.
+
+**What is amber for?**
+Clear a nest, then dig out the amber in its chamber. When you pick an upgrade,
+amber rerolls the offer or lets you take two. It can also be staked on
+contracts. Amber left over when a run ends isn't kept; amber won on a contract
+is loaded into your next drop.
 
 **What are contracts?**
 Before a drop you may be offered up to three. Tap one to take it: you stake
@@ -74,12 +85,20 @@ staked. You're only offered contracts you can afford, and when you have
 nothing to stake there are none. Ore and amber come only from playing; they
 can't be bought.
 
+**How do I get paint jobs?**
+Twelve are bought with ore in the workshop's **Paint shop**. The other seven
+are earned: clearing a rock's core fills its row on the **Mastery** card up to
+that hazard level, a full row wins that rock's paint, and a full card wins one
+more. A full row takes hazard 5, so the earned ones need the full game. Paint
+is only for looks.
+
 **What is the daily rock?**
 Each day brings one rock, rig and twist, the same for everyone, flown with
-every device and no workshop parts. You get one try a day; the ore banks as
-usual, and flying on days in a row builds a streak. A new rock arrives at
-midnight UTC, the same moment everywhere; the daily rock's card counts down
-to it. The daily rock is part of the full game.
+every device and no workshop parts. You get one try a day: you can quit and
+resume it, but giving it up uses the try. The ore banks as usual, and flying
+on days in a row builds a streak. A new rock arrives at midnight UTC, the same
+moment everywhere; the daily rock's card counts down to it. The daily rock is
+part of the full game.
 
 **Is there a guide in the game?**
 Yes: tap **?** on the home screen. Your drops are guided until you first lift
@@ -104,7 +123,8 @@ on screen too, so you can play with the sound off.
 **An update called off my unfinished run.**
 When an update changes how the rocks work, a run saved before it can't be
 continued. The game says so on the home screen and gives back anything you
-had staked. The rest of your progress isn't affected.
+had staked, along with any amber you brought into the run. If it was the day's
+daily rock, you can try it again. The rest of your progress isn't affected.
 
 ## Game Center
 
@@ -149,9 +169,10 @@ game can always be restored (see below).
 
 **How do I start over?**
 Go to **Settings → Reset progress**. This erases your banked ore, everything
-bought in the workshop, your paint jobs and mastery card, the hazard levels
-you've opened, contracts and any run in progress, and it can't be undone. Your settings and the full
-game stay, and so do scores and achievements already in Game Center.
+bought in the workshop, your paint jobs and mastery card, the rocks and hazard
+levels you've opened, contracts and any run in progress, and it can't be
+undone. Your settings and the full game stay, and so do scores and
+achievements already in Game Center.
 
 **The game says my save file was changed outside the game.**
 DrillBot checks that its save file hasn't been edited. If it finds one that
