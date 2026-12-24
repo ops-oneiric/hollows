@@ -219,6 +219,15 @@ publish, and use the same address and email in the privacy policy and terms.
 > The microphone text in its Info.plist is there only because the Godot
 > engine contains the system call; the app never asks for access.
 
+## Header image
+
+`header/DrillBot-header.png`: 5244 × 2950, PNG, no transparency. This is
+Apple's "universal" creative asset, one picture that the App Store crops for
+both the page header and search results. The rig and the name sit inside the
+area Apple says is never cropped; the rocks and stars around them may be cut.
+`header/DrillBot-header-no-name.png` is the same picture without the name.
+Check the crops in App Store Connect's preview before submitting.
+
 ## Screenshots
 
 Ten for the 6.9" iPhone (1320 × 2868) in `screenshots/iphone/` and ten for the

@@ -40,6 +40,7 @@ godot --headless --path . --import
 | `godot --path . --resolution 786x1704 --script res://tools/shots.gd -- --fresh --safe-area 62,0,34,0 shots` | Plays a scripted run and saves screenshots to `shots/`, here with an iPhone 16 Pro's Dynamic Island and home indicator faked |
 | `xvfb-run -a -s "-screen 0 2100x2900x24" godot --path . --fixed-fps 30 --rendering-driver opengl3 --resolution 1320x2868 --script res://tools/store_shots.gd -- --fresh --safe-area 55,0,30,0 phone docs/site/screenshots/iphone` | Makes the ten App Store pictures, each a real moment framed under its tagline; how to make the iPad's is at the top of the script |
 | `python3 tools/store_video.py phone build/DrillBot-iPhone.mp4` | Films and scores the App Store video, 26 seconds of the real game; `pad` makes the iPad's. Needs ffmpeg and numpy |
+| `godot --path . --rendering-driver opengl3 --script res://tools/make_header.gd -- build/header.png` | Draws the App Store header image (5244 × 2950); add `plain` to leave the name off |
 
 `--fresh` makes the game ignore and leave alone the save file on that machine, and record no runs.
 
