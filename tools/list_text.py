@@ -183,6 +183,7 @@ SCREENS = [
     ("center", "GAME CENTER CARD", "game/game.gd", ["_show_center"]),
     ("centerline", "GAME CENTER MESSAGES", "game/center.gd", None),
     ("settings", "SETTINGS", "game/game.gd", ["_show_settings", "SETTING_NAMES", "SETTING_GROUPS", "_confirm_reset"]),
+    ("credits", "CREDITS AND LICENSES (the notices themselves must stay as they are)", "game/game.gd", ["_show_credits", "_show_notice"]),
     ("help", "HOW TO PLAY", "game/game.gd", ["_show_help", "_rig_help"]),
 ]
 DATA_TITLES = {

@@ -23,6 +23,7 @@ const Contracts = preload("res://sim/contracts.gd")
 const HomeArt = preload("res://game/home_art.gd")
 const Store = preload("res://game/store.gd")
 const Center = preload("res://game/center.gd")
+const Credits = preload("res://game/credits.gd")
 
 const INK := Color("#170d12")
 const PANEL := Color("#1d1a36")
@@ -2281,6 +2282,15 @@ func _show_settings() -> void:
 		sound.cue("beep")
 		_confirm_reset())
 	_card.add_child(reset)
+	_card.add_child(_label("About", 13, DIM))
+	var about := _big_button("Credits and licenses", true)
+	about.pressed.connect(func() -> void:
+		if _dragged:
+			return
+		sound.cue("beep")
+		_keep_scroll()
+		_show_credits())
+	_card.add_child(about)
 	var back := _big_button("Back", true)
 	back.pressed.connect(func() -> void:
 		sound.cue("beep")
@@ -2292,9 +2302,78 @@ func _show_settings() -> void:
 
 ## Redraws settings after a change, keeping the list where it was scrolled.
 func _redraw_settings() -> void:
+	_keep_scroll()
+	_show_settings()
+
+
+## Notes where settings are scrolled, for when they are drawn next.
+func _keep_scroll() -> void:
 	for sc in _card.find_children("*", "ScrollContainer", true, false):
 		_settings_keep = (sc as ScrollContainer).scroll_vertical
-	_show_settings()
+
+
+## Who made the game and what it is built with. Each row opens the notice that
+## must come with every copy.
+func _show_credits() -> void:
+	_open_overlay("credits")
+	_card.add_child(_centered("Credits and licenses", 24, YELLOW))
+	_card.add_child(_centered("DrillBot, an original game by wph", 15, TEXT))
+	_card.add_child(_centered("Made with Godot Engine  ·  godotengine.org", 13, DIM))
+	_card.add_child(_label("Tap for the full notice", 13, DIM))
+	_notice_row("Godot Engine", func() -> Array: return [Credits.reflow(Engine.get_license_text())])
+	_notice_row("Parts inside Godot", func() -> Array:
+		var texts: Array = Credits.parts()
+		var full := Credits.part_licenses()
+		for id: String in full:
+			texts.append(id + "\n\n" + Credits.reflow(String(full[id])))
+		return texts)
+	_notice_row("GodotApplePlugins", func() -> Array: return [Credits.reflow(Credits.license("plugins"))])
+	_notice_row("SwiftGodot", func() -> Array: return [Credits.reflow(Credits.license("swiftgodot"))])
+	_notice_row("Nunito, the lettering", func() -> Array: return [Credits.reflow(Credits.license("nunito"))])
+	var back := _big_button("Back", true)
+	back.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_settings())
+	_card.add_child(back)
+	_fit_scroll(_scroll_middle())
+
+
+func _notice_row(title: String, texts: Callable) -> void:
+	var b := _big_button(title, true)
+	b.set_meta("notice", title)
+	b.pressed.connect(func() -> void:
+		if _dragged:
+			return
+		sound.cue("beep")
+		_show_notice(title, texts.call()))
+	_card.add_child(b)
+
+
+## One notice in full. The engine's is very long, so it is laid out a piece a
+## frame; laid out at once, it would hold up the game.
+func _show_notice(title: String, texts: Array) -> void:
+	_open_overlay("notice")
+	_card.add_child(_centered(title, 22, YELLOW))
+	var list := _stack(16)
+	_card.add_child(list)
+	_notice_text(list, String(texts[0]))
+	var back := _big_button("Back", true)
+	back.pressed.connect(func() -> void:
+		sound.cue("beep")
+		_show_credits())
+	_card.add_child(back)
+	_fit_scroll(_scroll_middle())
+	for text: String in texts.slice(1):
+		await get_tree().process_frame
+		if not is_instance_valid(list) or not list.is_inside_tree():
+			return
+		_notice_text(list, text)
+
+
+func _notice_text(list: Control, text: String) -> void:
+	var words := _label(text, 12, DIM)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	list.add_child(words)
 
 
 ## Moves everything on the card between its title and its last button into a

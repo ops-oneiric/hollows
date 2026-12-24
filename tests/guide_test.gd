@@ -31,6 +31,7 @@ func _run() -> void:
 	await _picks_and_jobs()
 	await _results()
 	await _center()
+	await _credits()
 	print("\n%d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -324,3 +325,58 @@ func _center() -> void:
 			await _shot("daily-%d%s" % [size.x, "-big" if big else ""])
 	_game.settings.big_text = false
 	_game._apply_settings()
+
+
+## The credits and their notices, on every screen.
+func _credits() -> void:
+	print("credits and licenses")
+	_game._show_home()
+	await _frames(3)
+	_game._show_settings()
+	await _frames(4)
+	var about := _find(_game._card, "Credits and licenses")
+	ok(about != null, "Settings has the credits")
+	await _press(about)
+	ok(_game._overlay_kind == "credits", "which open")
+	for big: bool in [false, true]:
+		_game.settings.big_text = big
+		_game._apply_settings()
+		for size in SIZES:
+			await _resize(size)
+			var where := "%dx%d%s" % [size.x, size.y, " with larger text" if big else ""]
+			_game._show_credits()
+			await _frames(5)
+			_fits("the credits fit %s" % where)
+			await _shot("credits-%d%s" % [size.x, "-big" if big else ""])
+			await _press(_find_meta(_game._card, "notice", "Parts inside Godot"))
+			await _frames(5)
+			ok(_game._overlay_kind == "notice", "a notice opens")
+			_fits("and fits %s" % where)
+			await _frames(30)
+			ok(_find_label_holding("Zstandard") and _find_label_holding("Unlicense\n"), "down to its last piece")
+			await _shot("notice-%d%s" % [size.x, "-big" if big else ""])
+	_game.settings.big_text = false
+	_game._apply_settings()
+	await _press(_find(_game._card, "Back"))
+	ok(_game._overlay_kind == "credits", "Back goes to the credits")
+	for title: String in ["Godot Engine", "GodotApplePlugins", "SwiftGodot", "Nunito, the lettering"]:
+		await _press(_find_meta(_game._card, "notice", title))
+		ok(_game._overlay_kind == "notice" and _find_label(_game._card, "Copyright" if title != "Godot Engine" else "Godot Engine") != null, "%s has its notice" % title)
+		await _shot("notice-" + title.get_slice(",", 0).replace(" ", ""))
+		await _press(_find(_game._card, "Back"))
+	await _press(_find(_game._card, "Back"))
+	ok(_game._overlay_kind == "settings", "and then to settings")
+
+
+func _fits(what: String) -> void:
+	var card: Rect2 = _game._card_panel.get_global_rect()
+	var safe: Rect2 = _game.safe_area()
+	var wide := 0.0
+	for l in _game._card.find_children("*", "Label", true, false):
+		wide = maxf(wide, l.get_global_rect().end.x)
+	ok(card.position.y >= -0.5 and card.position.x >= -0.5 and card.end.x <= safe.end.x + 0.5 and wide <= card.end.x
+		and _find(_game._card, "Back").get_global_rect().end.y <= safe.end.y, what)
+
+
+func _find_label_holding(text: String) -> bool:
+	return _game._card.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.contains(text))

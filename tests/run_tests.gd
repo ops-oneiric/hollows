@@ -26,6 +26,7 @@ const FakeStore = preload("res://tests/fake_store.gd")
 const Contracts = preload("res://sim/contracts.gd")
 const Voice = preload("res://game/voice.gd")
 const Center = preload("res://game/center.gd")
+const Credits = preload("res://game/credits.gd")
 const FakeApple = preload("res://tests/fake_apple.gd")
 const Music = preload("res://game/music.gd")
 const Sound = preload("res://game/sound.gd")
@@ -2724,3 +2725,24 @@ func test_a_resumed_run_does_not_repeat_itself() -> void:
 	eq(again.line, "", "nor the tips it has heard")
 	again._say("cleared")
 	ok(again.line != "", "but the ones it has not")
+
+
+func test_every_notice_ships_with_the_game() -> void:
+	eq(Credits.license("nunito"), FileAccess.get_file_as_string("res://fonts/OFL.txt"), "the font's license is the one it came with")
+	for id: String in ["plugins", "swiftgodot"]:
+		var text := Credits.license(id)
+		ok(text.begins_with("Copyright (c)") and text.contains("Miguel de Icaza") and text.contains("WITHOUT WARRANTY OF ANY KIND"), "%s: notice and license" % id)
+	ok(Engine.get_license_text().contains("Godot Engine contributors"), "Godot's own")
+	var parts := "\n".join(Credits.parts())
+	var texts := Credits.part_licenses()
+	for part: Dictionary in Engine.get_copyright_info():
+		ok(parts.contains(String(part.name)), "%s is credited" % part.name)
+		for piece: Dictionary in part.parts:
+			for holder: String in piece.copyright:
+				ok(parts.contains(holder.replace("\\'", "'").replace("\\\"", "\"")), "%s: %s" % [part.name, holder])
+			for id in String(piece.license).replace(" or ", " and ").split(" and "):
+				ok(texts.has(id), "the text of %s is there" % id)
+	for id: String in texts:
+		var before := String(texts[id])
+		var strip := RegEx.create_from_string("[\\s\\-=*_]+")
+		eq(strip.sub(Credits.reflow(before), "", true), strip.sub(before, "", true), "%s: fitted to the card without losing a word" % id)

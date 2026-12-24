@@ -130,6 +130,7 @@ owned by us or our licensors and is protected by intellectual-property laws.
 The App is built with the Godot Engine and other open-source components, which
 are used under their own licenses. Fonts included in the App are used under
 their own licenses (the SIL Open Font License), which apply to those fonts.
+The full notices are in the App, under **Settings → Credits and licenses**.
 
 If a third party claims that the App, or your possession and use of it,
 infringes their intellectual-property rights, we, not Apple, are solely

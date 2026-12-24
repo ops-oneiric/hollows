@@ -445,23 +445,40 @@ settings.11 = lock
 settings.12 = own
 settings.13 = Progress
 settings.14 = Reset progress
-settings.15 = Back
-settings.16 = Sound
-settings.17 = Music
-settings.18 = Haptics
-settings.19 = Magnifier
-settings.20 = Slower game
-settings.21 = Left-handed
-settings.22 = Steady routes
-settings.23 = Less motion
-settings.24 = High contrast
-settings.25 = Larger text
-settings.26 = Play
-settings.27 = Seeing
-settings.28 = Start over?
-settings.29 = This erases your banked ore, everything bought in the workshop, paint, mastery, unlocked rocks and hazard levels, contracts and any run in progress. Settings and the full game stay. It cannot be undone.
-settings.30 = Erase all progress
-settings.31 = Keep my progress
+settings.15 = About
+settings.16 = Credits and licenses
+settings.17 = Back
+settings.18 = Sound
+settings.19 = Music
+settings.20 = Haptics
+settings.21 = Magnifier
+settings.22 = Slower game
+settings.23 = Left-handed
+settings.24 = Steady routes
+settings.25 = Less motion
+settings.26 = High contrast
+settings.27 = Larger text
+settings.28 = Play
+settings.29 = Seeing
+settings.30 = Start over?
+settings.31 = This erases your banked ore, everything bought in the workshop, paint, mastery, unlocked rocks and hazard levels, contracts and any run in progress. Settings and the full game stay. It cannot be undone.
+settings.32 = Erase all progress
+settings.33 = Keep my progress
+
+========================================================================
+CREDITS AND LICENSES (the notices themselves must stay as they are)
+========================================================================
+
+credits.01 = Credits and licenses
+credits.02 = DrillBot, an original game by wph
+credits.03 = Made with Godot Engine  ·  godotengine.org
+credits.04 = Tap for the full notice
+credits.05 = Godot Engine
+credits.06 = Parts inside Godot
+credits.07 = GodotApplePlugins
+credits.08 = SwiftGodot
+credits.09 = Nunito, the lettering
+credits.10 = Back
 
 ========================================================================
 HOW TO PLAY
