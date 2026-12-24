@@ -498,7 +498,9 @@ static func should_hold(w: World) -> bool:
 ## `bail_hull_pct`: leave when the hull drops to this percentage.
 ## `max_ticks`: stop after this many ticks even if the run is not over.
 ## `smart`: react to waves (see above) instead of only following the layout.
-static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, max_ticks: int = -1, asteroid: String = "iron", terms: Dictionary = {}, rig: String = "prospector", smart: bool = false) -> World:
+## `watch`: called with the world after every tick; true stops the run there.
+static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, max_ticks: int = -1, asteroid: String = "iron", terms: Dictionary = {}, rig: String = "prospector", smart: bool = false,
+		watch: Callable = Callable()) -> World:
 	var w := World.new(seed_value, asteroid, rig, {}, terms)
 	w.emit = false
 	var lay := layout(policy, w.entrance % W, w.entrance / W)
@@ -556,6 +558,8 @@ static func play_bot(seed_value: int, policy: String, bail_hull_pct: int = 40, m
 				if idle or w.hull * 100 <= w.hull_max * bail_hull_pct or w.window_left <= 45 * C.TPS:
 					w.apply({"k": "liftoff"})
 		w.tick_once()
+		if watch.is_valid() and watch.call(w):
+			break
 	return w
 
 

@@ -221,21 +221,27 @@ publish, and use the same address and email in the privacy policy and terms.
 
 ## Screenshots
 
-Portrait. Apple needs 6.9" iPhone (1320 × 2868) and 13" iPad (2064 × 2752);
-smaller sizes are scaled from these. Up to 10 each; suggested order, with a
-short caption on each:
+Ten for the 6.9" iPhone (1320 × 2868) in `screenshots/iphone/` and ten for the
+13" iPad (2064 × 2752) in `screenshots/ipad/`, PNG, no transparency. Apple
+scales them down for smaller devices. Upload them in number order; the first
+three show in search results.
 
-1. A brood climbing a winding tunnel into a line of turrets and coils:
-   "Your tunnels are their roads"
-2. Drawing a tunnel plan with the magnifier showing: "Draw it. The bots dig it."
-3. The rig lifting off with a full hold: "Lift off before the window closes"
-4. The drop card with the six rocks: "Six rocks, each its own puzzle"
-5. A boss: the bore worm with its pink route, or the undertow in the water:
-   "Every core holds a boss"
-6. The paint shop with a bright rig, or the contracts card: "Spend your ore,
-   or risk it"
-7. The daily rock card with a streak: "One rock a day, the same for everyone"
-8. Settings with the accessibility switches: "Play your way"
+1. Your tunnels are their roads
+2. You draw it. The bots dig it.
+3. Dig too loud and they wake *
+4. Every core hides a boss *
+5. Careful where you dig *
+6. Six rocks, six puzzles *
+7. Clear a wave, grab an upgrade
+8. Grab the ore. Get out alive.
+9. Make the rig your own
+10. One rock a day. One try. *
+
+Those marked * show something from the full game and say so in small print at
+the foot: Apple asks that screenshots make clear what needs a purchase.
+
+`tools/store_shots.gd` makes them again after a change to the game; the
+taglines are at the top of `tools/store_frame.gd`.
 
 ## App preview (optional)
 
