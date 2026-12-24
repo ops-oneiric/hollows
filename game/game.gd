@@ -3905,7 +3905,7 @@ func _contract_row(o: Dictionary, st: Dictionary, paid: Dictionary, ticked: Vari
 		var hue: Color = [CYAN, YELLOW, ORANGE][clampi(int(c.tier), 1, 3) - 1]
 		head.add_child(_label(String(Contracts.tier(c).name), 12, hue))
 	else:
-		var tag := {"done": "Done", "failed": "Missed", "ready": "On lift-off", "open": ""}[state] as String
+		var tag := {"done": "Done", "failed": "Missed", "ready": "On liftoff", "open": ""}[state] as String
 		if state == "open" and st.counted:
 			tag = "%d/%d" % [mini(int(st.have), int(st.need)), int(st.need)]
 		var hue := {"done": CYAN, "failed": RED, "ready": YELLOW, "open": DIM}[state] as Color

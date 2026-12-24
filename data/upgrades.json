@@ -22,7 +22,7 @@
   { "id": "plating", "family": "rig", "name": "Plating", "text": "Hull up 30%", "add": { "hullPct": 30 } },
   { "id": "twin_gun", "family": "rig", "name": "Twin gun", "text": "Rig gun fires twice as fast", "set": { "gunCdPct": 50 } },
   { "id": "field_repairs", "family": "rig", "name": "Field repairs", "text": "Hull regains 10% after each wave", "add": { "repairPct": 10 } },
-  { "id": "hot_start", "family": "rig", "name": "Hot start", "text": "Lift-off takes 8 seconds", "set": { "liftTicks": 240 } },
+  { "id": "hot_start", "family": "rig", "name": "Hot start", "text": "Liftoff takes 8 seconds", "set": { "liftTicks": 240 } },
   { "id": "bigger_hold", "family": "rig", "name": "Bigger hold", "text": "Ejecting keeps 50% of the hold", "set": { "ejectKeepPct": 50 } },
   { "id": "extended_window", "family": "rig", "name": "Extended window", "text": "90 more seconds", "add": { "windowTicks": 2700 } },
   { "id": "amber_press", "family": "rig", "name": "Amber press", "text": "Nests yield 50% more amber", "add": { "amberPct": 50 } },

@@ -198,7 +198,7 @@ How to read the text:
 | field_repairs | name | Field repairs |
 | field_repairs | text | Hull regains 10% after each wave |
 | hot_start | name | Hot start |
-| hot_start | text | Lift-off takes 8 seconds |
+| hot_start | text | Liftoff takes 8 seconds |
 | bigger_hold | name | Bigger hold |
 | bigger_hold | text | Ejecting keeps 50% of the hold |
 | extended_window | name | Extended window |
@@ -253,7 +253,7 @@ How to read the text:
 | light | name | Light sleepers |
 | light | text | Tremor thresholds 25% lower |
 | short | name | Short window |
-| short | text | 7 minutes instead of 10; ore worth 40% more |
+| short | text | The window is 7 minutes; ore worth 40% more |
 | dark | name | Dark |
 | dark | text | Scan radius halved |
 | twin | name | Twin nests |
@@ -872,7 +872,7 @@ How to read the text:
 | --- | --- |
 | 3908 | Done |
 | 3908 | Missed |
-| 3908 | On lift-off |
+| 3908 | On liftoff |
 | 3918 | Won %s%d |
 | 3920 |  and %s |
 | 3923 | Lost the stake: %s%d |
@@ -893,7 +893,7 @@ How to read the text:
 | 12 (`wake`) | Something is stirring. |
 | 13 (`breached`) | You dug into a nest. Bold move. |
 | 14 (`core`) | The core is awake. |
-| 15 (`connect`) | They’re in your tunnels now. |
+| 15 (`connect`) | They're in your tunnels now. |
 | 16 (`cleared`) | Nest is quiet. Amber in the chamber, if you want it. |
 | 17 (`hull_half`) | Hull at half strength. |
 | 18 (`hull_low`) | Hull critical. Lift off now!! |
@@ -923,8 +923,8 @@ How to read the text:
 | 42 (`guard`) | Something big is sleeping in that nest. |
 | 43 (`roused`) | The brood guard is up. You went near its nest. |
 | 44 (`start_hive`) | Hive rock. One nest, the size of a house. It wakes a bit more at every mark. |
-| 45 (`hive_first`) | The hive’s awake. That was the first stage. There are four more. |
-| 46 (`hive_stage`) | The hive’s stirring again. Bigger brood this time. |
+| 45 (`hive_first`) | The hive's awake. That was the first stage. There are four more. |
+| 46 (`hive_stage`) | The hive's stirring again. Bigger brood this time. |
 | 47 (`hive_last`) | Last stage. Whatever runs that hive is coming out. |
 | 48 (`hive_rest`) | The hive is settling. For now… |
 | 49 (`start_hollow`) | Hollow rock. The caverns already join every nest. Less digging, more company. |

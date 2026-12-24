@@ -264,7 +264,7 @@ One video for the 6.9" iPhone (886 × 1920) and one for the 13" iPad
 `python3 tools/store_video.py phone <file.mp4>` (or `pad`) makes them.
 
 The rig lands, caws and sends the drill bot down; then Iron, Ice,
-Hollow, Lava, Tide, Hive, a lift-off, and the home screen. Each rock has a
+Hollow, Lava, Tide, Hive, a liftoff, and the home screen. Each rock has a
 line of text, because the App Store plays previews without sound. Shots of the
 four paid rocks say they come with the full game, and the last one says what
 is free and what is a one-time purchase, as Apple asks.
