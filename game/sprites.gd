@@ -174,7 +174,7 @@ static func _build_hull() -> void:
 ## `smile` (0..1, a grin under the eye), `wave` (0..1, leg `leg` raised high
 ## and waving), `wag` (-1..1, the waving stroke), `sparkle` (a glint in
 ## the eye), `pad` (a foot on the gun, so it stands like a third leg) and
-## `gun` (false leaves the gun off); `gun_out` (0..1) folds it out from the hull. `paint` is a paint job's id, "" for the
+## `gun` (false leaves the gun off). `paint` is a paint job's id, "" for the
 ## rig's own colors; without it the rig wears the player's pick.
 static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	if _hull.is_empty():
@@ -223,8 +223,7 @@ static func rig(p: Pen, x: float, y: float, pose: Dictionary) -> void:
 	# Bastion, none at all on the Ghost.
 	if kind != "ghost" and pose.get("gun", true):
 		p.push()
-		# Folded away, it is up behind the hull.
-		p.move(0, -1.05 - 1.0 * (1.0 - float(pose.get("gun_out", 1.0))))
+		p.move(0, -1.05)
 		p.turn(pose.gun_angle)
 		if kind == "bastion":
 			for s: float in [-1.0, 1.0]:

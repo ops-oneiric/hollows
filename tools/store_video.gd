@@ -11,9 +11,7 @@ extends "res://tools/store_shots.gd"
 ##       -- --fresh --safe-area 55,0,30,0 phone <shot> <seconds> <folder>
 
 const StoreSound = preload("res://tools/store_sound.gd")
-const Widgets = preload("res://game/widgets.gd")
 const Pen = preload("res://game/pen.gd")
-const S = preload("res://game/sprites.gd")
 const FONT := preload("res://fonts/Nunito-ExtraBold.ttf")
 
 const FPS := 30.0
@@ -72,11 +70,8 @@ func _film() -> void:
 	_out_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_out_view.msaa_2d = Viewport.MSAA_4X
 	root.add_child(_out_view)
-	if _shot == "flight":
-		await _space()
-	else:
-		await _cast()
-		await call("_play_" + _shot)
+	await _cast()
+	await call("_play_" + _shot)
 	_out_view.add_child(_words)
 	_words.draw.connect(_draw_words)
 	if _game != null and _shot != "land":
@@ -85,6 +80,7 @@ func _film() -> void:
 	# What came before was setting up; the sound is cut to start from here.
 	print("start %d" % Engine.get_process_frames())
 	var saving: Array[int] = []
+	var tick: int = _game.world.tick
 	for i in roundi(_secs * FPS):
 		_t = i / FPS
 		_each.call()
@@ -98,6 +94,7 @@ func _film() -> void:
 			picture.convert(Image.FORMAT_RGB8)
 			picture.save_png("%s/%04d.png" % [_out, i])))
 		await process_frame
+	print("ran %d ticks in %d frames, digging at %d%%" % [_game.world.tick - tick, saving.size(), _game.world.mods.dig_pct])
 	for task in saving:
 		WorkerThreadPool.wait_for_task_completion(task)
 	quit()
@@ -146,6 +143,16 @@ func _place() -> void:
 func _on_rock(tile: Vector2) -> Vector2:
 	var b: Control = _game.board
 	return b.get_global_transform_with_canvas().origin * b.dpr + b.origin + tile * b.tile_px
+
+
+## The fastest a player's drill bot can work: with the Tempered bit, at the
+## game's own 2x, which it drops by itself while sleepers are out. Nothing in
+## the video digs faster than that.
+func _dig_fast() -> void:
+	for up in Content.upgrades:
+		if up.id == "tempered_bit" and _game.world.mods.dig_pct == 100:
+			_game.world.mods.dig_pct += int(up.add.dig_pct)
+	_game.speed = 2
 
 
 ## Leaves the status strip and the tray out of a close-up, which would only
@@ -212,97 +219,6 @@ func _line(words: String, base: float, px: int, color: Color, on: float) -> void
 
 # ---------------------------------------------------------------- the opening
 
-## The rig on its way between rocks, its gun folded away.
-func _space() -> void:
-	var sky := Widgets.Starfield.new()
-	var ship := Node2D.new()
-	# The sky is tipped and drawn wide, so stars stream past on a slant.
-	var tip := 0.42
-	var wide := _size.length() * 1.05
-	var tipped := Node2D.new()
-	tipped.position = _size / 2.0
-	tipped.rotation = tip
-	_out_view.add_child(tipped)
-	sky.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	sky.size = Vector2(wide, wide)
-	sky.position = -sky.size / 2.0
-	tipped.add_child(sky)
-	var rocks := Node2D.new()
-	rocks.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	tipped.add_child(rocks)
-	tipped.add_child(ship)
-	var sound := StoreSound.new()
-	root.add_child(sound)
-	await _frames(2)
-	var pics: Array = []
-	for id: String in ["ice", "hollow", "lava"]:
-		pics.append(Widgets.RockPicture.of(Widgets.RockPicture.SAMPLE, id).texture)
-	var unit := minf(_size.x / 8.6, _size.y / 15.0)
-	var pen := Pen.new()
-	pen.font = FONT
-	var puffs: Array = []
-	var ride := func() -> Vector2:
-		# Climbing gently on a weave, then away over the top.
-		var y := lerpf(_size.y * 0.16, _size.y * 0.02, _ease(0.0, _secs - 0.95, _t))
-		y -= _size.y * 1.1 * pow(clampf((_t - (_secs - 0.95)) / 0.95, 0.0, 1.0), 2.4)
-		return Vector2(sin(_t * 1.9) * unit * 0.45, y)
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 11
-	var streaks: Array = []
-	for i in 70:
-		streaks.append([dice.randf_range(-0.75, 0.75) * _size.x * 1.4, dice.randf() * 1.5 * _size.y, dice.randf_range(0.25, 1.0)])
-	ship.draw.connect(func() -> void:
-		var at: Vector2 = ride.call()
-		# Dust going by, the nearer the longer and the faster.
-		var rush := _t + 1.2 * pow(clampf((_t - (_secs - 0.95)) / 0.95, 0.0, 1.0), 2.0)
-		for bit: Array in streaks:
-			var near: float = bit[2]
-			var fall := fposmod(float(bit[1]) + rush * near * _size.y * 0.95, 1.5 * _size.y) - 0.75 * _size.y
-			var from := Vector2(bit[0], fall)
-			ship.draw_line(from, from - Vector2(0, _size.y * 0.05 * near), Color(0.81, 0.84, 1.0, 0.10 + 0.32 * near), unit * 0.045 * near, true)
-		pen.begin(ship, Vector2.ZERO, 1.0)
-		for puff: Array in puffs:
-			var age := (_t - float(puff[2])) / 0.9
-			if age < 1.0:
-				var spot: Vector2 = puff[0] + Vector2(puff[1], unit * 9.0) * (_t - float(puff[2]))
-				Pen.disc_on(ship, spot, unit * lerpf(0.13, 0.42, age), Color(Color("#ffd23f").lerp(Color("#8d7fb0"), minf(1.0, age * 2.0)), 0.30 * (1.0 - age)))
-		pen.begin(ship, at, unit)
-		S.rig(pen, 0.0, 2.0, {"t": _t, "hull_frac": 1.0, "gun_flash": 0.0, "gun_angle": 0.0, "gun": false,
-			"thrust": 1.25, "lift": 0.0, "alarm": false, "kind": "prospector",
-			"tilt": 0.07 * cos(_t * 1.9), "look": Vector2(0.75 * sin(_t * 2.6 + 0.6), -0.55), "sparkle": true}))
-	rocks.draw.connect(func() -> void:
-		# Rocks drifting by, nearer ones faster.
-		for i in pics.size():
-			var tex: Texture2D = pics[i]
-			var far := [0.5, 0.75, 1.15][i] as float
-			var x := [-0.36, 0.40, -0.30][i] as float
-			var y := [-0.30, -0.62, -1.15][i] as float
-			var spot := Vector2(x * _size.x * 1.25, (y + 0.42 * far * _t) * _size.y)
-			var big := Vector2(tex.get_size()) * unit * 0.021 * far
-			rocks.draw_set_transform(spot, -tip + [0.5, -0.4, 0.2][i] + _t * 0.12, Vector2.ONE)
-			rocks.draw_texture_rect(tex, Rect2(-big / 2.0, big), false, Color(0.62, 0.6, 0.78).lerp(Color.WHITE, far - 0.4))
-		rocks.draw_set_transform(Vector2.ZERO))
-	# A second of trail behind it already.
-	for n in range(-30, 0):
-		for bell: float in [-0.8, 0.8]:
-			_t = n / FPS
-			for m in 3:
-				puffs.append([ride.call() + Vector2(bell + randf_range(-0.12, 0.12), 2.3 + randf() * 0.35) * unit, randf_range(-0.9, 0.9) * unit, _t - m / FPS / 3.0])
-	_t = 0.0
-	var started := [false]
-	_each = func() -> void:
-		if not started[0]:
-			started[0] = true
-			sound.cue("engine")
-		sky.scroll = 200.0 + _t * _size.y * 1.6 + _size.y * pow(clampf((_t - (_secs - 0.95)) / 0.95, 0.0, 1.0), 3.0)
-		var from: Vector2 = ride.call()
-		for bell: float in [-0.8, 0.8]:
-			for n in 3:
-				puffs.append([from + Vector2(bell + randf_range(-0.12, 0.12), 2.3 + randf() * 0.35) * unit, randf_range(-0.9, 0.9) * unit, _t - n / FPS / 3.0])
-		ship.queue_redraw()
-		rocks.queue_redraw()
-
-
 ## Down onto the rock; a caw; and the drill bot goes to work.
 func _play_land() -> void:
 	var w := World.new(6, "iron")
@@ -310,11 +226,10 @@ func _play_land() -> void:
 	_game._home.visible = false
 	_game._begin(false)
 	var b: Control = _game.board
-	b.gun_out = 0.0
 	_game._land()
 	_no_hud()
-	await _frames(3)
-	b.landing = 0.0
+	# The video opens with the rig already on its way down.
+	await _frames(14)
 	var ex := w.entrance % C.W + 0.5
 	var ey := float(w.entrance / C.W)
 	var down := [0.0, 0, ey]
@@ -322,7 +237,6 @@ func _play_land() -> void:
 		if b.landing < 0.0:
 			down[0] += 1.0 / FPS
 		var since: float = down[0]
-		b.gun_out = _ease(1.55, 1.85, since)
 		if since > 0.45 and down[1] == 0:
 			down[1] = 1
 			_game.sound.cue("caw2")
@@ -333,10 +247,7 @@ func _play_land() -> void:
 			for n in range(0, 22):
 				shaft.append(w.entrance + n * C.W)
 			w.apply({"k": "plan", "tiles": shaft})
-			_game.speed = 2
-		if since > 2.4:
-			# Its long dig, run fast.
-			_game.speed = 5
+			_dig_fast()
 		# Close on the rig for its caw, then down after the drill bot.
 		var near := _ease(-0.6, 0.6, since) if since > 0.0 else 0.0
 		down[2] = lerpf(down[2], float(w.drill().tile / C.W) + 1.5, 0.1)
@@ -356,12 +267,13 @@ func _play_iron() -> void:
 
 ## A finger draws a tunnel; the drill bot sets off along it.
 func _play_ice() -> void:
-	var w := _fly("ice", 2, "comb", _at(1500))
+	var w := _fly("ice", 2, "comb", _at(1250))
 	await _frames(8)
 	# From where the drill bot is, so it sets off as the line is done.
 	var ex := w.drill().tile % C.W
 	var ey := w.drill().tile / C.W
-	w.plan.clear()
+	while not w.plan.is_empty():
+		w.apply({"k": "cancel", "tile": w.plan[0]})
 	var way: Array[Vector2] = [Vector2(ex, ey), Vector2(ex, ey + 5), Vector2(ex + 6, ey + 5), Vector2(ex + 6, ey + 9)]
 	var b: Control = _game.board
 	_seat = Vector2(0.5, 0.42)
@@ -384,10 +296,7 @@ func _play_ice() -> void:
 			w.apply({"k": "plan", "tiles": b.stroke.duplicate()})
 			b.stroke = [] as Array[int]
 			b.loupe = null
-		if _t > _secs - 1.0:
-			# The digging, run fast.
-			for n in 3:
-				w.tick_once()
+			_dig_fast()
 		_focus = _on_rock(Vector2(ex, ey))
 		_zoom = 1.0
 

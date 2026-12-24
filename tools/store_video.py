@@ -11,7 +11,7 @@ are kept in --work (a folder beside the video by default; delete it after).
 
 The rocks' music all runs at 100 beats to the minute, so the shots change on
 its bars. It is one arrangement throughout, built from the game's own layers:
-the home piece in space, Iron's bass and tune as the rig touches down, drums
+the home piece on the way down, Iron's bass and tune at the touchdown, drums
 as the fighting starts, brass for the bosses, and home again at the end.
 """
 import os, re, shutil, subprocess, sys
@@ -21,17 +21,16 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FPS, SR = 30, 48000
 BAR = 2.4
-LAND = 3.0            # when the landing shot starts; it touches down a bar later
-DOWN = LAND + BAR
+DOWN = BAR - 14 / FPS  # the rig touches down; the video opens on it falling
 FADE = 0.25           # each shot melts into the next
-END = 29.7            # Apple allows 15 to 30 seconds
-CUTS = [("flight", 0.0), ("land", LAND)] + [
+END = round(DOWN + BAR * 9 + 2.7, 1)  # Apple allows 15 to 30 seconds
+CUTS = [("land", 0.0)] + [
     (name, DOWN + BAR * (2 + i) - 0.1) for i, name in enumerate(["iron", "ice", "hollow", "lava", "tide", "hive", "liftoff", "home"])]
 # How loud each shot's own sounds sit under the music, over its seconds.
 LEVELS = {
-    "flight": [(0, 0.3)], "tide": [(0, 0.55)], "liftoff": [(0, 0.55)], "lava": [(0, 0.75)],
+    "tide": [(0, 0.55)], "liftoff": [(0, 0.55)], "lava": [(0, 0.75)],
     # The touchdown, then the caw brought up close, then the drill.
-    "land": [(0, 0.8), (2.72, 0.8), (2.8, 3.2), (3.6, 3.2), (3.8, 1.2)],
+    "land": [(0, 0.8), (DOWN + 0.32, 0.8), (DOWN + 0.4, 3.2), (DOWN + 1.2, 3.2), (DOWN + 1.4, 1.2)],
     "home": [(0, 2.4)],
 }
 KINDS = {"phone": ((886, 1920), "55,0,30,0"), "pad": ((1200, 1600), "8,0,7,0")}
@@ -91,8 +90,9 @@ def music(n):
     out = np.zeros((n, 2))
     for name, points in levels.items():
         out += song("iron_" + name)[skip:skip + n] * curve(points, n)
+    # Home's first chord swells slowly, so it is picked up once it is there.
     home = song("home")
-    out += home[:n] * curve([(0, 0.0), (0.5, 1.15), (DOWN - 1.4, 1.15), (DOWN + 0.4, 0)], n)
+    out += home[3 * SR:][:n] * curve([(0, 0.0), (0.35, 1.15), (DOWN - 0.7, 1.15), (DOWN + 0.6, 0)], n)
     at = int((bars(9) - 0.3) * SR)
     out[at:] += home[:n - at] * curve([(0, 0), (1.0, 0.9)], n - at)
     return out

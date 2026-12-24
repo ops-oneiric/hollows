@@ -246,13 +246,16 @@ taglines are at the top of `tools/store_frame.gd`.
 ## App preview
 
 One video for the 6.9" iPhone (886 × 1920) and one for the 13" iPad
-(1200 × 1600), 29.7 seconds each. They are too big to keep here;
+(1200 × 1600), 26.2 seconds each. They are too big to keep here;
 `python3 tools/store_video.py phone <file.mp4>` (or `pad`) makes them.
 
-The rig flies in, lands, caws and sends the drill bot down; then Iron, Ice,
+The rig lands, caws and sends the drill bot down; then Iron, Ice,
 Hollow, Lava, Tide, Hive, a lift-off, and the home screen. Each rock has a
 line of text, because the App Store plays previews without sound. Shots of the
 four paid rocks say they come with the full game, and the last one says what
 is free and what is a one-time purchase, as Apple asks.
 
-Suggested poster frame: 6 seconds in, the rig on its rock with its beak open.
+Everything shown is the game itself, and nothing digs faster than a player's
+drill can: the Tempered bit, at 2×.
+
+Suggested poster frame: 2.5 seconds in, the rig on its rock with its beak open.

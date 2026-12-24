@@ -579,9 +579,6 @@ func _halo_corner(p: Pen, x: float, y: float, r: float, a0: float, color: Color)
 ## Turns a simulation event into particles, rings and labels.
 ## The rig calling out: when it started (board time), how long, and how many
 ## times its beak opens.
-## How far the rig's gun is folded out, 0 to 1. The App Store video folds it
-## away until the rig has landed.
-var gun_out := 1.0
 var _call_at := -100.0
 var _call_len := 1.0
 var _call_beats := 1
@@ -1180,7 +1177,6 @@ func _paint_actors(p: Pen, with_labels: bool) -> void:
 		"hull_frac": float(w.hull) / w.hull_max,
 		"gun_flash": 1.0 if w.tick - w.gun_fired < 4 else 0.0,
 		"gun_angle": gun_angle,
-		"gun_out": gun_out,
 		"thrust": thrust,
 		"lift": _drop() if landing >= 0.0 else (rise() if flight_kind == "rig" else 0.0),
 		"squat": 0.7 * sin(PI * sqrt(clampf(_settled / GIVE, 0.0, 1.0))),
