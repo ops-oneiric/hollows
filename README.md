@@ -39,6 +39,7 @@ godot --headless --path . --import
 | `python3 tools/list_text.py` | Lists every word the player sees, with the file and line or data entry it comes from, in `docs/text.md`, and plainly by screen in `docs/text.txt`, for editing; `--changes FILE` says what an edited copy of that changes |
 | `godot --path . --resolution 786x1704 --script res://tools/shots.gd -- --fresh --safe-area 62,0,34,0 shots` | Plays a scripted run and saves screenshots to `shots/`, here with an iPhone 16 Pro's Dynamic Island and home indicator faked |
 | `xvfb-run -a -s "-screen 0 2100x2900x24" godot --path . --fixed-fps 30 --rendering-driver opengl3 --resolution 1320x2868 --script res://tools/store_shots.gd -- --fresh --safe-area 55,0,30,0 phone docs/site/screenshots/iphone` | Makes the ten App Store pictures, each a real moment framed under its tagline; how to make the iPad's is at the top of the script |
+| `python3 tools/store_video.py phone build/DrillBot-iPhone.mp4` | Films and scores the App Store video, 30 seconds of the real game; `pad` makes the iPad's. Needs ffmpeg and numpy |
 
 `--fresh` makes the game ignore and leave alone the save file on that machine, and record no runs.
 

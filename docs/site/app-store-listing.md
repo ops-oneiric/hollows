@@ -243,8 +243,16 @@ the foot: Apple asks that screenshots make clear what needs a purchase.
 `tools/store_shots.gd` makes them again after a change to the game; the
 taglines are at the top of `tools/store_frame.gd`.
 
-## App preview (optional)
+## App preview
 
-15 to 30 seconds, portrait: drawing a tunnel, a nest waking, the brood
-reaching the devices, lift-off and the results. Use the game's own sound: the
-drums arrive with the brood.
+One video for the 6.9" iPhone (886 × 1920) and one for the 13" iPad
+(1200 × 1600), 29.7 seconds each. They are too big to keep here;
+`python3 tools/store_video.py phone <file.mp4>` (or `pad`) makes them.
+
+The rig flies in, lands, caws and sends the drill bot down; then Iron, Ice,
+Hollow, Lava, Tide, Hive, a lift-off, and the home screen. Each rock has a
+line of text, because the App Store plays previews without sound. Shots of the
+four paid rocks say they come with the full game, and the last one says what
+is free and what is a one-time purchase, as Apple asks.
+
+Suggested poster frame: 6 seconds in, the rig on its rock with its beak open.
