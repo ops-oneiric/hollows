@@ -2335,7 +2335,7 @@ func _show_help() -> void:
 		]],
 		["Leaving", [
 			"[color=#ffd23f]Hold Lift off[/color]. The rig needs %d seconds to launch and must survive them." % lift_secs,
-			"If the hull breaks, the escape pod keeps a quarter of the hold. If the window closes, an emergency launch keeps the same.",
+			"If the hull breaks, the escape pod keeps a quarter of the hold. If the window closes, an emergency launch keeps the same. At hazard 5 both keep only a tenth.",
 		]],
 		["Buttons", [
 			"[color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.",

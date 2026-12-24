@@ -2503,6 +2503,31 @@ func test_the_daily_day_is_utc() -> void:
 	eq(Progress.today(), Time.get_datetime_string_from_unix_time(int(Time.get_unix_time_from_system())).left(10), "today is the UTC date")
 
 
+func test_the_card_filter_never_runs_away() -> void:
+	# Above half the output's sample rate, Godot's filter goes to infinity and
+	# silences everything. A phone's rate can drop for a headset or a call.
+	for rate: float in [8000.0, 16000.0, 22050.0, 24000.0, 32000.0, 44100.0, 48000.0]:
+		var safe := true
+		for i in 21:
+			safe = safe and Music.cutoff(i / 20.0, rate) < rate * 0.5
+		ok(safe, "the filter stays under half of %d Hz, all the way behind a card" % rate)
+	ok(absf(Music.cutoff(1.0, 44100.0) - Music.WALL_HZ) < 1.0, "and still muffles as far as it should")
+	var m := Music.new()
+	Music.set_up_buses()
+	var bus := AudioServer.get_bus_index("Music")
+	var before := AudioServer.get_bus_effect_count(bus)
+	m._set_wall(0.5)
+	var first := AudioServer.get_bus_effect(bus, 0)
+	m._set_wall(1.0)
+	ok(AudioServer.get_bus_effect_count(bus) == before + 1 and AudioServer.get_bus_effect(bus, 0) == first, "one filter goes on behind a card")
+	m._set_wall(0.0)
+	eq(AudioServer.get_bus_effect_count(bus), before, "and comes off when it closes")
+	m._set_wall(0.5)
+	ok(AudioServer.get_bus_effect(bus, 0) != first, "each card gets a new one")
+	m._set_wall(0.0)
+	m.free()
+
+
 func test_music_follows_the_dig() -> void:
 	var w := World.new(5, "iron")
 	eq(Music.mix_for(w), {"base": 1.0, "groove": 0.0, "danger": 0.0, "boss": 0.0, "color": 1.0}, "a quiet rock has the bed and the tune")

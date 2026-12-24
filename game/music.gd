@@ -38,6 +38,11 @@ const FAR_GAP := Vector2(7.0, 17.0)
 ## moment to go behind.
 const WALL_HZ := 1700.0
 const OPEN_HZ := 20000.0
+## The highest the filter may be set, as a share of the output's sample rate.
+## Set above half of it, Godot's filter runs away to infinity at once and its
+## bus, then the whole output, goes silent. Phones do drop their rate, for a
+## headset or a call, to well under what OPEN_HZ needs.
+const TOP_SHARE := 0.45
 const WALL_DB := -3.75
 const WALL_SECS := 0.7
 ## Quieter than this is silence.
@@ -74,6 +79,7 @@ var _wall := 0.0
 var _section := -1
 var _tune := true
 var _far_in := 10.0
+## The filters on the Music and Ambience buses, there only behind a card.
 var _filters: Array[AudioEffectLowPassFilter] = []
 
 
@@ -87,12 +93,6 @@ static func set_up_buses() -> void:
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, name)
 		AudioServer.set_bus_send(i, "Master")
-		if name != "Effects":
-			var filter := AudioEffectLowPassFilter.new()
-			filter.cutoff_hz = OPEN_HZ
-			filter.resonance = 0.3
-			AudioServer.add_bus_effect(i, filter)
-			AudioServer.set_bus_effect_enabled(i, 0, false)
 	var limit := AudioEffectHardLimiter.new()
 	limit.ceiling_db = -0.5
 	AudioServer.add_bus_effect(0, limit)
@@ -100,8 +100,7 @@ static func set_up_buses() -> void:
 
 func _ready() -> void:
 	set_up_buses()
-	for name: String in ["Music", "Ambience"]:
-		_filters.append(AudioServer.get_bus_effect(AudioServer.get_bus_index(name), 0))
+	_log("sound output at %d Hz" % AudioServer.get_mix_rate())
 	for p: AudioStreamPlayer in [_home, _dig]:
 		p.bus = "Music"
 		add_child(p)
@@ -301,13 +300,57 @@ func _set_wall(to: float) -> void:
 	if to == _wall:
 		return
 	_wall = to
+	if to <= 0.0:
+		_take_filters()
+	elif _filters.is_empty():
+		_put_filters()
 	# Eased at both ends, so it neither snaps shut nor springs open.
 	to = to * to * (3.0 - 2.0 * to)
 	for i in 2:
 		var bus := AudioServer.get_bus_index(["Music", "Ambience"][i])
-		_filters[i].cutoff_hz = OPEN_HZ * pow(WALL_HZ / OPEN_HZ, to)
-		AudioServer.set_bus_effect_enabled(bus, 0, to > 0.0)
+		if not _filters.is_empty():
+			_filters[i].cutoff_hz = cutoff(to, AudioServer.get_mix_rate())
 		AudioServer.set_bus_volume_db(bus, WALL_DB * to)
+
+
+## Where the filter sits `to` of the way behind a card, 0 to 1, for an output
+## running at `rate` samples a second.
+static func cutoff(to: float, rate: float) -> float:
+	return minf(OPEN_HZ * pow(WALL_HZ / OPEN_HZ, to), rate * TOP_SHARE)
+
+
+## New filters each time, so whatever went wrong in one ends with its card.
+func _put_filters() -> void:
+	for name: String in ["Music", "Ambience"]:
+		var filter := AudioEffectLowPassFilter.new()
+		filter.cutoff_hz = cutoff(0.0, AudioServer.get_mix_rate())
+		filter.resonance = 0.3
+		AudioServer.add_bus_effect(AudioServer.get_bus_index(name), filter, 0)
+		_filters.append(filter)
+	_log("behind a card at %d Hz" % AudioServer.get_mix_rate())
+
+
+func _take_filters() -> void:
+	for i in _filters.size():
+		var bus := AudioServer.get_bus_index(["Music", "Ambience"][i])
+		for at in AudioServer.get_bus_effect_count(bus):
+			if AudioServer.get_bus_effect(bus, at) == _filters[i]:
+				AudioServer.remove_bus_effect(bus, at)
+				break
+	_filters.clear()
+
+
+## Notes the output's sample rate, on a debug build on a phone, in the game's
+## Documents folder (sound_log.txt), to read off a test phone.
+func _log(text: String) -> void:
+	if not OS.is_debug_build() or OS.get_name() != "iOS":
+		return
+	var f := FileAccess.open("user://sound_log.txt", FileAccess.READ_WRITE)
+	if f == null:
+		f = FileAccess.open("user://sound_log.txt", FileAccess.WRITE)
+	if f != null:
+		f.seek_end()
+		f.store_line("%s  %s" % [Time.get_datetime_string_from_system(true), text])
 
 
 func _exit_tree() -> void:

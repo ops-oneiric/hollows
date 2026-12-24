@@ -485,7 +485,7 @@ help.26 = Clear a nest's wave to pick an upgrade. Amber from cleared nests rerol
 help.27 = [color=#d59cff]Relics[/color] are rare and change a rule; at most one turns up in a hand. With [color=#ffd23f]Backfill[/color], long-press a tunnel and the drill fills it with rubble; tap the mark to call it off.
 help.28 = Leaving
 help.29 = [color=#ffd23f]Hold Lift off[/color]. The rig needs %d seconds to launch and must survive them.
-help.30 = If the hull breaks, the escape pod keeps a quarter of the hold. If the window closes, an emergency launch keeps the same.
+help.30 = If the hull breaks, the escape pod keeps a quarter of the hold. If the window closes, an emergency launch keeps the same. At hazard 5 both keep only a tenth.
 help.31 = Buttons
 help.32 = [color=#ffd23f]Recall[/color] calls the bots home. [color=#ffd23f]2×[/color] speeds up quiet stretches. [color=#ffd23f]Plan[/color] stops time so you can draw and build.
 help.33 = Between drops
