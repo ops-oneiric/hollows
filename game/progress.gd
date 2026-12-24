@@ -67,12 +67,9 @@ static func fresh() -> Dictionary:
 
 
 ## Lava, Tide and Hive rocks cost ore before the full game came with them.
-## Saves from then get back what they paid: the ones the player had, not the
-## ones a test unlock lent.
+## Saves from then get back what they paid.
 static func _refund_rocks(m: Dictionary, raw: Dictionary) -> void:
 	var had: Variant = raw.get("asteroids")
-	if raw.get("test_backup") is Dictionary:
-		had = raw.test_backup.get("asteroids")
 	if had is Array:
 		for id: String in data().rocksOnceCost:
 			if had.has(id):
@@ -88,6 +85,10 @@ static func read(raw: Variant) -> Dictionary:
 	var m := fresh()
 	if not raw is Dictionary:
 		return m
+	# Test builds before 1.0 could open everything, and kept what the player
+	# really had beside it: that is what counts.
+	if raw.get("test_backup") is Dictionary:
+		raw = raw.merged(raw.test_backup, true)
 	for k: String in ["bank", "runs", "best"]:
 		m[k] = maxi(0, int(raw.get(k, 0)))
 	# Saves from before ore could be spent: everything banked is still there.
@@ -139,13 +140,6 @@ static func read(raw: Variant) -> Dictionary:
 	if m.full:
 		own_full_game(m)  # Saves from before the full game came with every rock.
 	_settle(m)
-	if bool(raw.get("test_closed", false)):
-		m.test_closed = true
-	if raw.get("test_backup") is Dictionary and not raw.test_backup.has("test_backup"):
-		var b := read(raw.test_backup)
-		m.test_backup = {}
-		for k: String in TEST_KEYS:
-			m.test_backup[k] = b[k]
 	var d: Variant = raw.get("daily")
 	if d is Dictionary and _is_day(String(d.get("day", ""))):
 		m.daily.day = String(d.day)
@@ -482,28 +476,12 @@ static func full_game_rocks() -> Array:
 ## that are new to the player.
 static func own_full_game(m: Dictionary) -> Array[String]:
 	m.full = true
-	if test_unlocked(m):
-		own_full_game(m.test_backup)
 	var given: Array[String] = []
 	for id in full_game_rocks():
 		if not m.asteroids.has(id):
 			m.asteroids.append(id)
 			given.append(id)
 	return given
-
-
-## Debug builds only: takes the full game back, with the rocks it gave. What
-## was bought with ore stays the player's, shut until the full game is owned
-## again.
-static func disown_full_game(m: Dictionary) -> void:
-	m.full = false
-	for id in full_game_rocks():
-		m.asteroids.erase(id)
-	if test_unlocked(m):
-		m.test_backup.full = false
-		for id in full_game_rocks():
-			m.test_backup.asteroids.erase(id)
-	_settle(m)
 
 
 ## Whether a rock can be flown: opened, and, for one that is part of the full
@@ -627,54 +605,6 @@ static func owns_paint(m: Dictionary, id: String) -> bool:
 
 
 # ------------------------------------------------------------- test unlock
-
-## What the test unlock opens, and puts back when it is turned off.
-const TEST_KEYS: Array[String] = ["devices", "asteroids", "rigs", "feats", "hazard", "upgrades", "full", "mastery", "paints"]
-
-
-static func test_unlocked(m: Dictionary) -> bool:
-	return m.get("test_backup") is Dictionary
-
-
-## Debug builds only: opens every device, rock, rig, paint, hazard level and
-## upgrade, and the full game, without spending ore. What the player had is kept in
-## `test_backup` for test_lock(). Ore, the workshop, runs and the daily are
-## left alone.
-static func test_unlock(m: Dictionary) -> void:
-	if test_unlocked(m):
-		return
-	var backup := {}
-	for k: String in TEST_KEYS:
-		backup[k] = m[k].duplicate() if m[k] is Array or m[k] is Dictionary else m[k]
-	m.test_backup = backup
-	Content.ensure()
-	for id: String in data().devices:
-		if not m.devices.has(id):
-			m.devices.append(id)
-	for a in Content.asteroids:
-		if not m.asteroids.has(a.id):
-			m.asteroids.append(a.id)
-	for r in Content.rigs:
-		for k: String in ["rigs", "feats"]:
-			if not m[k].has(r.id):
-				m[k].append(r.id)
-	for p: Dictionary in paints():
-		if not m.paints.has(p.id):
-			m.paints.append(p.id)
-	m.upgrades.append_array(locked_upgrades(m))
-	m.hazard = Content.hazards.size()
-	m.full = true
-
-
-## Puts back what the player had before test_unlock().
-static func test_lock(m: Dictionary) -> void:
-	if not test_unlocked(m):
-		return
-	var b: Dictionary = m.test_backup
-	for k: String in TEST_KEYS:
-		m[k] = b[k]
-	m.erase("test_backup")
-	_settle(m)
 
 
 ## Whether the player owns the full game: hazards 3 to 5, the Hollow, Lava,

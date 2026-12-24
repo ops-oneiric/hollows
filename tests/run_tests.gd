@@ -1535,8 +1535,6 @@ func test_every_rock_comes_with_the_full_game() -> void:
 		ok(not key.begins_with("asteroid/"), "%s: no rock is sold for ore" % key)
 	var old := Progress.read({"full": true, "asteroids": ["iron", "ice"], "mastery": {}})
 	ok(old.asteroids.has("hollow") and old.asteroids.has("hive"), "a save that owned the full game before it came with them gets them")
-	Progress.disown_full_game(old)
-	ok(not Progress.full_game(old) and not old.asteroids.has("hollow"), "the test switch takes both back")
 
 
 func test_ore_paid_for_rocks_comes_back_once() -> void:
@@ -1545,7 +1543,7 @@ func test_ore_paid_for_rocks_comes_back_once() -> void:
 	eq(int(m.ore), 40 + 1100 + 1400, "Lava and Hive are paid back")
 	m = Progress.read(JSON.parse_string(JSON.stringify(m)))
 	eq(int(m.ore), 40 + 1100 + 1400, "and not again after a save")
-	# A test unlock lends every rock: only what was bought before it counts.
+	# Test builds could lend every rock: only what was bought before it counts.
 	var lent := {"ore": 40, "asteroids": ["iron", "ice", "hollow", "lava", "tide", "hive"], "test_backup": {"asteroids": ["iron", "ice", "tide"]}}
 	eq(int(Progress.read(lent).ore), 40 + 1200, "rocks lent by the test unlock are not paid back")
 	eq(int(Progress.read({"ore": 40, "asteroids": ["iron", "ice"]}).ore), 40, "nothing bought, nothing back")
@@ -1635,7 +1633,7 @@ func test_the_full_game_shuts_and_opens_again() -> void:
 	var m := Progress.read({"full": true, "ore": 50, "asteroids": ["iron", "ice", "lava"], "rigs": ["prospector", "mole"],
 		"feats": ["mole"], "rig": "mole", "hazard": 5, "level": 4, "mastery": {}})
 	ok(Progress.can_fly_rock(m, "lava") and Progress.can_fly_rock(m, "hollow") and Progress.can_fly_rig(m, "mole"), "owned, all of it flies")
-	Progress.disown_full_game(m)
+	_disown(m)
 	ok(not Progress.can_fly_rock(m, "lava") and not Progress.can_fly_rock(m, "hollow"), "shut, its rocks do not")
 	ok(Progress.can_fly_rock(m, "iron") and Progress.can_fly_rock(m, "ice"), "Iron and Ice are free")
 	ok(not Progress.can_fly_rig(m, "mole") and Progress.rig_lock(m, "mole") == "Full game", "nor do its rigs")
@@ -1644,15 +1642,6 @@ func test_the_full_game_shuts_and_opens_again() -> void:
 	Progress.own_full_game(m)
 	ok(Progress.can_fly_rock(m, "lava") and Progress.can_fly_rock(m, "hollow") and Progress.can_fly_rig(m, "mole") and int(m.ore) == 50,
 		"owned again, everything is back")
-	# Both test switches, in either order.
-	Progress.test_unlock(m)
-	Progress.disown_full_game(m)
-	Progress.test_lock(m)
-	ok(not Progress.full_game(m), "the full game locked while everything is open stays locked")
-	Progress.test_unlock(m)
-	Progress.own_full_game(m)
-	Progress.test_lock(m)
-	ok(Progress.full_game(m) and Progress.can_fly_rock(m, "hollow"), "and one bought meanwhile stays owned")
 
 
 func test_a_purchase_always_arrives() -> void:
@@ -1819,27 +1808,20 @@ func test_a_hive_core_wakes_in_stages_and_brings_its_boss_last() -> void:
 	ok(c2.state == World.STIRRING or c2.state == World.AWAKE, "the next stage is already stirring")
 
 
-func test_the_test_unlock_opens_everything_and_puts_it_back() -> void:
-	var m := Progress.fresh()
-	m.ore = 123
-	m.runs = 4
-	Progress.test_unlock(m)
-	ok(Progress.test_unlocked(m) and Progress.full_game(m), "the test unlock owns the full game")
-	ok(m.asteroids.size() == Content.asteroids.size() and m.rigs.size() == Content.rigs.size(), "every rock and rig is open")
-	ok(m.devices.size() == 3 + Progress.data().devices.size() and Progress.locked_upgrades(m).is_empty(), "every device and upgrade is open")
-	ok(int(m.hazard) == Content.hazards.size() and int(m.ore) == 123, "every hazard level is open and no ore was spent")
-	ok(m.paints.size() == Progress.paints().size(), "every paint is open")
-	Progress.bank_run(m, 0, "lifted", 5, true, {"rock": "iron"})
-	m.paint = "magma"
-	m.rig = "ghost"
-	m.level = 5
-	var back := Progress.read(JSON.parse_string(JSON.stringify(m)))
-	ok(Progress.test_unlocked(back) and back.rigs.size() == Content.rigs.size(), "the test unlock survives a save")
-	Progress.test_lock(back)
-	ok(not Progress.test_unlocked(back) and not Progress.full_game(back), "locking again takes the full game back")
-	ok(back.asteroids == ["iron"] and back.rigs == ["prospector"] and back.devices.size() == 3, "and leaves what the player had")
-	ok(back.rig == "prospector" and int(back.level) == 1 and int(back.ore) == 123 and int(back.runs) == 5, "picks fall back; ore and runs stay")
-	ok(back.paints.is_empty() and back.paint == "" and back.mastery.is_empty(), "the paint goes back, and squares filled meanwhile do not count")
+func test_a_save_opened_for_testing_goes_back_to_what_was_earned() -> void:
+	var before := {"devices": ["turret", "barrier", "lure"], "asteroids": ["iron", "ice"], "rigs": ["prospector"], "feats": [], "hazard": 2,
+		"upgrades": Progress.fresh().upgrades, "full": false, "mastery": {"iron": 1}, "paints": []}
+	var lent := {"ore": 123, "bank": 400, "runs": 5, "level": 5, "rig": "ghost", "paint": "magma", "full": true, "hazard": 5,
+		"asteroids": ["iron", "ice", "hollow", "lava", "tide", "hive"], "rigs": ["prospector", "mole", "bastion", "ghost"], "feats": ["mole"],
+		"mastery": {"iron": 5}, "paints": ["magma"], "test_closed": true, "test_backup": before}
+	var m := Progress.read(JSON.parse_string(JSON.stringify(lent)))
+	ok(not Progress.full_game(m) and m.asteroids == ["iron", "ice"] and m.rigs == ["prospector"], "the rocks, rigs and full game lent go back")
+	eq([int(m.hazard), int(m.level), m.rig, m.paint, m.paints.size(), Progress.mastery(m, "iron")], [2, 2, "prospector", "", 0, 1], "with the rest of it")
+	eq([int(m.ore), int(m.bank), int(m.runs)], [123, 400, 5], "ore and runs stay")
+	ok(not m.has("test_backup") and not m.has("test_closed"), "and nothing of the test features is kept")
+	before.full = true
+	m = Progress.read(JSON.parse_string(JSON.stringify(lent)))
+	ok(Progress.full_game(m) and Progress.can_fly_rock(m, "hive"), "a full game really bought stays bought")
 
 
 func test_every_rock_is_on_every_list() -> void:
@@ -2746,3 +2728,11 @@ func test_every_notice_ships_with_the_game() -> void:
 		var before := String(texts[id])
 		var strip := RegEx.create_from_string("[\\s\\-=*_]+")
 		eq(strip.sub(Credits.reflow(before), "", true), strip.sub(before, "", true), "%s: fitted to the card without losing a word" % id)
+
+
+## Shuts the full game again, with the rocks it gave.
+func _disown(m: Dictionary) -> void:
+	m.full = false
+	for id in Progress.full_game_rocks():
+		m.asteroids.erase(id)
+	Progress._settle(m)

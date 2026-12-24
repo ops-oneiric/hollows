@@ -10,8 +10,8 @@
 # are built here from a pinned commit, for iPhone only. The source and build
 # products stay in build/vendor/; the frameworks, and the SwiftGodot runtime
 # they share, land in addons/GodotApplePlugins*/. None of it is kept in git.
-# Without them the game runs with its stand-in store (debug builds) or sells
-# nothing (release builds), and shows nothing about Game Center.
+# Without them the game runs with its stand-in store (run from the project) or
+# sells nothing (exported), and shows nothing about Game Center.
 #
 # -skipMacroValidation lets xcodebuild run the package's own Swift macro
 # (SwiftGodot's) without the trust prompt Xcode would show in its window.

@@ -3,10 +3,10 @@ extends Node
 ##
 ## On iPhone this talks to StoreKit 2 through the GodotApplePlugins StoreKit
 ## extension (built into addons/ on a Mac by tools/build_apple.sh; not
-## kept in the repository). Where that extension is missing (Linux, the tests,
-## the editor) the store is "simulated": a purchase succeeds at once, so every
-## screen can still be walked through. A release build without StoreKit sells
-## nothing.
+## kept in the repository). Run from the project without it (the editor, the
+## tests) the store is "simulated": a purchase succeeds at once, so every
+## screen can still be walked through. An exported app without StoreKit,
+## debug or release, sells nothing.
 
 ## The full-game unlock, as set up in App Store Connect.
 const UNLOCK_ID := "com.helix.drillbot.unlock"
@@ -59,7 +59,7 @@ func _ready() -> void:
 		_kit.call("start")
 		check()
 		refresh()
-	elif not OS.has_feature("template_release"):
+	elif OS.has_feature("editor"):
 		mode = "simulated"
 		for_sale = true
 	_log("store mode: %s" % mode)

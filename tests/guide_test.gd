@@ -129,7 +129,7 @@ func _until_a_lift_off() -> void:
 	ok(_game._overlay_kind == "drop", "with a second rock open the player picks")
 	_game.new_run(5, "hollow")
 	ok(_game.voice.step < 0, "and other rocks are not guided")
-	Progress.disown_full_game(_game.meta)
+	_disown(_game.meta)
 	_game._show_drop()
 	await _end("lifted")
 	ok(not Progress.learning(_game.meta) and _game.meta.asteroids.has("ice"), "lifting off ends them and opens Ice")

@@ -54,7 +54,6 @@ SCRIPTS = [
 # Words a player reads that look like internal ones: (script, function) to texts.
 ALSO = {
     ("game/game.gd", "_show_home"): ["drop", "drops"],
-    ("game/game.gd", "_show_settings"): ["lock", "own"],
     ("game/game.gd", "_show_results"): ["{ore} banked"],
     ("game/game.gd", "_same_button"): ["%s again"],
     ("game/game.gd", "_and_list"): ["%s and %s"],

@@ -994,10 +994,8 @@ func _finish() -> void:
 	_saved_run = null
 	if not _fresh:
 		var path := RunLog.save(RunLog.finished(w))
-		# What the test unlock opens was not earned, so it does not count.
-		if not Progress.test_unlocked(meta):
-			center.add_run(path, _daily)
-			center.add_streak(int(meta.daily.best_streak))
+		center.add_run(path, _daily)
+		center.add_streak(int(meta.daily.best_streak))
 	_save()
 	center.check()
 	# Off the rock: the rig itself, or after an ejection the escape pod.
@@ -2206,8 +2204,7 @@ func _round_button(icon: String, tip: String) -> Button:
 	return b
 
 
-## Settings: the switches, purchases, test switches in debug builds, and a
-## fresh start.
+## Settings: the switches, purchases, a fresh start and the credits.
 func _show_settings() -> void:
 	_open_overlay("settings")
 	_card.add_child(_centered("Settings", 26, YELLOW))
@@ -2237,41 +2234,6 @@ func _show_settings() -> void:
 		store.restore()
 		_show_unlock(_show_settings))
 	buys.add_child(restore)
-	# Debug builds only: flip ownership to try both sides of the paywall, and
-	# open everything to play it without spending ore.
-	if OS.is_debug_build():
-		_card.add_child(_label("Testing (not in the App Store build)", 13, DIM))
-		var all_open := Progress.test_unlocked(meta)
-		var every := _option("Test: %s" % ("lock again" if all_open else "unlock everything"), all_open)
-		every.set_meta("test_all", true)
-		every.pressed.connect(func() -> void:
-			if _dragged:
-				return
-			sound.cue("beep")
-			if Progress.test_unlocked(meta):
-				Progress.test_lock(meta)
-			else:
-				Progress.test_unlock(meta)
-			_save()
-			_redraw_settings())
-		_card.add_child(every)
-		var flip := _option("Test: %s the full game" % ("lock" if Progress.full_game(meta) else "own"), false)
-		flip.set_meta("test_full", true)
-		flip.pressed.connect(func() -> void:
-			if _dragged:
-				return
-			sound.cue("beep")
-			# Locked stays locked, though the App Store account owns it, until
-			# this switch, Buy or Restore opens it again.
-			if Progress.full_game(meta):
-				Progress.disown_full_game(meta)
-				meta.test_closed = true
-			else:
-				Progress.own_full_game(meta)
-				meta.erase("test_closed")
-			_save()
-			_redraw_settings())
-		_card.add_child(flip)
 	_card.add_child(_label("Progress", 13, DIM))
 	var reset := _big_button("Reset progress", true)
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
@@ -2421,13 +2383,10 @@ func reset_progress() -> void:
 	if _saved_run != null and not _fresh:
 		RunLog.save(RunLog.abandoned(_saved_run))
 	# The full game was paid for, so it outlives a fresh start.
-	var owned := Progress.full_game(meta.test_backup if Progress.test_unlocked(meta) else meta)
-	var closed: bool = meta.get("test_closed", false)
+	var owned := Progress.full_game(meta)
 	meta = Progress.fresh()
 	if owned:
 		Progress.own_full_game(meta)
-	if closed:
-		meta.test_closed = true
 	_saved_run = null
 	_save_rejected = false
 	_save()
@@ -3229,16 +3188,8 @@ func _refresh_store_card() -> void:
 		_show_unlock(_unlock_back)
 
 
-func _on_unlocked(asked: bool) -> void:
-	if OS.is_debug_build() and meta.get("test_closed", false):
-		if not asked:
-			return
-		meta.erase("test_closed")
+func _on_unlocked(_asked: bool) -> void:
 	if Progress.full_game(meta):
-		# With everything open for testing, what is put back later owns it too.
-		if Progress.test_unlocked(meta) and not Progress.full_game(meta.test_backup):
-			Progress.own_full_game(meta)
-			_save()
 		return
 	Progress.own_full_game(meta)
 	_save()

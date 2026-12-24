@@ -343,9 +343,9 @@ func _run() -> void:
 	ok(_game._overlay_kind == "settings", "the gear opens settings")
 	var restore := _find(_game._card, "Restore purchases")
 	ok(restore != null and not restore.disabled, "settings offers Restore purchases")
-	ok(_find(_game._card, "Full game  ·  %s" % _game.store.price) != null and _find_meta(_game._card, "test_full", true) != null \
-		and _find_meta(_game._card, "test_all", true) != null,
-		"and, before the purchase, the full game, a test switch for it and a test unlock of everything")
+	ok(_find(_game._card, "Full game  ·  %s" % _game.store.price) != null,
+		"and, before the purchase, the full game")
+	ok(not _game._card.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text.to_lower().contains("test")), "and nothing for testing")
 	var sound_on: bool = _game.settings.sound
 	await _press(_find_meta(_game._card, "setting", "sound"))
 	var flipped := _find_meta(_game._card, "setting", "sound")
@@ -999,26 +999,22 @@ func _run() -> void:
 	ok(_game._overlay_kind == "unlock" and int(_game.meta.level) == level_was, "the hazard 3 chip opens the unlock card and keeps the level")
 	await _press(_find(_game._card, "Back"))
 	ok(_game._overlay_kind == "drop", "Back returns to the drop")
-	# The test lock holds against what the App Store account owns, and the
-	# rocks and rigs bought with ore are shut with it.
+	# Without the full game, its rocks and rigs are shut even if a save has them.
 	var rocks_were: Array = _game.meta.asteroids.duplicate()
 	var rigs_were: Array = _game.meta.rigs.duplicate()
 	_game.meta.asteroids = ["iron", "ice", "lava"]
 	_game.meta.rigs = ["prospector", "mole"]
-	_game.meta.test_closed = true
-	_game.store.unlocked.emit(false)
-	ok(not Progress.full_game(_game.meta), "locked for testing, the App Store does not open the game by itself")
 	_game._show_drop()
 	await _frames(3)
 	ok(_kinds(_game._dropping) == ["iron", "ice"] and _find_meta(_game._card, "rig", "mole") == null, "locked, only the free rocks and rig are offered")
 	var seed_was := int(_game._dropping[0].seed)
 	await _press(_find(_game._card, "More rocks in the full game"))
 	await _press(_find_meta(_game._card, "buy_full", true))
-	ok(Progress.full_game(_game.meta) and not _game.meta.has("test_closed"), "buying it opens the game")
+	ok(Progress.full_game(_game.meta), "buying it opens the game")
 	await _press(_find(_game._card, "Back"))
 	ok(_kinds(_game._dropping) == _game.DROP_TYPES and int(_game._dropping[0].seed) == seed_was,
 		"back on the drop card its rocks are there at once, the others unchanged")
-	Progress.disown_full_game(_game.meta)
+	_disown(_game.meta)
 	_game._show_drop()
 	await _frames(2)
 	_game.store.unlocked.emit(false)
@@ -1224,20 +1220,6 @@ func _run() -> void:
 	await _press(_find_meta(_game._home, "daily", true))
 	ok(_find_label(_game._card, "Rank 3 of 3 today") != null, "as does the daily card")
 	await _press(_find(_game._card, "Back"))
-	# What the test unlock opens does not count.
-	var waiting: int = center.book.check.size()
-	Progress.test_unlock(_game.meta)
-	_game.new_run(5, "iron")
-	_game._hide_overlay()
-	_game.world.apply({"k": "liftoff"})
-	_advance(2000, func() -> bool: return _game.world.phase == "over")
-	await _frames(3)
-	ok(_game.screen == "over" and center.book.check.size() == waiting, "a run with everything unlocked for testing is not sent")
-	Progress.test_lock(_game.meta)
-	_game.board.reset()
-	_game._show_home()
-	await _frames(3)
-
 	print("reset")
 	_game._quit_to_home()
 	await _frames(2)
@@ -1258,3 +1240,11 @@ func _run() -> void:
 func _dig_to(tile: int) -> bool:
 	var w = _game.world
 	return _advance(3000, func() -> bool: return w.tiles[tile] == C.OPEN)
+
+
+## Shuts the full game again, with the rocks it gave.
+func _disown(m: Dictionary) -> void:
+	m.full = false
+	for id in Progress.full_game_rocks():
+		m.asteroids.erase(id)
+	Progress._settle(m)
