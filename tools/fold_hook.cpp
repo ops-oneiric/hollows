@@ -15,7 +15,8 @@ static unsigned long drillbot_orientations(id, SEL, id, id) {
 
 __attribute__((constructor)) static void drillbot_let_it_turn() {
 	SEL ask = sel_registerName("application:supportedInterfaceOrientationsForWindow:");
-	for (const char *name : { "GDTAppDelegate", "GDTAppDelegateIOS" }) {
+	const char *names[] = { "GDTAppDelegate", "GDTAppDelegateIOS" };
+	for (const char *name : names) {
 		if (Class delegate = objc_getClass(name)) {
 			class_addMethod(delegate, ask, (IMP)drillbot_orientations, "Q@:@@");
 		}

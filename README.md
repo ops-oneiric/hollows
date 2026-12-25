@@ -60,6 +60,7 @@ game/          The client
   game.gd        Input, HUD, game loop, saving, the workshop card
   progress.gd    What the player keeps between runs: ore, unlocks, workshop, mastery, paint
   paint.gd       Paint jobs: the rig's colors and the patterns cut to its hull
+  play_area.gd   Places the status strip, rock and buttons for the screen's shape
   board.gd       Draws the rock, tunnels, actors and the magnifier
   sprites.gd     Every character and device, drawn by code
   pen.gd, fx.gd  Drawing helper and particles
