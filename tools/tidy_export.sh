@@ -21,3 +21,9 @@ if [ -z "$(/usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$pl
 	echo "The microphone text is blank: set privacy/microphone_usage_description in export_presets.cfg." >&2
 	exit 1
 fi
+
+# The code that lets the screen turn on a folding iPhone; see the file. Godot
+# writes dummy.cpp afresh at each export.
+if ! grep -q drillbot_let_it_turn build/ios/DrillBot/dummy.cpp; then
+	cat tools/fold_hook.cpp >> build/ios/DrillBot/dummy.cpp
+fi

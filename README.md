@@ -30,6 +30,7 @@ godot --headless --path . --import
 | `godot --headless --path . --script res://tests/run_tests.gd` | Simulation tests: generation, digging, pathing, devices, determinism, save and resume (about two minutes; `-- --part 1/3`, `2/3` and `3/3` side by side take one); add `-- --only tide` to run just the tests with "tide" in their names |
 | `godot --headless --path . --script res://tests/guide_test.gd -- --fresh` | Plays the guided drop from the first tap to the first lift-off, and lays out the tips, the prompts and a full results card on five screen sizes, with and without larger text. It can run beside `ui_test.gd` |
 | `godot --headless --path . --script res://tests/fixes_test.gd -- --fresh` | What goes wrong between the player and the game: double taps, fingers that slide off, cards that come up mid-stroke, leaving the app during the landing, giving up a saved run, midnight, silent buttons, cues cutting each other off. It can run beside the others |
+| `godot --headless --path . --script res://tests/fold_test.gd -- --fresh` | Plays on a folding iPhone's two screens, each held both ways: a drop with either hand, every card with and without larger text, and folding, opening and turning in the middle of a drop. `--shots <folder>` with a window saves a picture of each |
 | `godot --headless --path . --script res://tests/ui_test.gd` | Plays the real game with synthetic pointer events: home, settings and help, draw, cancel, place, remove, plan pause, pause menu, save, the lift-off countdown and flight, results, workshop, paint shop, mastery, reset. It keeps its own save folder. With a window it also checks the picture after a resize, but then a real mouse over that window spoils its taps |
 | `godot --headless --path . --script res://tools/balance.gd` | Balance run: five tunnel policies over 200 seeds |
 | `godot --headless --path . --script res://tools/balance.gd -- --seeds 1000` | The full 1,000-seed run from the design document |
@@ -71,7 +72,7 @@ game/          The client
   center.gd      Game Center: checks runs by replay, keeps what is waiting, sends it
   center_apple.gd  The GameKit calls themselves
 tools/         balance.gd, gate1.gd, hashes.gd, shots.gd, ios.sh
-tests/         run_tests.gd, ui_test.gd, guide_test.gd, fixes_test.gd, golden.txt, fake_apple.gd (a stand-in Game Center)
+tests/         run_tests.gd, ui_test.gd, guide_test.gd, fixes_test.gd, fold_test.gd, golden.txt, fake_apple.gd (a stand-in Game Center)
 fonts/         Nunito ExtraBold (SIL Open Font License, see fonts/OFL.txt)
 ```
 
@@ -106,7 +107,7 @@ There are no image files. All art is drawn with antialiased shapes in screen pix
 | Accessibility | Slower game (three-quarter speed), left-handed controls, steady routes, less motion, high contrast, larger text, a visual twin for every sound cue | Text that follows the system's text size; VoiceOver |
 | First run | The guided drop, repeated until the first lift-off: six prompts, smaller broods, a stop at the first wake, and a ghost finger drawing the first tunnel; one-time tips; the guided drop replayable from Help | |
 | Playtesting | Every run recorded for replay; the Gate 1 report | Sending runs from inside the game |
-| Platform | iPhone (checked on an iPhone 17 Pro Max), the iOS simulator and desktop; the layout keeps clear of notches, the Dynamic Island and the home indicator | iPad checked on a device, iPad landscape, iCloud |
+| Platform | iPhone (checked on an iPhone 17 Pro Max), the iOS simulator and desktop; the layout keeps clear of notches, the Dynamic Island and the home indicator | A folding iPhone checked on a device, iPad landscape, iCloud |
 | Game Center | A daily rock leaderboard and a best haul leaderboard, ten achievements, a rank on the results and daily cards, scores checked by replaying the run, and sent later if flown offline | The boards and achievements in App Store Connect; a weekly deep core |
 
 ## What comes next
@@ -606,6 +607,17 @@ The iOS preset is in `export_presets.cfg`. It packs the JSON in `data/` (Godot l
 `game.gd` keeps the interface inside the device's safe area and in a centered column on wide screens; the starfield behind it fills the whole screen. Try other insets on a desktop with `-- --safe-area top,right,bottom,left` (in points). This layout has been checked with an iPhone 16 Pro's insets faked on a desktop; the earlier one ran on an iPhone 17 Pro Max and the iPhone 16 Pro simulator. Not yet seen on an iPad.
 
 **The full-game purchase and Game Center.** Run `tools/build_apple.sh` once on the Mac (and again after a fresh clone). It clones GodotApplePlugins at a pinned commit into `build/vendor/`, builds its StoreKit and Game Center frameworks and the SwiftGodot runtime for iPhone (a few minutes the first time), and puts them as `.xcframework`s in `addons/GodotApplePluginsStoreKit/`, `addons/GodotApplePluginsGameCenter/` and `addons/GodotApplePluginsRuntime/`, which git ignores. Then re-import (`Godot --headless --path . --import`) and export as usual; Godot embeds them in the Xcode project, and `entitlements/game_center` in the preset adds the Game Center entitlement. Debug builds log what Game Center answers to `center_log.txt` in the app's Documents. The library needs iOS 17, which `export_presets.cfg` sets. It is built for devices only, so the simulator and desktop builds keep the stand-in store and show nothing about Game Center. In App Store Connect the app needs a non-consumable in-app purchase with the product ID `com.helix.drillbot.unlock` at $4.99, the Paid Apps agreement signed, and, for testing on a phone, a Sandbox Apple Account signed in under Settings, Developer.
+
+**A folding iPhone** has two screens, both squarer than any other iPhone's, and `_folds` tells it by that. `play_area.gd` lays a drop out four ways:
+
+| Held | Layout |
+|---|---|
+| Open, sideways | The rock on the left page; status, prompts, devices and cards on the right one, with nothing across the fold |
+| Open, upright | The rock nearly as tall as the screen, everything else in a slim column beside it |
+| Shut, upright | Status on top, the buttons in a slim column below the clock and camera |
+| Shut, sideways | The two pages again, with the rock's only as wide as the rock |
+
+Left-handed swaps the sides. Folding or opening the phone in the middle of a drop pauses it; turning it does not. On its short sides a card scrolls whatever does not fit. Every other device keeps one column and stays upright: the app's settings list only the upright position, `tools/fold_hook.cpp` (added to the Xcode project by `tools/tidy_export.sh`) lets the game ask for more, and `_allow_turning` asks only on a phone that folds.
 
 **TestFlight.** `tools/testflight.sh` exports a release build, archives it (the build number is the commit count, so it always rises) and exports it for the App Store; `tools/testflight.sh upload` sends it to App Store Connect with the Apple account signed in to Xcode, and `archive` stops after the archive. Set `GODOT` to the Godot binary if it is not in /Applications. The App Store icon is `art/app_icon.png`, the Prospector rig taking off among the stars (its gun left off, so only the two legs show), drawn square and without transparency by `tools/make_icon.gd` (`-- all` renders its other poses to choose from); Godot's export already marks the app as using no non-exempt encryption, asks for full screen on iPad, and adds a privacy manifest.
 

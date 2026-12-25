@@ -187,15 +187,24 @@ static func _lumpy(grow: float) -> PackedVector2Array:
 	return out
 
 
+## Where across the picture the rig stands: off to one side when the buttons
+## have a page of their own.
+var middle := 0.5:
+	set(v):
+		if v != middle:
+			middle = v
+			queue_redraw()
+
+
 ## Pixels per tile, and where tile (0, 0), the foot of the shaft, is drawn.
 func _scale() -> float:
-	return minf(size.x / 18.0, size.y / 34.0)
+	return minf(size.x * 2.0 * minf(middle, 1.0 - middle) / 18.0, size.y / 34.0)
 
 
 func _draw() -> void:
 	var k := _scale()
 	var p := _pen
-	p.begin(self, Vector2(size.x / 2.0, size.y * SURFACE), k)
+	p.begin(self, Vector2(size.x * middle, size.y * SURFACE), k)
 
 	# The rock: outline, lit rim, body.
 	p.fill(_outline, Pen.OUTLINE, false)
@@ -238,7 +247,7 @@ func _draw() -> void:
 func _draw_live() -> void:
 	var k := _scale()
 	var p := _pen
-	p.begin(_live, Vector2(size.x / 2.0, size.y * SURFACE), k)
+	p.begin(_live, Vector2(size.x * middle, size.y * SURFACE), k)
 	var t := _time
 	for g: Array in GEMS:
 		S.ore_gem(p, g[0], g[1], g[2], 0.34, t)

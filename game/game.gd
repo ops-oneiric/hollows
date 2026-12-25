@@ -39,6 +39,7 @@ const FAMILY_COLORS := {
 }
 
 const MAX_WIDTH := 640.0
+const PlayArea = preload("res://game/play_area.gd")
 const LIFT_HOLD := 0.65
 ## Seconds a card just redrawn ignores presses that would buy or pick.
 const SETTLE := 0.3
@@ -133,7 +134,14 @@ var _fake_insets: Variant = null
 ## The finger or mouse button that is down on the board, or null.
 var _ptr: Variant = null
 
-var _column: VBoxContainer
+var _column: PlayArea
+## The strip's and tray's pieces, put together anew for each screen shape.
+var _strip_rows: VBoxContainer
+var _hull_group: Control
+var _tremor_word: Label
+var _actions_box: VBoxContainer
+## Holds the rig's words and the prompts on a screen with room beside the board.
+var _notes: Control
 var _center: CenterContainer
 var _pause_button: Button
 var _strip_style: StyleBoxFlat
@@ -158,7 +166,7 @@ var _ahead_out: Array = []
 var _toast: PanelContainer
 var _toast_label: Label
 var _pause_tag: PanelContainer
-var _device_row: HBoxContainer
+var _device_row: GridContainer
 ## Each device button's power icon and price label.
 var _device_costs := {}
 var _device_buttons := {}
@@ -179,9 +187,10 @@ var _sky: Widgets.Starfield
 var _stage: Control
 var _strip_box: Control
 ## Contracts taken for this run, under the meters: one short label each.
-var _job_row: HBoxContainer
+var _job_row: BoxContainer
 var _job_labels: Array[Label] = []
 var _tray: Control
+var _tray_style: StyleBoxEmpty
 var _count_label: Label
 var _count_shown := -1
 var _count_at := -10.0
@@ -238,6 +247,7 @@ func _ready() -> void:
 	_build()
 	board.world = world
 	_apply_settings()
+	_allow_turning()
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	_show_home()
@@ -259,14 +269,22 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		# A phone call must not end the run.
 		_save()
-		if what == NOTIFICATION_APPLICATION_PAUSED and _playing():
-			if board.landing >= 0.0:
-				# Down at once, so its sound does not end without it.
-				board.land_now()
-				sound.hush("touchdown")
-			_show_menu()
+		if what == NOTIFICATION_APPLICATION_PAUSED:
+			_hold_run()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_save()
+
+
+## Stops a drop in progress at the pause menu, for something the player did
+## not do in the game.
+func _hold_run() -> void:
+	if not _playing():
+		return
+	if board.landing >= 0.0:
+		# Down at once, so its sound does not end without it.
+		board.land_now()
+		sound.hush("touchdown")
+	_show_menu()
 
 
 # ------------------------------------------------------------------ run state
@@ -513,6 +531,17 @@ func _fit_scroll(scroll: ScrollContainer, keep: int = 0) -> void:
 	var style := _card_panel.get_theme_stylebox("panel")
 	var chrome := style.get_margin(SIDE_TOP) + style.get_margin(SIDE_BOTTOM) + 16.0
 	var room := safe_area().size.y - others - chrome
+	# On a folding phone's short sides what is fixed above the list can leave
+	# it next to nothing. Then that scrolls too, from the bottom up, all but
+	# the title.
+	while _folds() and room < 150.0 and scroll.get_index() > 1:
+		var part: Control = _card.get_child(scroll.get_index() - 1)
+		if part.visible:
+			room += part.get_combined_minimum_size().y + sep
+		_card.remove_child(part)
+		list.add_child(part)
+		list.move_child(part, 0)
+		_pass_clicks(part)
 	scroll.custom_minimum_size.y = maxf(120.0, minf(list.get_combined_minimum_size().y, room))
 	if keep > 0:
 		await get_tree().process_frame
@@ -1106,8 +1135,8 @@ func _update_hud(dt: float) -> void:
 	_says.text = voice.line
 	_coach.visible = voice.prompt != "" and down
 	if _coach.visible:
-		if _coach_label.text != voice.prompt or _coach_for != _stage.size.x:
-			_coach_for = _stage.size.x
+		if _coach_label.text != voice.prompt or _coach_for != _coach.get_parent_control().size.x:
+			_coach_for = _coach.get_parent_control().size.x
 			_fit_pill(_coach, _coach_label, voice.prompt)
 		var below := _says.size.y + 4.0 if _says.modulate.a > 0.05 and _says.text != "" else 0.0
 		var bob := 0.0 if settings.calm else 2.0 * sin(_now * 5.0)
@@ -1225,7 +1254,7 @@ func _fit_pill(pill: PanelContainer, label: Label, text: String) -> void:
 	var font := label.get_theme_font("font")
 	var px := label.get_theme_font_size("font_size")
 	var pad := pill.get_theme_stylebox("panel").get_minimum_size().x
-	var room := maxf(120.0, _stage.size.x - 20.0 - pad)
+	var room := maxf(120.0, pill.get_parent_control().size.x - 20.0 - pad)
 	var words := ceilf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 2.0
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1354,31 +1383,24 @@ func _build() -> void:
 	_sky = Widgets.Starfield.new()
 	add_child(_sky)
 
-	_column = _stack(0)
+	_column = PlayArea.new()
 	add_child(_column)
 
 	# Status strip: a card floating just below the notch or Dynamic Island.
 	var strip_margin := MarginContainer.new()
-	for side: String in ["left", "right"]:
-		strip_margin.add_theme_constant_override("margin_" + side, 10)
 	strip_margin.add_theme_constant_override("margin_top", 4)
 	_column.add_child(strip_margin)
 	_strip_box = strip_margin
 	var strip := PanelContainer.new()
 	_strip_style = _box(PANEL, 3, 18)
-	_strip_style.content_margin_left = 8
-	_strip_style.content_margin_right = 12
 	_strip_style.content_margin_top = 7
 	_strip_style.content_margin_bottom = 8
 	strip.add_theme_stylebox_override("panel", _strip_style)
 	strip_margin.add_child(strip)
-	var strip_rows := _stack(3)
-	strip.add_child(strip_rows)
-	var strip_row := _row(10)
-	strip_rows.add_child(strip_row)
-	_job_row = _row(6)
+	_strip_rows = _stack(3)
+	strip.add_child(_strip_rows)
+	_job_row = _flex(6)
 	_job_row.visible = false
-	strip_rows.add_child(_job_row)
 	for i in 3:
 		var job := _label("", 12, DIM, true)
 		job.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1397,12 +1419,6 @@ func _build() -> void:
 		if _playing():
 			sound.cue("beep")
 		_show_menu())
-	strip_row.add_child(_pause_button)
-	var rows := _stack(5)
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	strip_row.add_child(rows)
-	var stats := _row(10)
-	rows.add_child(stats)
 	var hull := _row(4)
 	hull.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hull.add_child(Widgets.Icon.new("hull"))
@@ -1411,24 +1427,20 @@ func _build() -> void:
 	_hull_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hull_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hull.add_child(_hull_bar)
-	stats.add_child(hull)
-	_ore_label = _stat(stats, "ore")
-	_amber_label = _stat(stats, "amber")
-	_power_label = _stat(stats, "power")
+	_hull_group = hull
+	_ore_label = _stat("ore")
+	_amber_label = _stat("amber")
+	_power_label = _stat("power")
 	_time_label = _label("10:00", 17, TEXT, true)
 	_time_label.custom_minimum_size.x = 46
 	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	stats.add_child(_time_label)
-	var tremor := _row(10)
-	rows.add_child(tremor)
-	tremor.add_child(_label("TREMOR", 12, DIM, true))
+	_tremor_word = _label("TREMOR", 12, DIM, true)
 	_tremor_bar = Widgets.Bar.new()
 	_tremor_bar.color = Color("#4fe8c8")
 	_tremor_bar.frac = 0.0
 	_tremor_bar.custom_minimum_size = Vector2(60, 12)
 	_tremor_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tremor_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tremor.add_child(_tremor_bar)
 
 	# Stage: the board, with the assistant's line, prompts and toasts over it.
 	var stage := Control.new()
@@ -1436,6 +1448,9 @@ func _build() -> void:
 	stage.clip_contents = true
 	_column.add_child(stage)
 	_stage = stage
+	_notes = Control.new()
+	_notes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_column.add_child(_notes)
 	board = Board.new()
 	board.landed.connect(_on_landed)
 	board.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1461,6 +1476,8 @@ func _build() -> void:
 	_coach.get_theme_stylebox("panel").border_width_bottom = 5
 	_coach.visible = false
 	stage.add_child(_coach)
+	# Its wrapped words can take a frame to settle on a height.
+	_coach.minimum_size_changed.connect(func() -> void: _coach.reset_size.call_deferred())
 	_toast = _tag("", INK, 14)
 	_toast_label = _toast.get_child(0)
 	_toast_label.set_meta("px_kind", "toast")
@@ -1496,8 +1513,7 @@ func _build() -> void:
 	# keep them clear of the screen's rounded corners.
 	var tray := PanelContainer.new()
 	var tray_style := StyleBoxEmpty.new()
-	tray_style.content_margin_left = 12
-	tray_style.content_margin_right = 12
+	_tray_style = tray_style
 	tray_style.content_margin_top = 6
 	tray_style.content_margin_bottom = 8
 	tray.add_theme_stylebox_override("panel", tray_style)
@@ -1505,8 +1521,11 @@ func _build() -> void:
 	_tray = tray
 	var trays := _stack(8)
 	tray.add_child(trays)
-	# Eight devices share one row, so each button is narrow: icon, name, cost.
-	_device_row = _row(3)
+	# On a phone eight devices share one row, so each button is narrow: icon,
+	# name, cost.
+	_device_row = GridContainer.new()
+	_device_row.add_theme_constant_override("h_separation", 3)
+	_device_row.add_theme_constant_override("v_separation", 3)
 	trays.add_child(_device_row)
 	for def in Content.devices:
 		_device_row.add_child(_device_button(def))
@@ -1523,8 +1542,9 @@ func _build() -> void:
 			_cmd({"k": "remove", "tile": board.selected})
 		board.selected = -1)
 	trays.add_child(_remove_button)
-	var actions := _row(6)
-	trays.add_child(actions)
+	_actions_box = _stack(4)
+	trays.add_child(_actions_box)
+	var actions := _actions_box
 	_action(actions, "scan", PANEL_2, CYAN).pressed.connect(func() -> void:
 		if _playing():
 			if world.scan_cd > 0:
@@ -1555,6 +1575,12 @@ func _build() -> void:
 			_toast_say("Hold to lift off")
 		_lift_hold = -1.0)
 
+	_column.strip = _strip_box
+	_column.stage = _stage
+	_column.tray = _tray
+	_column.notes = _notes
+	_arrange()
+
 	# The home screen: its picture fills the screen; its buttons keep to the
 	# safe area.
 	_home = Control.new()
@@ -1568,6 +1594,9 @@ func _build() -> void:
 	_home.add_child(art)
 	_home_ui = _stack(4)
 	_home.add_child(_home_ui)
+	# Wrapped words are first measured far too tall, and the stack would keep
+	# that height, with its buttons off the foot of the screen.
+	_home_ui.minimum_size_changed.connect(func() -> void: _place_home.call_deferred())
 
 	# One overlay card for settings, help, upgrade picks and results.
 	_overlay = Control.new()
@@ -1597,13 +1626,112 @@ func _build() -> void:
 	card.add_child(_card)
 
 
-func _stat(parent: Control, kind: String) -> Label:
+func _stat(kind: String) -> Label:
 	var group := _row(2)
 	group.add_child(Widgets.Icon.new(kind))
 	var label := _label("0", 15, TEXT, true)
 	group.add_child(label)
-	parent.add_child(group)
 	return label
+
+
+## A row that can be turned into a column.
+static func _flex(gap: int) -> BoxContainer:
+	var b := BoxContainer.new()
+	b.add_theme_constant_override("separation", gap)
+	return b
+
+
+## Puts the strip's and tray's pieces together for the screen's shape and the
+## player's hand. Left-handed, the pause button and the action row swap sides,
+## so the hold-to-lift button sits under the left thumb.
+func _arrange() -> void:
+	var shape: int = _column.shape
+	var lefty: bool = settings.lefty
+	var pieces: Array[Control] = [_pause_button, _hull_group, _ore_label.get_parent(), _amber_label.get_parent(),
+		_power_label.get_parent(), _time_label, _tremor_word, _tremor_bar, _job_row]
+	for id: String in _actions:
+		pieces.append(_actions[id].button)
+	for piece in pieces:
+		if piece.get_parent() != null:
+			piece.get_parent().remove_child(piece)
+	for box: Control in [_strip_rows, _actions_box]:
+		for old in box.get_children():
+			box.remove_child(old)
+			old.queue_free()
+
+	var hull := pieces[1]
+	var ore := pieces[2]
+	var amber := pieces[3]
+	var power := pieces[4]
+	var head := _row(10)
+	_strip_rows.add_child(head)
+	var rail := shape == PlayArea.RAIL
+	var split := shape == PlayArea.SPLIT
+	# The tray in a slim column, two buttons across.
+	var slim := rail or shape == PlayArea.CORNER
+	if rail:
+		# A column: the clock beside the pause button, then one thing a line.
+		_put(head, [_time_label, _pause_button] if lefty else [_pause_button, _time_label])
+		_put(_strip_rows, [hull, ore, amber, power, _tremor_word, _tremor_bar])
+	else:
+		var rows := _stack(5)
+		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_put(head, [rows, _pause_button] if lefty else [_pause_button, rows])
+		var stats := _row(10)
+		rows.add_child(stats)
+		if split:
+			_put(stats, [hull, _time_label])
+			stats = _row(18)
+			rows.add_child(stats)
+			_put(stats, [ore, amber, power])
+		else:
+			_put(stats, [hull, ore, amber, power, _time_label])
+		var tremor := _row(10)
+		rows.add_child(tremor)
+		_put(tremor, [_tremor_word, _tremor_bar])
+	_strip_rows.add_child(_job_row)
+
+	_time_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL if rail else Control.SIZE_FILL
+	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if rail else HORIZONTAL_ALIGNMENT_RIGHT
+	_strip_rows.add_theme_constant_override("separation", 5 if rail else 3)
+	_strip_style.content_margin_left = 8
+	_strip_style.content_margin_right = 8 if rail else 12
+	for side: String in ["left", "right"]:
+		_strip_box.add_theme_constant_override("margin_" + side, 0 if rail else 10)
+	_job_row.vertical = rail
+	for job in _job_labels:
+		job.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if rail else TextServer.AUTOWRAP_OFF
+	var roomy := split and _column.size.y > 500.0
+	var edge := 0 if slim else 4 if split and not roomy else 12
+	_tray_style.content_margin_left = edge
+	_tray_style.content_margin_right = edge
+
+	_device_row.columns = 2 if slim else 4 if split else 8
+	for id: String in _device_buttons:
+		_device_buttons[id].custom_minimum_size.y = 60 if slim else 78 if roomy else 66
+	for id: String in _actions:
+		_actions[id].button.custom_minimum_size.y = 56 if roomy else 44
+	var order: Array[String] = ["scan", "recall", "speed", "plan", "lift"]
+	var rows_of := [order.slice(0, 2), order.slice(2, 4), order.slice(4)] if slim else [order]
+	for ids: Array in rows_of:
+		var row := _row(4 if slim or edge == 4 else 6)
+		_actions_box.add_child(row)
+		if lefty:
+			ids.reverse()
+		_put(row, ids.map(func(id: String) -> Control: return _actions[id].button))
+
+	# With room beside the board the words move off it.
+	for part: Control in [_says, _coach]:
+		var home := _notes if split else _stage
+		if part.get_parent() != home:
+			part.reparent(home, false)
+	_coach_for = 0.0
+	_hud_for = []
+
+
+static func _put(box: Container, pieces: Array) -> void:
+	for piece: Control in pieces:
+		box.add_child(piece)
 
 
 func _device_button(def: Content.DeviceDef) -> Button:
@@ -1710,13 +1838,47 @@ func safe_area() -> Rect2:
 	if _fake_insets is Array:
 		var f: Array = _fake_insets
 		return Rect2(f[3], f[0], size.x - f[1] - f[3], size.y - f[0] - f[2])
-	if OS.has_feature("mobile"):
-		var window := Vector2(DisplayServer.window_get_size())
-		var safe := Rect2(DisplayServer.get_display_safe_area())
-		if window.x > 0.0 and window.y > 0.0 and safe.size.x > 0.0:
-			var k := size.x / window.x
-			return Rect2(safe.position * k, safe.size * k).intersection(full)
+	var window := Vector2(get_window().size)
+	var safe := _safe_pixels()
+	if window.x > 0.0 and window.y > 0.0 and safe.size.x > 0.0:
+		var k := size.x / window.x
+		return Rect2(safe.position * k, safe.size * k).intersection(full)
 	return full
+
+
+## The safe area in the window's own pixels, or an empty one where there is
+## no such thing.
+func _safe_pixels() -> Rect2:
+	if _fake_fold != null:
+		var f: Array = _fake_fold
+		var window := Vector2(get_window().size)
+		return Rect2(f[3], f[0], window.x - f[1] - f[3], window.y - f[0] - f[2])
+	return Rect2(DisplayServer.get_display_safe_area()) if OS.has_feature("mobile") else Rect2()
+
+
+## Stands in for a folding phone where there is none: the margins the system
+## keeps, in points, top, right, bottom, left. A point is then one pixel.
+var _fake_fold: Variant = null
+
+
+## True on a phone that folds. Both of its screens are squarer than any other
+## iPhone's, the outer one and the inner one it opens to; an iPad's is too.
+func _folds() -> bool:
+	if _fake_fold != null:
+		return true
+	if not OS.has_feature("ios"):
+		return false
+	var model := OS.get_environment("SIMULATOR_MODEL_IDENTIFIER")
+	if model == "":
+		model = OS.get_model_name()
+	var px := Vector2(DisplayServer.screen_get_size())
+	return not model.begins_with("iPad") and maxf(px.x, px.y) < minf(px.x, px.y) * TABLET_ASPECT
+
+
+## The window in points, the measure Apple's own buttons are laid out in.
+func _points() -> Vector2:
+	var k := 1.0 if _fake_fold != null else maxf(1.0, DisplayServer.screen_get_scale())
+	return Vector2(get_window().size) / k
 
 
 ## The canvas the interface is laid out on is 390 wide and 844 tall, and grows
@@ -1725,20 +1887,36 @@ func safe_area() -> Rect2:
 ## is made shorter instead. Tablets keep the full height: their text is large.
 const CANVAS := Vector2i(390, 844)
 const TABLET_ASPECT := 1.6
+## A folding phone is held either way up, so there the canvas follows the
+## points of whichever screen it is on. The inner screen is over 600 points
+## across and gets everything this much larger than Apple's standard size.
+const OPEN_ACROSS := 600.0
+const OPEN_SCALE := 1.125
 
 
 func _fit_canvas() -> void:
 	var window := get_window()
-	var aspect := float(window.size.y) / maxf(1.0, window.size.x)
-	var tall := CANVAS.y
-	if aspect >= TABLET_ASPECT:
-		tall = mini(CANVAS.y, roundi(CANVAS.x * aspect))
-	if window.content_scale_size != Vector2i(CANVAS.x, tall):
-		window.content_scale_size = Vector2i(CANVAS.x, tall)
+	var want := CANVAS
+	if _folds():
+		var points := _points()
+		var k := OPEN_SCALE
+		if minf(points.x, points.y) < OPEN_ACROSS:
+			# Closed: standard size, or the little less that keeps the strip
+			# and tray as wide as on any phone.
+			var clear := _safe_pixels().size.x * points.x / maxf(1.0, window.size.x)
+			k = clampf(clear / CANVAS.x, 0.9, 1.0)
+		want = Vector2i((points / k).round())
+	else:
+		var aspect := float(window.size.y) / maxf(1.0, window.size.x)
+		if aspect >= TABLET_ASPECT:
+			want.y = mini(CANVAS.y, roundi(CANVAS.x * aspect))
+	if window.content_scale_size != want:
+		window.content_scale_size = want
 
 
-## Keeps the interface in a centered column inside the safe area. The sky
-## behind it fills the whole screen.
+## Keeps the interface inside the safe area: in a centered column, or on a
+## folding phone's larger or wider screen beside the board (see PlayArea). The
+## sky behind it fills the whole screen.
 func _layout() -> void:
 	_fit_canvas()
 	var area := safe_area()
@@ -1746,14 +1924,88 @@ func _layout() -> void:
 	# get a little so the buttons do not touch the edge.
 	if size.y - area.end.y < 6.0:
 		area.size.y -= 6.0
-	var width := minf(area.size.x, MAX_WIDTH)
-	_column.position = Vector2(area.position.x + (area.size.x - width) / 2.0, area.position.y)
-	_column.size = Vector2(width, area.size.y)
-	_center_at = area
+	var shape := PlayArea.STACK
+	var open := false
+	if _folds():
+		var points := _points()
+		open = minf(points.x, points.y) >= OPEN_ACROSS
+		shape = PlayArea.SPLIT if points.x > points.y else PlayArea.RAIL if open else PlayArea.CORNER
+	# The room for the home screen's buttons and for cards.
+	var page := area
+	_home_art.middle = 0.5
+	if shape == PlayArea.STACK:
+		var width := minf(area.size.x, MAX_WIDTH)
+		_column.position = Vector2(area.position.x + (area.size.x - width) / 2.0, area.position.y)
+		_column.size = Vector2(width, area.size.y)
+	else:
+		_column.position = area.position
+		_column.size = area.size
+	_column.clock = 0.0
+	if shape == PlayArea.CORNER or shape == PlayArea.RAIL:
+		# A little air between the column of buttons and the edge of the glass.
+		var left := maxf(area.position.x, 8.0)
+		var right := size.x - 8.0
+		if shape == PlayArea.CORNER:
+			_column.clock = maxf(0.0, right - area.end.x)
+		_column.position.x = left
+		_column.size.x = right - left
+	if shape == PlayArea.SPLIT:
+		if open:
+			# The pages meet at the fold, in the middle of the glass, and stay
+			# clear of it.
+			_column.gap = 20.0
+			var fold := size.x / 2.0
+			_column.page = (area.end.x - fold if settings.lefty else fold - area.position.x) - _column.gap / 2.0
+		else:
+			# As wide as the board can use, and the rest for the buttons.
+			_column.gap = 6.0
+			_column.page = ceilf(area.size.y * Board.W / Board.VIEW_ROWS)
+		page = Rect2(area.position + Vector2(0.0 if settings.lefty else _column.page + _column.gap, 0.0),
+			Vector2(area.size.x - _column.page - _column.gap, area.size.y))
+		_home_art.middle = (area.position.x + _column.page / 2.0) / size.x
+		if settings.lefty:
+			_home_art.middle = 1.0 - (size.x - area.end.x + _column.page / 2.0) / size.x
+	if shape != _column.shape or settings.lefty != _column.lefty:
+		# A line being drawn would jump with the board.
+		_pointer_up(true)
+		_column.shape = shape
+		_column.lefty = settings.lefty
+		_arrange()
+	_column.queue_sort()
+	var across := minf(page.size.x, MAX_WIDTH)
+	_home_at = Rect2(page.position.x + (page.size.x - across) / 2.0 + 10.0, page.position.y + 6.0, across - 20.0, page.size.y - 6.0)
+	_place_home()
+	# A closed phone on its side has too narrow a page for a card.
+	_center_at = area if page.size.x < CANVAS.x - 20.0 else page
 	_place_center()
-	_home_ui.position = Vector2(area.position.x + (area.size.x - width) / 2.0 + 10.0, area.position.y + 6.0)
-	_home_ui.size = Vector2(width - 20.0, area.size.y - 6.0)
-	_card.custom_minimum_size.x = minf(388.0, width - 68.0)
+	_card.custom_minimum_size.x = minf(388.0, minf(_center_at.size.x, MAX_WIDTH) - 68.0)
+	if _overlay_kind != "":
+		_refit_card()
+	if _open_was != null and _open_was != open:
+		# Folded or opened in the middle of a drop: the rock has just moved
+		# under the player's hands.
+		_hold_run()
+	_open_was = open
+
+
+## Whether a folding phone was open when last laid out; null before that.
+var _open_was: Variant = null
+
+
+## Lets a folding phone turn its screen. Every other device stays upright, as
+## the app's own settings say; tools/fold_hook.cpp makes this possible.
+func _allow_turning() -> void:
+	if OS.has_feature("ios") and _folds():
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR)
+
+
+## Where the home screen's buttons go.
+var _home_at := Rect2()
+
+
+func _place_home() -> void:
+	_home_ui.position = _home_at.position
+	_home_ui.size = _home_at.size
 
 
 ## The room a card is centered in.
@@ -2039,6 +2291,7 @@ func _long_press_fill() -> void:
 
 func _open_overlay(kind: String) -> void:
 	_overlay_kind = kind
+	_keep_on_screen.call_deferred()
 	for child in _card.get_children():
 		_card.remove_child(child)
 		child.queue_free()
@@ -2338,6 +2591,42 @@ func _notice_text(list: Control, text: String) -> void:
 	list.add_child(words)
 
 
+## Gives a list that is always taller than the screen the height left by the
+## rest of its card, which is `less`.
+func _fill_scroll(scroll: ScrollContainer, less: float) -> void:
+	scroll.set_meta("less", less)
+	if _folds():
+		less += 4.0
+	scroll.custom_minimum_size.y = maxf(120.0, safe_area().size.y - less)
+
+
+## Fits the open card to a screen that has just changed shape.
+func _refit_card() -> void:
+	for scroll: ScrollContainer in _card.find_children("*", "ScrollContainer", true, false):
+		if scroll.has_meta("less"):
+			_fill_scroll(scroll, float(scroll.get_meta("less")))
+		else:
+			_fit_scroll(scroll, scroll.scroll_vertical)
+	_keep_on_screen()
+
+
+## A card taller than a short, wide screen, with nothing on it that scrolls,
+## is made to: all but its title and the buttons at its foot.
+func _keep_on_screen() -> void:
+	var kind := _overlay_kind
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if kind == "" or kind != _overlay_kind or _card_panel.get_combined_minimum_size().y <= safe_area().size.y:
+		return
+	if not _card.find_children("*", "ScrollContainer", true, false).is_empty():
+		return
+	var kids := _card.get_children()
+	var foot := 0
+	while foot < 2 and foot < kids.size() - 2 and kids[-1 - foot] is Button:
+		foot += 1
+	_fit_scroll(_scroll_middle(1, foot))
+
+
 ## Moves everything on the card between its title and its last button into a
 ## list that scrolls when the card is taller than the screen.
 func _scroll_middle(top: int = 1, foot: int = 1) -> ScrollContainer:
@@ -2398,7 +2687,7 @@ func _show_help() -> void:
 	_card.add_child(_centered("How to play", 26, YELLOW))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = maxf(240.0, safe_area().size.y - 190.0)
+	_fill_scroll(scroll, 190.0)
 	_card.add_child(scroll)
 	var body := _stack(6)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2534,6 +2823,11 @@ func _on_list_drag(ev: InputEvent, scroll: ScrollContainer) -> void:
 		# Far enough to be a drag, not a tap. The list follows from the
 		# threshold on, so it neither jumps nor lags the finger.
 		_dragged = true
+		# The button it began on is let go, and will not count as tapped.
+		for b: Button in scroll.find_children("*", "Button", true, false):
+			if b.get_draw_mode() == BaseButton.DRAW_PRESSED or b.get_draw_mode() == BaseButton.DRAW_HOVER_PRESSED:
+				b.disabled = true
+				b.disabled = false
 		_drag_y += signf(dy) * 12.0
 		dy -= signf(dy) * 12.0
 	_drag_speed = mm.velocity.y
@@ -2705,7 +2999,8 @@ func _apply_settings() -> void:
 	board.sticky_routes = settings.sticky
 	board.calm = settings.calm
 	board.set_contrast(settings.contrast)
-	_mirror_controls(settings.lefty)
+	if _column.lefty != settings.lefty:
+		_layout()
 	_coach_for = 0.0
 	if big_text != settings.big_text:
 		big_text = settings.big_text
@@ -2715,19 +3010,6 @@ func _apply_settings() -> void:
 
 ## Text over the board, by kind, before "Larger text".
 const _BOARD_TEXT := {"says": 13, "coach": 14, "toast": 14}
-
-
-## Left-handed: the action row and the pause button swap sides, so the hold-to-
-## lift button sits under the left thumb.
-func _mirror_controls(lefty: bool) -> void:
-	var row := _actions.lift.button.get_parent() as HBoxContainer
-	var order: Array[String] = ["scan", "recall", "speed", "plan", "lift"]
-	if lefty:
-		order.reverse()
-	for i in order.size():
-		row.move_child(_actions[order[i]].button, i)
-	var strip := _pause_button.get_parent() as HBoxContainer
-	strip.move_child(_pause_button, strip.get_child_count() - 1 if lefty else 0)
 
 
 ## The speed button's word: double speed, and "Slower game" scaling either.
@@ -3403,7 +3685,7 @@ func _show_workshop(back: Callable) -> void:
 	# The list scrolls once it is taller than the screen; title and Back stay.
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = maxf(240.0, safe_area().size.y - 282.0)
+	_fill_scroll(scroll, 282.0)
 	_card.add_child(scroll)
 	_shop_scroll = scroll
 	var list := _stack(6)
