@@ -9,16 +9,30 @@
 # Set SIM to a simulator's UDID to choose one (default: the first booted, else
 # the first available iPhone).
 #
-# The simulator build is for Intel (x86_64) and runs under Rosetta: Godot 4.8's
-# official simulator library has no arm64 code. Its AccessKit library has no
-# Intel slice at all, so the simulator build links do-nothing stand-ins for
-# AccessKit; screen-reader support is absent in the simulator only.
+# The simulator build is made from a copy of the project in build/simgame,
+# without the StoreKit and Game Center libraries, which are for devices only.
+# The game then uses its stand-in store.
+#
+# Godot's official simulator library is for Intel (x86_64) only. It runs under
+# Rosetta up to iOS 26; the simulators for iOS 27 run no Intel code. With
+# Godot's source built in build/godot-src (see the README) that library is used
+# instead, and the app runs on every simulator. Godot's AccessKit library has
+# no Intel slice, so the Intel build links do-nothing stand-ins for it;
+# screen-reader support is absent in the simulator only.
 set -euo pipefail
 
 mode="${1:-sim}"
 godot="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 out=build/ios
 data="$out/DerivedData"
+
+own="$PWD/build/godot-src/bin/libgodot.ios.template_debug.arm64.simulator.a"
+if [ "$mode" = "sim" ]; then
+	mkdir -p build/simgame
+	touch build/.gdignore
+	rsync -a --delete --exclude /build --exclude /.git --exclude /.godot --exclude /addons --exclude /docs ./ build/simgame/
+	cd build/simgame
+fi
 
 mkdir -p "$out"
 touch build/.gdignore  # Keep Godot from importing build output.
@@ -46,7 +60,14 @@ echo "== Building for the simulator"
 stub=build/sim-stub
 mkdir -p "$stub"
 lib="$out/DrillBot.xcframework/ios-arm64_x86_64-simulator/libgodot.a"
-member=$(ar -t "$lib" | grep accessibility_server_accesskit || true)
+arch=x86_64
+member=""
+if [ -f "$own" ]; then
+	arch=arm64
+	cp "$own" "$lib"
+else
+	member=$(ar -t "$lib" | grep accessibility_server_accesskit || true)
+fi
 if [ -n "$member" ]; then
 	(cd "$stub" && ar -x "../../$lib" "$member")
 	{
@@ -60,7 +81,7 @@ else
 fi
 xcodebuild -project "$out/DrillBot.xcodeproj" -scheme DrillBot -configuration Debug \
 	-sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath "$data" \
-	CODE_SIGNING_ALLOWED=NO ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO "OTHER_LDFLAGS=\$(inherited) $extra" build 2>&1 | quiet
+	CODE_SIGNING_ALLOWED=NO ARCHS=$arch ONLY_ACTIVE_ARCH=NO "OTHER_LDFLAGS=\$(inherited) $extra" build 2>&1 | quiet
 app="$data/Build/Products/Debug-iphonesimulator/DrillBot.app"
 [ -d "$app" ] || { echo "Simulator build failed"; exit 1; }
 
@@ -73,7 +94,8 @@ if [ -z "$sim" ]; then
 	xcrun simctl boot "$sim"
 	xcrun simctl bootstatus "$sim" -b >/dev/null
 fi
-open -a Simulator
+# Xcode 27 shows simulators in Device Hub, earlier ones in Simulator.
+open -a DeviceHub 2>/dev/null || open -a Simulator 2>/dev/null || true
 xcrun simctl install "$sim" "$app"
 xcrun simctl launch "$sim" com.helix.drillbot
 echo "Running in simulator $sim"

@@ -601,7 +601,15 @@ GODOT=/Applications/Godot.app/Contents/MacOS/Godot tools/ios.sh device
 
 The iOS preset is in `export_presets.cfg`. It packs the JSON in `data/` (Godot leaves plain JSON out otherwise), leaves out `tools/` and `tests/`, and keeps the app's files out of the Files app.
 
-**The simulator build is an Intel build.** Godot 4.8's official simulator library contains only x86_64 code, so the simulator app is built for x86_64 and runs under Rosetta on Apple silicon. The AccessKit library that ships beside it has no x86_64 simulator code at all, so for the simulator only, the script links do-nothing stand-ins for the AccessKit functions. Screen-reader support is missing in the simulator and nowhere else. Device builds use the matching arm64 libraries and need none of this.
+**The simulator build** is made in `build/simgame`, a copy of the project without the StoreKit and Game Center libraries, which are for devices only. Godot 4.8's official simulator library contains only Intel (x86_64) code, which the simulators for iOS 27, the iPhone Duo's among them, do not run. Build Godot's own source once to get one for Apple silicon (about four minutes); `tools/ios.sh sim` then uses it:
+
+```
+git clone --depth 1 --branch 4.8-stable https://github.com/godotengine/godot.git build/godot-src
+python3 -m venv build/scons-env && build/scons-env/bin/pip install scons
+cd build/godot-src && ../scons-env/bin/scons platform=ios target=template_debug arch=arm64 simulator=yes vulkan=no metal=no accesskit=no debug_symbols=no
+```
+
+Without it the simulator app is an Intel build, runs under Rosetta on iOS 26 and earlier, and links do-nothing stand-ins for AccessKit. Screen-reader support is missing in the simulator and nowhere else. Device builds use the matching arm64 libraries and need none of this.
 
 **To run on your own iPhone or iPad, or upload to TestFlight,** put your ten-character Team ID (Apple Developer account, Membership details) in place of the placeholder `0000000000` in `export_presets.cfg`, run `tools/ios.sh device` once to export, then open `build/ios/DrillBot.xcodeproj` in Xcode, pick your phone and press Run. Use Product, Archive for TestFlight. After an export from Godot itself, run `tools/tidy_export.sh`: it takes out the blank camera and photo library permission texts Godot always adds. The game uses neither, nor the microphone, but Godot's library has code that can ask for the microphone, and Apple refuses an upload with such code and no text for it, so `export_presets.cfg` has one that says the game does not use it.
 
