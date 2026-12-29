@@ -223,6 +223,8 @@ func _home_fits() -> String:
 	for b: Button in _game._home_ui.find_children("*", "Button", true, false):
 		if not _game.safe_area().grow(0.5).encloses(b.get_global_rect()):
 			return "%s is off the screen at %s" % [b.text if b.text != "" else b.tooltip_text, b.get_global_rect()]
+	if _game.size.y > _game.size.x and absf(_game._home_art.middle * _game.size.x - _game._home_ui.get_global_rect().get_center().x) > 1.0:
+		return "the rig is not above the middle of the buttons"
 	return ""
 
 

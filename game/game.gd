@@ -1972,6 +1972,9 @@ func _layout() -> void:
 		_column.lefty = settings.lefty
 		_arrange()
 	_column.queue_sort()
+	if shape == PlayArea.CORNER:
+		# The clock keeps the buttons off the middle, and the picture follows.
+		_home_art.middle = page.get_center().x / size.x
 	var across := minf(page.size.x, MAX_WIDTH)
 	_home_at = Rect2(page.position.x + (page.size.x - across) / 2.0 + 10.0, page.position.y + 6.0, across - 20.0, page.size.y - 6.0)
 	_place_home()
